@@ -1,4 +1,6 @@
+import { MonzaCircuitView } from './MonzaCircuitView';
 import { QualifyingExplorer } from './QualifyingExplorer';
+import type { CircuitTrack } from './circuitMap';
 import type { MonzaTelemetry } from './monzaTelemetry';
 import type { QualifyingDataset } from './qualifyingDataset';
 
@@ -65,32 +67,44 @@ function MonzaOverview({ telemetry }: { telemetry?: MonzaTelemetry }) {
 export function App({
   telemetry,
   qualifying,
+  track,
 }: {
   telemetry?: MonzaTelemetry;
   qualifying?: QualifyingDataset;
+  track?: CircuitTrack;
 }) {
+  const history = qualifying ? (
+    <>
+      <QualifyingExplorer dataset={qualifying} />
+      {telemetry && (
+        <details className="history-details">
+          <summary>Vitesse, accélérateur et freinage à Monza</summary>
+          <MonzaOverview telemetry={telemetry} />
+        </details>
+      )}
+    </>
+  ) : (
+    <section aria-labelledby="monza-heading">
+      <h2 id="monza-heading">Qualifications de Monza 2024</h2>
+      <MonzaOverview telemetry={telemetry} />
+    </section>
+  );
+
   return (
     <main className="workspace">
       <header className="page-header">
         <h1>F1 Neural Racing Simulator</h1>
-        <p>{qualifying ? 'Phase 1 · Données historiques' : 'Phase 0 · Télémétrie historique'}</p>
+        <p>{track ? 'Phase 2 · Géométrie du circuit' : 'Données de qualifications'}</p>
       </header>
-      {qualifying ? (
+      {track ? (
         <>
-          <QualifyingExplorer dataset={qualifying} />
-          {telemetry && (
-            <details className="history-details">
-              <summary>Vitesse, accélérateur et freinage à Monza</summary>
-              <MonzaOverview telemetry={telemetry} />
-            </details>
-          )}
+          <MonzaCircuitView track={track} />
+          <details className="history-details">
+            <summary>Trajectoires et télémétrie historiques</summary>
+            {history}
+          </details>
         </>
-      ) : (
-        <section aria-labelledby="monza-heading">
-          <h2 id="monza-heading">Qualifications de Monza 2024</h2>
-          <MonzaOverview telemetry={telemetry} />
-        </section>
-      )}
+      ) : history}
     </main>
   );
 }

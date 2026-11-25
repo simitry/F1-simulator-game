@@ -1,6 +1,6 @@
 # Architecture
 
-Le dépôt utilise trois composants indépendants. `frontend/` produit un site statique React et TypeScript. `simulation_core/` vérifie la configuration C++17 via CMake et CTest. La chaîne Python collecte dans `ai_training/collection/` et normalise dans `ai_training/preprocessing/`. Elle écrit le cache dans `data/raw/`, les tables Parquet dans `data/processed/` et les figures dans `reports/local/`. Le frontend lit les figures et le rapport JSON associé.
+Le dépôt sépare le frontend React et TypeScript dans `frontend/`, le socle C++17 dans `simulation_core/` et les outils Python. La chaîne historique collecte dans `ai_training/collection/` et normalise dans `ai_training/preprocessing/`. Le frontend lit les figures et le rapport JSON associé. `circuit_tools/` importe et valide les lignes cartographiques. `data/circuits/monza/2024/circuit.json` définit l’axe, les abscisses, les bords et les repères consommés par la carte Canvas et prévus pour le moteur.
 
 | Composant prévu | Responsabilité |
 | --- | --- |

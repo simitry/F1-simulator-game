@@ -7,7 +7,7 @@
 | [Jolpica F1](https://github.com/jolpica/jolpica-f1) | Calendriers, classifications et résultats historiques. | Chronos de référence Q1, Q2 et Q3. |
 | [Calendrier officiel F1 2024](https://www.formula1.com/en/racing/2024) | Confirme les quatre épreuves et leurs dates. | Rapproché des quatre sessions OpenF1. |
 | [Résultats officiels des qualifications de Monza 2024](https://www.formula1.com/en/results/2024/races/1244/italy/qualifying) | Confirment la participation de Verstappen, Hamilton, Leclerc et Norris. | Référence distincte pour vérifier la liste des pilotes. |
-| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Source géométrique candidate, avec attribution et licence ODbL. | Qualité, configuration historique et droits des dérivés à vérifier avant l’import. |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Source géométrique sous ODbL 1.0. | Axe et voie des stands de Monza, reconstruits depuis les versions actives au 1er septembre 2024. |
 
 La [fiche PyPI de FastF1](https://pypi.org/project/fastf1/) décrit la licence MIT de la bibliothèque. Les données sous-jacentes ont leurs propres conditions. Le cache, les mesures et les graphiques de l’essai restent dans des dossiers ignorés par Git.
 
@@ -52,3 +52,7 @@ Le facteur de conversion de 0,1 m par unité reprend l’échelle du canal de po
 - **Simulé** · état généré par le moteur, avec version, scénario et graine.
 
 La pression exacte de freinage, l’angle du volant, la température interne des pneus et la charge de carburant demandent des sources ou des estimations distinctes. Les positions d’un tour décrivent le passage d’une voiture. Les limites et la ligne centrale seront issues d’une reconstruction géométrique documentée.
+
+## Géométrie Monza 2024
+
+L’instantané OpenStreetMap, l’axe et la voie des stands sont versionnés avec leur attribution. La FIA fournit la longueur de référence et les repères de secteurs. La plage de largeur publiée par l’autodrome sert à calculer les bords estimés. [Provenance, licence et vérifications de la géométrie](data/circuits/monza/2024/README.md)

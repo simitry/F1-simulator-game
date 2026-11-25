@@ -1,6 +1,6 @@
 # F1 Neural Racing Simulator
 
-Projet de simulateur de course autonome pour navigateur. La phase 1 livre un dataset historique des qualifications 2024 pour Monza, Spa-Francorchamps, Silverstone et Jeddah, avec des graphiques de trajectoires dans le frontend local.
+Projet de simulateur de course autonome pour navigateur. La phase 2 affiche la carte interactive de Monza 2024. Les trajectoires historiques de Monza, Spa-Francorchamps, Silverstone et Jeddah restent consultables dans la page.
 
 ## Prérequis
 
@@ -25,7 +25,18 @@ npm.cmd --prefix frontend run dev
 
 Ouvrir l’adresse locale affichée par Vite. Pour vérifier et compiler le frontend, lancer `npm.cmd --prefix frontend test` et `npm.cmd --prefix frontend run build`.
 
-La page permet de choisir un circuit et affiche les trajectoires et les chronos des quatre pilotes. Elle charge les rapports locaux décrits ci-dessous. Sur un nouveau poste, lancer la collecte puis démarrer ou redémarrer Vite.
+La carte affiche les bords estimés, l’axe, les stands et les repères. Les boutons règlent le zoom et le glissement déplace la carte. Le panneau **Trajectoires et télémétrie historiques** charge les rapports locaux décrits ci-dessous. Pour générer ces rapports sur un nouveau poste, lancer la collecte puis démarrer ou redémarrer Vite.
+
+### Géométrie de Monza
+
+La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.
+
+```powershell
+.\.venv\Scripts\python.exe -m circuit_tools.build_monza
+.\.venv\Scripts\python.exe -m pytest circuit_tools/tests
+```
+
+`CircuitImporter` lit les lignes GeoJSON WGS84, les CSV en `lon,lat` ou `x_m,y_m` et les JSON `points` avec un `coordinate_system` explicite. Les données, la licence et les approximations sont décrites dans la [fiche Monza](data/circuits/monza/2024/README.md).
 
 ### C++17
 

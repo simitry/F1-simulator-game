@@ -66,3 +66,24 @@ Aux instants des mesures voiture, on compte 257 positions observées, 91 996 int
 - Chrome a changé de circuit quatre fois sur le serveur local et chargé chaque PNG avec quatre chronos. Le graphique initial de télémétrie Monza reste accessible dans la même page.
 
 La phase 2 attend la validation de l’utilisateur. Elle commencera par le choix d’une source géométrique licenciée pour Monza 2024, puis la reconstruction et la vérification du tracé.
+
+## 25 novembre 2026 · Phase 2
+
+L’API OpenStreetMap a fourni la relation 284565 en version 32 et les voies et nœuds actifs le 1er septembre 2024 à 12 h UTC. La reconstruction utilise 18 voies pour la piste et une pour les stands. Les requêtes Overpass initiales ont rencontré des erreurs HTTP et des délais. L’historique officiel des objets OSM a fourni les versions requises. [Provenance, licence ODbL 1.0 et méthode](data/circuits/monza/2024/README.md)
+
+| Contrôle | Résultat |
+| --- | --- |
+| Longueur | 5 793,439 m contre 5 793 m publiés par la FIA, écart total de +0,439 m |
+| Axe et bords | Anneaux fermés, zéro intersection interne ou entre bords, sens horaire |
+| Segmentation | 1 298 segments, plus long segment de 4,991 m |
+| Stands | 741,502 m, deux raccords par nœuds OSM communs à la piste |
+| Approximations | Largeur constante de 11 m, positions des repères et de la grille estimées. Altitude et équipements non renseignés dans le JSON. |
+
+Le frontend charge dès l’accueil la [définition métrique versionnée](data/circuits/monza/2024/circuit.json), puis dessine les bords, la ligne centrale, les stands et les repères dans Canvas. Le panneau historique conserve les données de qualifications.
+
+- `python -m circuit_tools.build_monza` et une régénération vers un second fichier ont donné la même empreinte SHA-256.
+- `python -m pytest ai_training/tests circuit_tools/tests -W error::DeprecationWarning` a réussi avec 12 tests. Les contrôles incluent la lecture des formats, l’orientation, les jonctions, les croisements et la reconstruction de l’artefact suivi dans Git.
+- `npm.cmd --prefix frontend test` a réussi avec 2 tests. `npm.cmd --prefix frontend run build` a réussi.
+- Chrome a dessiné le tracé et vérifié le zoom, le glissement, le recentrage, les calques et l’accès à l’historique. À 390 px de largeur de fenêtre, la page mesure 375 px hors barre de défilement et le canvas 341 px.
+
+La phase 3 attend la validation de l’utilisateur. Elle utilisera la géométrie de Monza pour les premiers essais natifs de dynamique automobile en C++.

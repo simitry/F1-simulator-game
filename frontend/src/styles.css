@@ -168,6 +168,108 @@ h2 {
   color: var(--accent);
 }
 
+.map-controls {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.map-controls button {
+  min-width: 2.6rem;
+  min-height: 2.6rem;
+  padding-inline: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-controls button:hover:enabled {
+  border-color: var(--accent);
+}
+
+.map-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.circuit-figure {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.circuit-figure canvas {
+  display: block;
+  width: 100%;
+  height: clamp(25rem, 62vh, 39rem);
+  touch-action: none;
+  cursor: grab;
+}
+
+.circuit-figure canvas:active {
+  cursor: grabbing;
+}
+
+.circuit-figure figcaption {
+  padding: 0.6rem 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.circuit-figure a {
+  color: inherit;
+}
+
+.circuit-info dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.55rem 0.75rem;
+  margin: 1rem 0;
+}
+
+.circuit-info dt {
+  color: var(--muted);
+}
+
+.circuit-info dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-layers {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
+
+.map-layers label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.map-layers input {
+  accent-color: var(--accent);
+}
+
+.map-swatch {
+  width: 1.2rem;
+  border-top: 2px dashed #71dbc2;
+}
+
+.map-swatch--pit {
+  border-color: #ffbb74;
+}
+
 @media (max-width: 56rem) {
   .telemetry-layout {
     grid-template-columns: minmax(0, 1fr);

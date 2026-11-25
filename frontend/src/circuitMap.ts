@@ -1,0 +1,141 @@
+export type Point = readonly number[];
+
+interface CrossLine {
+  s_m: number;
+  left: Point;
+  right: Point;
+}
+
+export interface CircuitTrack {
+  name: string;
+  layout: string;
+  season: number;
+  length_m: number;
+  nominal_length_m: number;
+  direction: string;
+  geometry: {
+    width_m: number;
+    centerline: Point[];
+    left_boundary: Point[];
+    right_boundary: Point[];
+  };
+  pit_lane: { centerline: Point[]; length_m: number };
+  control_line: CrossLine;
+  start_line: CrossLine;
+  sector_markers: (CrossLine & { number: number })[];
+  sectors: { number: number; start_m: number; end_m: number }[];
+  source: {
+    attribution: string;
+    attribution_url: string;
+    licence: string;
+    licence_url: string;
+    snapshot_utc: string;
+  };
+  validation: { segment_count: number };
+}
+
+export interface MapView {
+  zoom: number;
+  pan: [number, number];
+  showCenter: boolean;
+  showPit: boolean;
+}
+
+export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view: MapView) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const drawing = canvas.getContext('2d');
+  if (!drawing || !width || !height) return;
+  const context = drawing;
+
+  const ratio = window.devicePixelRatio || 1;
+  const pixelsWide = Math.round(width * ratio);
+  const pixelsHigh = Math.round(height * ratio);
+  if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+    canvas.width = pixelsWide;
+    canvas.height = pixelsHigh;
+  }
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.fillStyle = '#11171b';
+  context.fillRect(0, 0, width, height);
+
+  const { geometry, pit_lane: pit } = track;
+  const outer = [...geometry.left_boundary, ...geometry.right_boundary, ...pit.centerline];
+  const x = outer.map(([east]) => east);
+  const y = outer.map(([, north]) => north);
+  const lowX = Math.min(...x);
+  const highX = Math.max(...x);
+  const lowY = Math.min(...y);
+  const highY = Math.max(...y);
+  const padding = Math.min(width, height) * 0.1;
+  const scale = view.zoom * Math.min(
+    (width - 2 * padding) / (highX - lowX),
+    (height - 2 * padding) / (highY - lowY),
+  );
+  const offsetX = width / 2 + view.pan[0] - (lowX + highX) / 2 * scale;
+  const offsetY = height / 2 + view.pan[1] + (lowY + highY) / 2 * scale;
+  function project([east, north]: Point): [number, number] {
+    return [offsetX + east * scale, offsetY - north * scale];
+  }
+
+  function path(points: Point[], closed = false) {
+    context.moveTo(...project(points[0]));
+    for (let index = 1; index < points.length; index++) context.lineTo(...project(points[index]));
+    if (closed) context.closePath();
+  }
+
+  function line(points: Point[], color: string, size: number, dash: number[] = []) {
+    context.beginPath();
+    path(points);
+    context.strokeStyle = color;
+    context.lineWidth = size;
+    context.setLineDash(dash);
+    context.stroke();
+    context.setLineDash([]);
+  }
+
+  context.beginPath();
+  path(geometry.left_boundary, true);
+  path(geometry.right_boundary, true);
+  context.fillStyle = '#57716b';
+  context.fill('evenodd');
+  context.lineJoin = 'round';
+  line(geometry.left_boundary, '#cbe5de', 1);
+  line(geometry.right_boundary, '#cbe5de', 1);
+  if (view.showCenter) line(geometry.centerline, '#71dbc2', 1.4, [5, 4]);
+  if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
+
+  function marker(gate: CrossLine, text: string, color: string) {
+    const dx = gate.left[0] - gate.right[0];
+    const dy = gate.left[1] - gate.right[1];
+    const extension = 7 / Math.hypot(dx, dy) / scale;
+    const left = [gate.left[0] + dx * extension, gate.left[1] + dy * extension];
+    const right = [gate.right[0] - dx * extension, gate.right[1] - dy * extension];
+    line([left, right], color, 2);
+    const [markerX, markerY] = project(left);
+    context.font = '600 13px system-ui';
+    context.textAlign = 'right';
+    context.textBaseline = 'middle';
+    context.lineWidth = 4;
+    context.strokeStyle = '#11171b';
+    context.strokeText(text, markerX - 5, markerY);
+    context.fillStyle = color;
+    context.fillText(text, markerX - 5, markerY);
+  }
+
+  marker(track.control_line, 'Contrôle', '#f1f6f9');
+  marker(track.start_line, 'Départ', '#f1f6f9');
+  for (const sector of track.sector_markers) marker(sector, `S${sector.number}`, '#82c7ff');
+
+  const scaleMeters = [500, 200, 100, 50, 20].find((meters) => meters * scale <= 94) ?? 20;
+  const bar = scaleMeters * scale;
+  context.fillStyle = '#d5dee6';
+  context.fillRect(16, height - 19, bar, 2);
+  context.fillRect(16, height - 22, 2, 7);
+  context.fillRect(16 + bar, height - 22, 2, 7);
+  context.font = '13px system-ui';
+  context.textAlign = 'left';
+  context.textBaseline = 'bottom';
+  context.fillText(`${scaleMeters} m`, 16, height - 25);
+  context.fillText('↑ N', 16, 26);
+}

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "monza",
+  "name": "Autodromo Nazionale Monza",
+  "season": 2024,
+  "layout": "Grand Prix",
+  "nominal_length_m": 5793,
+  "length_tolerance_m": 20,
+  "track_width_m": 11,
+  "max_segment_m": 5,
+  "track_ways": [19842206, 179968242, 179968264, 179968220, 179968262, 179968245, 179968263, 179968229, 179968251, 179968230, 179968252, 179968228, 179968254, 179968226, 179968249, 179968239, 179968257, 179968234],
+  "pit_ways": [38168747],
+  "start_node": 1828499259,
+  "start_offset_m": 309,
+  "sector_references": [
+    {"number": 1, "turn": 4, "node": 9107069349, "before_m": 233},
+    {"number": 2, "turn": 8, "node": 1904158050, "before_m": 215}
+  ],
+  "sources": {
+    "operator_width": "https://www.monzanet.it/en/circuit/",
+    "fia_circuit_map": "https://www.fia.com/sites/default/files/decision-document/2024%20Italian%20Grand%20Prix%20-%20Event%20Notes%20-%20Circuit%20Map%2C%20Pit%20Lane%20Drawing%20and%20Red%20Zones.pdf",
+    "start_offset": "https://www.gt2europeanseries.com/documents/notice/1648/Appendix%2B1%2BMonza.pdf"
+  }
+}
