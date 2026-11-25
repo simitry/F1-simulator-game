@@ -106,10 +106,20 @@ La pose initiale vient de la carte partagée. La projection sur l’axe sert à 
 - Les cas natifs couvrent l’arrêt, l’accélération, le freinage, le braquage symétrique, les forces, l’adhérence, le mouvement rectiligne sans forces, les entrées invalides et un rejeu de 120 s.
 - `python -m experiments.run_monza_physics --executable build/windows/f1_scenario.exe` a vérifié la cadence de la trace et produit les trois artefacts. Un second lancement du même exécutable a reproduit le CSV et les indicateurs JSON octet pour octet. Les chiffres décrivent le véhicule générique sur sol plan.
 
-La phase 4 attend la validation de l’utilisateur. Elle exposera les instantanés de ce moteur au navigateur via WebAssembly.
+La phase 4 réutilise ce moteur et ses instantanés dans le navigateur.
 
 ## Extension de la phase 2 · Trois cartes 2024
 
 Spa-Francorchamps (7 004,289 m), Silverstone (5 891,044 m) et Jeddah (6 169,449 m) utilisent les versions OSM actives le jour de chaque Grand Prix. L’axe, les bords estimés et les raccords des stands ont été validés. Les stations de chronométrage sont indicatives, surtout à Jeddah où l’écart maximal entre les quatre tours atteint 126 m. Les trois bords utilisent une largeur supposée de 12 m. [Sources et méthode](data/circuits/README.md)
 
-`python -m circuit_tools.build_monza --circuit <identifiant>` a régénéré les trois tracés hors ligne. Les 15 tests Python reconstruisent les actifs et contrôlent les géométries. Les deux tests Vitest et la compilation Vite ont réussi.
+`python -m circuit_tools.build_monza --circuit <identifiant>` a régénéré les trois tracés hors ligne. Les 15 tests Python reconstruisent les actifs et contrôlent les géométries. Les deux tests Vitest et la compilation Vite ont réussi. Chrome a dessiné les quatre cartes et affiché leur attribution.
+
+## Phase 4 · WebAssembly
+
+Emscripten 4.0.23 et CMake produisent `f1_engine.mjs` et `f1_engine.wasm` dans la configuration Release. Le binaire de 28 083 octets est livré dans `frontend/src/physics/generated/`. L’interface TypeScript versionnée lit les 20 champs du tampon d’instantané. Canvas affiche la monoplace sur les quatre cartes. L’essai automatique enchaîne 360 pas d’accélération et 240 pas de freinage, et les flèches du clavier commandent la conduite manuelle. Le moteur évolue sur un plan libre jusqu’à l’ajout des colliders.
+
+- `cmake --build build/windows` et `ctest --test-dir build/windows --output-on-failure` ont réussi. Les dix tests C++ natifs sont au vert.
+- `node simulation_core/tests/wasm_parity.mjs build/windows/f1_scenario.exe` a comparé 601 instantanés sur les 18 champs exportés dans le CSV natif. L’écart absolu maximal est de 5,09 × 10⁻¹¹. L’essai vérifie aussi le rejet d’une entrée non finie, l’indépendance de deux instances, la réinitialisation et la transmission du braquage.
+- `npm.cmd --prefix frontend test` a réussi avec deux tests. `npm.cmd --prefix frontend run build` a réussi. Chrome a chargé le fichier `.wasm` sur le serveur de développement et sur le build de production. Le scénario a atteint le pas 600 à l’arrêt. Pause, reprise, déplacement au clavier, réinitialisation et changement de circuit ont été vérifiés, ainsi que l’absence de débordement horizontal à 390 px.
+
+La phase 5 ajoutera l’affichage des forces, des capteurs et des collisions, les graphiques de diagnostic et le pas individuel.

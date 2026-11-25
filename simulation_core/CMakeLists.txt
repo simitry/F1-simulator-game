@@ -7,6 +7,27 @@ add_library(f1_core STATIC src/simulation.cpp)
 target_include_directories(f1_core PUBLIC include)
 target_compile_features(f1_core PUBLIC cxx_std_17)
 
+if(EMSCRIPTEN)
+    target_compile_options(f1_core PRIVATE -fexceptions)
+    add_executable(f1_wasm src/wasm_bridge.cpp)
+    target_link_libraries(f1_wasm PRIVATE f1_core)
+    target_compile_options(f1_wasm PRIVATE -fexceptions)
+    set_target_properties(f1_wasm PROPERTIES OUTPUT_NAME f1_engine SUFFIX ".mjs")
+    target_link_options(f1_wasm PRIVATE
+        --no-entry
+        -fexceptions
+        -sMODULARIZE=1
+        -sEXPORT_ES6=1
+        -sENVIRONMENT=web
+        -sFILESYSTEM=0
+        -sALLOW_MEMORY_GROWTH=1
+        -sEXPORTED_RUNTIME_METHODS=HEAPF64
+        -sEXPORTED_FUNCTIONS=_f1_abi_version,_f1_snapshot_size,_f1_create,_f1_destroy,_f1_reset,_f1_step,_f1_snapshot
+    )
+    install(FILES "$<TARGET_FILE:f1_wasm>" "${CMAKE_CURRENT_BINARY_DIR}/f1_engine.wasm" DESTINATION .)
+    return()
+endif()
+
 add_executable(f1_scenario tools/run_scenario.cpp)
 target_link_libraries(f1_scenario PRIVATE f1_core)
 

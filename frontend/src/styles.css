@@ -178,7 +178,8 @@ h2 {
   gap: 0.35rem;
 }
 
-.map-controls button {
+.map-controls button,
+.simulation-actions button {
   min-width: 2.6rem;
   min-height: 2.6rem;
   padding-inline: 0.7rem;
@@ -190,11 +191,13 @@ h2 {
   cursor: pointer;
 }
 
-.map-controls button:hover:enabled {
+.map-controls button:hover:enabled,
+.simulation-actions button:hover:enabled {
   border-color: var(--accent);
 }
 
-.map-controls button:disabled {
+.map-controls button:disabled,
+.simulation-actions button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -273,6 +276,34 @@ h2 {
 
 .map-swatch--pit {
   border-color: #ffbb74;
+}
+
+.simulation-controls {
+  padding-bottom: 0.7rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.simulation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.simulation-actions button:first-child:not(:disabled) {
+  background: var(--accent);
+  color: #1b1311;
+}
+
+.simulation-status,
+.simulation-hint {
+  color: var(--muted);
+  margin: 0 0 0.6rem;
+  font-size: 0.875rem;
+}
+
+.simulation-hint {
+  margin-top: 0.6rem;
 }
 
 @media (max-width: 56rem) {

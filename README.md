@@ -1,6 +1,6 @@
 # F1 Neural Racing Simulator
 
-Projet de simulateur de course autonome pour navigateur. La phase 3 fournit une monoplace native C++17 à pas fixe. Le frontend local affiche la carte de Monza 2024 et les trajectoires historiques des quatre circuits.
+Projet de simulateur de course autonome pour navigateur. Le moteur C++17 tourne à pas fixe dans le navigateur via WebAssembly. Le frontend local affiche quatre cartes 2024 et les trajectoires historiques des qualifications.
 
 ## Prérequis
 
@@ -10,7 +10,7 @@ Projet de simulateur de course autonome pour navigateur. La phase 3 fournit une 
 | Node.js et npm | Node.js 24 LTS recommandé. Vite accepte Node.js 20.19+ sur la branche 20, ou 22.12+. npm est fourni par Node.js. |
 | Python | Python 3.12 recommandé pour l’environnement local. |
 | CMake et compilateur C++ | CMake 3.20 ou plus récent. Compilateur avec bibliothèque standard C++17. |
-| Emscripten | SDK à vérifier à l’initialisation et à configurer pour la compilation WebAssembly en phase 4. |
+| Emscripten | SDK 4.0.23 pour régénérer les modules WebAssembly livrés avec le frontend. |
 
 Références des prérequis du navigateur et de la collecte. [Vite](https://vite.dev/guide/) · [Node.js](https://nodejs.org/en/about/previous-releases) · [FastF1](https://pypi.org/project/fastf1/)
 
@@ -26,6 +26,8 @@ npm.cmd --prefix frontend run dev
 Ouvrir l’adresse locale affichée par Vite. Pour vérifier et compiler le frontend, lancer `npm.cmd --prefix frontend test` et `npm.cmd --prefix frontend run build`.
 
 Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorchamps, Silverstone et Jeddah. Elles affichent les bords estimés, l’axe, les stands et les repères. Les boutons règlent le zoom et le glissement déplace la carte. Le panneau **Trajectoires et télémétrie historiques** charge les rapports locaux décrits ci-dessous. Pour générer ces rapports sur un nouveau poste, lancer la collecte puis démarrer ou redémarrer Vite.
+
+**Lancer l’essai** accélère 6 s puis freine 4 s. **Conduire au clavier** donne le focus à la carte. Utiliser ↑ pour accélérer, ↓ pour freiner et ← → pour braquer. La pause conserve l’état du moteur, et le changement de circuit ou la réinitialisation replace la monoplace à son point initial. Le modèle actuel évolue sur un plan libre.
 
 ### Géométrie de Monza
 
@@ -69,6 +71,19 @@ Une fois l’environnement Python prêt, reproduire l’essai de traction et de 
 ```
 
 Les résultats simulés sont écrits dans `reports/local/physics-phase3/` au format CSV, PNG et JSON. Le scénario utilise la pose de départ issue de la carte. [Paramètres et équations de la monoplace](PHYSICS.md)
+
+### WebAssembly
+
+Les modules générés sont livrés dans `frontend/src/physics/generated/`. Le lancement de Vite les utilise directement. Pour les régénérer après une modification C++, installer et activer Emscripten 4.0.23, ajouter CMake et Ninja au PATH et lancer ces commandes dans le shell où Emscripten est actif. [Installation du SDK Emscripten](https://emscripten.org/docs/getting_started/downloads.html)
+
+```powershell
+emcmake.bat cmake -S simulation_core -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/wasm
+cmake --install build/wasm --prefix "$PWD/frontend/src/physics/generated"
+node simulation_core/tests/wasm_parity.mjs build/windows/f1_scenario.exe
+```
+
+Le test de parité utilise l’exécutable natif construit à l’étape précédente. Avec Visual Studio, passer son chemin sous `build/native/Release/`.
 
 ### Python et essai Monza
 

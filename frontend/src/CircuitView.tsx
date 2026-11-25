@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { drawCircuit, type CircuitTrack } from './circuitMap';
+import { SimulationControls } from './physics/SimulationControls';
+import { useSimulation } from './physics/useSimulation';
 
 const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 5;
@@ -12,16 +14,25 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
   const [pan, setPan] = useState<[number, number]>([0, 0]);
   const [showCenter, setShowCenter] = useState(true);
   const [showPit, setShowPit] = useState(true);
+  const simulation = useSimulation(track);
+  const { snapshot } = simulation;
+
+  const renderMap = useEffectEvent(() => {
+    const canvas = canvasRef.current;
+    if (canvas) drawCircuit(canvas, track, { zoom, pan, showCenter, showPit, vehicle: snapshot });
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const render = () => drawCircuit(canvas, track, { zoom, pan, showCenter, showPit });
-    render();
-    const observer = new ResizeObserver(render);
+    const observer = new ResizeObserver(() => renderMap());
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [track, zoom, pan, showCenter, showPit]);
+  }, []);
+
+  useEffect(() => {
+    renderMap();
+  }, [track, zoom, pan, showCenter, showPit, snapshot]);
 
   return (
     <section aria-labelledby="circuit-map-heading">
@@ -40,7 +51,15 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
           <canvas
             ref={canvasRef}
             role="img"
+            tabIndex={0}
             aria-label={`Carte de ${track.name} ${track.season}, des stands et des secteurs. Le nord est en haut.`}
+            onKeyDown={(event) => {
+              if (simulation.key(event.code, true)) event.preventDefault();
+            }}
+            onKeyUp={(event) => {
+              if (simulation.key(event.code, false)) event.preventDefault();
+            }}
+            onBlur={simulation.clearKeys}
             onPointerDown={(event) => {
               if (!event.isPrimary || event.button !== 0) return;
               event.currentTarget.setPointerCapture(event.pointerId);
@@ -61,6 +80,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
           </figcaption>
         </figure>
         <div className="lap-results circuit-info">
+          <SimulationControls simulation={simulation} focusMap={() => canvasRef.current?.focus({ preventScroll: true })} />
           <h3>{track.name}</h3>
           <dl>
             <dt>Longueur cartographiée</dt><dd>{LENGTH.format(track.length_m)} m</dd>

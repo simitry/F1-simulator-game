@@ -94,7 +94,7 @@ export function App({
     <main className="workspace">
       <header className="page-header">
         <h1>F1 Neural Racing Simulator</h1>
-        <p>{track ? 'Phase 2 · Géométrie des circuits' : 'Données de qualifications'}</p>
+        <p>{track ? 'Monoplace et circuits 2024' : 'Données de qualifications'}</p>
       </header>
       {track ? (
         <>

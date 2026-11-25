@@ -2,7 +2,15 @@
 
 Le dépôt sépare le frontend React et TypeScript dans `frontend/`, le moteur C++17 dans `simulation_core/` et les outils Python. La chaîne historique collecte dans `ai_training/collection/` et normalise dans `ai_training/preprocessing/`. Le frontend lit les figures et le rapport JSON associé. `circuit_tools/` importe et valide les lignes cartographiques. La carte Canvas et le scénario natif partagent `data/circuits/monza/2024/circuit.json` comme référence géométrique.
 
-L’API native de `SimulationEngine` reçoit la configuration initiale et une commande par pas. Elle publie un `SimulationSnapshot` qui contient l’état après intégration, le compteur, les commandes appliquées, les forces et l’accélération corporelle. Le scénario en ligne de commande lit ces instantanés pour écrire sa trace. Le pont WebAssembly utilisera la même autorité physique. [Modèle et équations](PHYSICS.md)
+L’API native de `SimulationEngine` reçoit la configuration initiale et une commande par pas. Elle publie un `SimulationSnapshot` qui contient l’état après intégration, le compteur, les commandes appliquées, les forces et l’accélération dans le repère de la voiture. Le scénario en ligne de commande et le pont WebAssembly lisent ces instantanés. [Modèle et équations](PHYSICS.md)
+
+## Pont WebAssembly
+
+`f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
+
+`f1_snapshot` écrit 20 nombres IEEE 754 de 64 bits dans un tampon du moteur. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur contrôle la version et la taille, puis lit le tampon dans la mémoire courante du module. Il publie les valeurs en unités SI pour la carte et les commandes. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe. Après une pause ou un changement de fenêtre, elle borne le rattrapage aux premiers 100 ms de chaque intervalle.
+
+Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
 
 | Composant prévu | Responsabilité |
 | --- | --- |

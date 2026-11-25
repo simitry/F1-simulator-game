@@ -1,8 +1,8 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le passage à la phase 4 attend la validation de l’utilisateur.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 5.
 
-La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes. La disponibilité d’Emscripten reste à régler pour la phase 4.
+La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
 La phase 1 est vérifiée pour quatre séances de qualifications 2024 et quatre pilotes. Le dataset contient 228 tours et 92 825 mesures voiture. Les quatre figures, le rapport de qualité et la reconstruction hors ligne ont été vérifiés.
 
@@ -10,13 +10,15 @@ La phase 2 couvre les cartes de Monza, Spa-Francorchamps, Silverstone et Jeddah 
 
 La phase 3 est vérifiée en natif sur Windows. La monoplace accélère, freine et braque à un pas de 60 Hz. Les bilans de forces, la saturation d’adhérence et le rejeu déterministe sont couverts par CTest.
 
+La phase 4 exécute le moteur C++ compilé avec Emscripten dans le navigateur. La carte affiche la monoplace à partir des instantanés WebAssembly. Le test de parité compare l’essai de traction et de freinage au scénario natif.
+
 | Phase | Livrable | Critère de passage |
 | --- | --- | --- |
 | **0 · Initialisation** | Git, React/TypeScript, CMake/C++17, Python, documentation et tests initiaux | Vérifier chaque environnement ou documenter son blocage. Effectuer l’essai FastF1 Monza si les prérequis le permettent. |
 | **1 · Données F1** | Collecte, rapport de qualité, trajectoires et premier dataset | Validé pour les qualifications 2024. Réponses mises en cache, premier dataset Parquet et trajectoires visibles sur les quatre circuits. |
 | **2 · Quatre circuits 2024** | Tracés 2D, axes, limites et segments | Géométries validées et sélectionnables dans l’application locale. |
 | **3 · Physique C++** | Véhicule, forces et pas fixe | Réponses et bilans vérifiés en Debug et Release. Essai de freinage natif reproduit à Monza. |
-| 4 · WebAssembly | Compilation, pont TypeScript et instantanés | Exécuter le moteur C++ dans le navigateur. |
+| **4 · WebAssembly** | Compilation, pont TypeScript, affichage de la monoplace et instantanés | Moteur C++ exécuté dans Chrome et résultats vérifiés par comparaison au scénario natif. |
 | 5 · Diagnostic initial | Forces, capteurs, collisions, graphiques et pas manuel | Vérifier la correspondance avec les valeurs du moteur. |
 | 6 · Pilote de référence | Direction, freinage et récupération | Terminer plusieurs tours de Monza en autonomie. |
 | 7 · Premier réseau | Profil, clonage comportemental, évaluation, export et inférence | Intégrer un modèle entraîné sur des données historiques dans les décisions. Premier MVP. |

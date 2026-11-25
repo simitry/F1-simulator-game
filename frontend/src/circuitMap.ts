@@ -1,3 +1,5 @@
+import type { VehiclePose } from './physics/wasmTypes';
+
 export type Point = readonly number[];
 
 interface CrossLine {
@@ -17,6 +19,7 @@ export interface CircuitTrack {
   geometry: {
     width_m: number;
     centerline: Point[];
+    stations_m: number[];
     left_boundary: Point[];
     right_boundary: Point[];
   };
@@ -41,6 +44,7 @@ export interface MapView {
   pan: [number, number];
   showCenter: boolean;
   showPit: boolean;
+  vehicle?: VehiclePose;
 }
 
 export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view: MapView) {
@@ -128,6 +132,23 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   marker(track.control_line, 'Contrôle', '#f1f6f9');
   if (track.start_line) marker(track.start_line, 'Départ', '#f1f6f9');
   for (const sector of track.sector_markers) marker(sector, `S${sector.number}`, '#82c7ff');
+  if (view.vehicle) {
+    const vehicle = view.vehicle;
+    context.save();
+    context.translate(...project([vehicle.x, vehicle.y]));
+    context.rotate(-vehicle.heading);
+    context.fillStyle = '#ff8d79';
+    context.strokeStyle = '#11171b';
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(7, 0);
+    context.lineTo(-5, -4);
+    context.lineTo(-5, 4);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.restore();
+  }
 
   const scaleMeters = [500, 200, 100, 50, 20].find((meters) => meters * scale <= 94) ?? 20;
   const bar = scaleMeters * scale;
