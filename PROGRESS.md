@@ -146,4 +146,21 @@ Le contrôleur à règles utilise Pure Pursuit et un PID de vitesse à 20 Hz. Un
 - `node simulation_core/tests/reference_driver.mjs` a reproduit les tours avec le même binaire WebAssembly que l’application. Sur un autre départ à Monza, avec 1,95 m de décalage latéral et −0,18 rad de cap relatif à la pose nominale, le pilote est revenu à moins de 0,15 m de l’axe en moins de 5 s et a terminé son tour sans contact.
 - `npm.cmd --prefix frontend test` et `npm.cmd --prefix frontend run build` ont réussi. Chrome a validé le premier chrono de Monza en développement et en production, ainsi que la pause, le pas individuel, le diagnostic et la réinitialisation. Le test du diagnostic et des collisions au clavier a été rejoué.
 
-La phase 7 intégrera un premier modèle entraîné sur la télémétrie historique.
+## Phase 7 · Imiter la télémétrie
+
+Quatre réseaux PyTorch 8 → 32 → 16 → 3 ont été entraînés à partir de `v1-bcda6921b388`. Les partitions entières regroupent 12 755 mesures pour Monza et Silverstone en entraînement, 13 138 pour Spa en validation, et 9 287 pour Jeddah en test. Le profil et les plages de normalisation sont propres à chaque pilote. L’erreur médiane d’alignement des positions avec la carte est comprise entre 1,65 et 2,75 m. [Sélection et provenance des données](DATA_SOURCES.md)
+
+| Profil | Erreur moyenne de vitesse à Jeddah | Erreur moyenne d’accélérateur | F1 frein actif | Tour simulé à Monza | Cibles du réseau appliquées / corrigées |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verstappen | 24,28 km/h | 8,67 points | 0,780 | 3:17,821 | 585 / 3 373 |
+| Hamilton | 22,96 km/h | 7,16 points | 0,773 | 3:18,436 | 623 / 3 347 |
+| Leclerc | 24,27 km/h | 8,15 points | 0,722 | 3:18,088 | 567 / 3 396 |
+| Norris | 23,72 km/h | 7,59 points | 0,754 | 3:18,136 | 590 / 3 374 |
+
+La référence constante calculée sur l’entraînement donne une erreur de vitesse entre 48,01 et 51,06 km/h et une erreur d’accélérateur entre 16,91 et 18,96 points. Les métriques de Jeddah décrivent la prédiction hors simulation. Le pilote à règles conserve le braquage, calcule les commandes de pédales et encadre l’allure apprise. Les cibles et les interventions sont visibles dans l’inspecteur.
+
+- `python -X utf8 -m ai_training.neural.train --dataset data/processed/qualifying-2024/v1-bcda6921b388` a exporté quatre modèles opset 17 d’environ 4,7 ko chacun. L’écart absolu maximal entre PyTorch et ONNX Runtime est de 1,53 × 10⁻⁵ sur les sorties et activations vérifiées.
+- `node simulation_core/tests/reference_driver.mjs --neural` a vérifié la parité et les tours avec le moteur WebAssembly. Les quatre profils ont terminé Monza sans contact. Le profil Verstappen a également terminé Jeddah sans contact en 4:46,703. Les cibles du réseau sont suivies sur une partie du tour, avec correction par les règles sur les autres décisions.
+- Chrome a vérifié le tour Hamilton à Monza en développement et en production, la sélection du profil, le chargement local du modèle, le signal d’échec et la relance, le pas individuel et les activations sélectionnables. Les 15 tests Python, les tests Vitest et la compilation Vite ont réussi.
+
+La phase 8 ajoutera le cockpit et les caméras 3D.

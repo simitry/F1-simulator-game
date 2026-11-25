@@ -20,6 +20,12 @@ L’adaptateur transfère les deux anneaux de bord une fois par carte dans un ta
 
 Le même contrôleur et le même binaire servent au navigateur et à l’essai autonome sans rendu. Le diagnostic affiche la cible et la projection calculées par le contrôleur, ainsi que les forces et la trajectoire issues du moteur. [Algorithmes et paramètres](PHYSICS.md)
 
+## Pilote neuronal
+
+`ai_training/neural/` calibre le repère des positions OpenF1 sur l’axe OSM de chaque séance, puis entraîne quatre MLP PyTorch. Le manifeste versionne la normalisation, les partitions, les métriques et les empreintes des quatre exports. Chaque séance complète appartient à une seule partition. Les sorties ONNX couvrent les prédictions et les activations intermédiaires.
+
+Le frontend calcule les mêmes huit observations de courbure sur une grille de stations espacées d’au plus 5 m. ONNX Runtime Web calcule les prédictions en un lot lors du premier chargement de chaque couple circuit et profil. À 20 Hz, le contrôleur utilise la sortie à la station la plus proche. Il transforme la prédiction en allure, applique ses limites et transmet les pédales et le braquage au moteur à 60 Hz. L’inspecteur distingue la demande du réseau, la correction éventuelle et la commande lue dans l’instantané physique. Si le chargement échoue, le mode neuronal affiche l’erreur et le mode à règles reste accessible.
+
 | Composant prévu | Responsabilité |
 | --- | --- |
 | Données et géométrie | Collecter, qualifier et versionner les observations historiques. Construire une représentation commune des circuits en mètres. |

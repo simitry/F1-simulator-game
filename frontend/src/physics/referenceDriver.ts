@@ -1,4 +1,5 @@
 import type { CircuitTrack, Point } from '../circuitMap';
+import type { NeuralRoute, NeuralTelemetry, PaceCorrection } from './neuralRoute';
 import type { DriverInput, VehiclePose, VehicleSnapshot } from './wasmTypes';
 
 const DECISION_TICKS = 3;
@@ -41,6 +42,26 @@ export function startingPose(track: CircuitTrack): VehiclePose {
   return { x, y, heading: Math.atan2(aheadY - y, aheadX - x) };
 }
 
+export function geometryObservations(track: CircuitTrack, offsets: number[], smoothing: number[]) {
+  const count = Math.ceil(track.length_m / 5);
+  const step = track.length_m / count;
+  const values = new Float32Array(count * offsets.length);
+  const { stations_m: stations, curvature_per_m: curvature } = track.geometry;
+  for (let row = 0; row < count; row++) {
+    for (const [column, offset] of offsets.entries()) {
+      let sum = 0;
+      for (const smoothingOffset of smoothing) {
+        const station = wrap(row * step + offset + smoothingOffset, track.length_m);
+        const index = indexAt(stations, station);
+        const weight = (station - stations[index]) / (stations[index + 1] - stations[index]);
+        sum += Math.abs(lerp(curvature[index], curvature[index + 1], weight));
+      }
+      values[row * offsets.length + column] = sum / smoothing.length;
+    }
+  }
+  return { values, step, count };
+}
+
 function speedProfile(track: CircuitTrack): number[] {
   const { stations_m: stations, curvature_per_m: curvature } = track.geometry;
   const count = stations.length - 1;
@@ -77,10 +98,12 @@ export interface ReferenceTelemetry {
   lateralError: number;
   headingError: number;
   status: DriverStatus;
+  neural?: NeuralTelemetry;
 }
 
 export class ReferenceDriver {
   private readonly track: CircuitTrack;
+  private readonly neural?: NeuralRoute;
   private readonly start: number;
   private readonly squaredSpeed: number[];
   private segment: number;
@@ -95,8 +118,9 @@ export class ReferenceDriver {
   private action: DriverInput = { throttle: 0, brake: 0, steering: 0 };
   telemetry: ReferenceTelemetry;
 
-  constructor(track: CircuitTrack) {
+  constructor(track: CircuitTrack, neural?: NeuralRoute) {
     this.track = track;
+    this.neural = neural;
     this.start = (track.start_line ?? track.control_line).s_m;
     this.segment = indexAt(track.geometry.stations_m, this.start);
     this.previousStation = this.start;
@@ -181,7 +205,22 @@ export class ReferenceDriver {
     const steering = clamp(Math.atan(wheelbase * curvature), -0.42, 0.42);
 
     const planned = this.targetSpeed(projected.station + 3 + speed * 0.16);
-    const targetSpeed = status === 'blocked' ? 0 : recovering ? Math.min(7, planned) : planned;
+    let neural: NeuralTelemetry | undefined;
+    let targetSpeed = status === 'blocked' ? 0 : recovering ? Math.min(7, planned) : planned;
+    if (this.neural) {
+      const prediction = this.neural.sample(projected.station);
+      const threshold = this.neural.model.brake_threshold;
+      const brakeFactor = 1 - 0.22 * Math.max(0, prediction.brake - threshold);
+      const requestedSpeed = 0.68 * prediction.speed * (0.90 + 0.10 * prediction.throttle) * brakeFactor;
+      const minimum = 0.70 * planned;
+      let correction: PaceCorrection = status === 'tracking' ? 'none' : status;
+      if (status === 'tracking') {
+        targetSpeed = clamp(requestedSpeed, minimum, planned);
+        if (requestedSpeed > planned) correction = 'reference-limit';
+        if (requestedSpeed < minimum) correction = 'minimum-pace';
+      }
+      neural = { inference: this.neural, prediction, requestedSpeed, correction };
+    }
     const error = targetSpeed - speed;
     this.integral = Math.abs(error) > 10 ? 0 : clamp(this.integral + error * DECISION_SECONDS, -8, 8);
     this.acceleration = lerp(this.acceleration, (speed - this.previousSpeed) / DECISION_SECONDS, 0.25);
@@ -196,7 +235,7 @@ export class ReferenceDriver {
     this.telemetry = {
       station: projected.station, progress: Math.max(0, this.progress), laps: laps + Number(crossed),
       lastLap: lapTime, bestLap: lapTime === undefined ? bestLap : Math.min(bestLap ?? Infinity, lapTime),
-      targetSpeed, target, projection: projected.point, lateralError: projected.lateralError, headingError, status,
+      targetSpeed, target, projection: projected.point, lateralError: projected.lateralError, headingError, status, neural,
     };
     return this.action;
   }

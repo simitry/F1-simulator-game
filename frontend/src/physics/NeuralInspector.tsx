@@ -1,0 +1,127 @@
+import { useMemo, useState } from 'react';
+import { driverNames, type NeuralTelemetry, type PaceCorrection } from './neuralRoute';
+import type { VehicleSnapshot } from './wasmTypes';
+
+const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const corrections: Record<PaceCorrection, string> = {
+  'none': 'Cible du modèle appliquée',
+  'reference-limit': 'Plafond de vitesse du pilote à règles',
+  'minimum-pace': 'Seuil de vitesse du pilote à règles',
+  'recovering': 'Récupération à règles',
+  'blocked': 'Arrêt du pilote à règles',
+};
+const layerNames = ['Couche cachée 1', 'Couche cachée 2', 'Sortie'];
+const outputNames = ['Vitesse', 'Accélérateur', 'Frein actif'];
+
+export function NeuralInspector({ neural, speedTarget, vehicle }: {
+  neural: NeuralTelemetry;
+  speedTarget: number;
+  vehicle: VehicleSnapshot;
+}) {
+  const [layer, setLayer] = useState(0);
+  const [selected, setSelected] = useState(0);
+  const { inference, prediction, requestedSpeed, correction } = neural;
+  const { manifest, model } = inference;
+  const outputs = [prediction.speed / 105, prediction.throttle, prediction.brake];
+  const values = [prediction.hidden[0], prediction.hidden[1], outputs][layer];
+  const intensity = Math.max(1, ...values);
+  const current = model.layers[layer];
+  const strongest = useMemo(() => current.weights[selected].map((value, origin) => ({ value, origin }))
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 6), [current, selected]);
+  const profile = model.profile.train;
+  const testCircuit = manifest.splits.test.join(', ');
+  const test = model.evaluation.test.model;
+
+  return (
+    <section id="neural-inspector" className="diagnostics neural-inspector" aria-labelledby="neural-heading">
+      <div className="diagnostic-header">
+        <h3 id="neural-heading">Inspecteur neuronal</h3>
+        <span>{driverNames[inference.driver]} · MLP {manifest.architecture.join(' → ')}</span>
+      </div>
+      <p className="diagnostic-note">
+        ONNX · {inference.rows.toLocaleString('fr-FR')} positions calculées en {number.format(inference.inferenceMs)} ms.
+        {' '}Échantillon utilisé à la station {number.format(prediction.station)} m.
+      </p>
+      <div className="diagnostic-measures neural-measures">
+        <div className="diagnostic-card">
+          <h4>Observations géométriques</h4>
+          <table className="diagnostic-table">
+            <thead><tr><th>Décalage</th><th>Courbure (km⁻¹)</th><th>Normalisée</th></tr></thead>
+            <tbody>{manifest.offsets_m.map((offset, index) => (
+              <tr key={offset}>
+                <th scope="row">{offset > 0 ? '+' : ''}{offset} m</th>
+                <td>{number.format(1000 * prediction.observations[index])}</td>
+                <td>{number.format(prediction.normalized[index])}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <div className="diagnostic-card">
+          <h4>Prédictions du réseau</h4>
+          <dl className="diagnostic-contact">
+            <dt>Vitesse historique estimée</dt><dd>{number.format(3.6 * prediction.speed)} km/h</dd>
+            <dt>Accélérateur estimé</dt><dd>{number.format(100 * prediction.throttle)} %</dd>
+            <dt>Score de frein actif</dt><dd>{number.format(prediction.brake)}</dd>
+          </dl>
+          <p className="diagnostic-note">Le score indique un état de freinage, avec seuil {number.format(model.brake_threshold)}.</p>
+        </div>
+        <div className="diagnostic-card">
+          <h4>Décision du simulateur</h4>
+          <dl className="diagnostic-contact">
+            <dt>Allure demandée</dt><dd>{number.format(requestedSpeed * 3.6)} km/h</dd>
+            <dt>Allure retenue</dt><dd>{number.format(speedTarget * 3.6)} km/h</dd>
+            <dt>Accélérateur appliqué</dt><dd>{number.format(100 * vehicle.throttle)} %</dd>
+            <dt>Frein appliqué</dt><dd>{number.format(100 * vehicle.brake)} %</dd>
+            <dt>Braquage à règles</dt><dd>{number.format(vehicle.steering * 180 / Math.PI)}°</dd>
+          </dl>
+          <p className="neural-correction" data-correction={correction}>{corrections[correction]}</p>
+        </div>
+      </div>
+      <div className="diagnostic-card neural-network">
+        <h4>Activations et poids</h4>
+        <label className="circuit-choice">
+          Couche à inspecter
+          <select value={layer} onChange={(event) => { setLayer(Number(event.target.value)); setSelected(0); }}>
+            {layerNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
+          </select>
+        </label>
+        <div className="neural-nodes" aria-label="Neurones de la couche sélectionnée">
+          {Array.from(values, (value, index) => (
+            <button key={index} type="button" aria-pressed={selected === index}
+              aria-label={layer === 2 ? outputNames[index] : `Neurone ${index + 1}`}
+              title={number.format(value)} onClick={() => setSelected(index)}
+              style={{ backgroundColor: `rgba(143, 220, 255, ${0.08 + 0.44 * value / intensity})` }}>
+              {layer === 2 ? outputNames[index] : index + 1}
+            </button>
+          ))}
+        </div>
+        <p className="diagnostic-note">
+          Activation {number.format(values[selected])} · Biais {number.format(current.bias[selected])}
+          {' '}· Connexions entrantes de plus forte amplitude
+        </p>
+        <ul className="neural-weights">
+          {strongest.map(({ value, origin }) => (
+            <li key={origin} data-negative={value < 0}>
+              {layer === 0 ? `${manifest.offsets_m[origin]} m` : `Neurone ${origin + 1}`}
+              {' '}{value >= 0 ? '+' : ''}{number.format(value)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <details className="neural-profile">
+        <summary>Profil d’entraînement et résultats</summary>
+        <p>
+          {profile.samples.toLocaleString('fr-FR')} mesures sur {profile.laps} tours.
+          {' '}Vitesse médiane {number.format(profile.speed_kmh_quantiles[1])} km/h,
+          {' '}accélérateur moyen {number.format(profile.mean_throttle_pct)} %,
+          {' '}frein actif sur {number.format(100 * profile.braking_fraction)} % des mesures.
+        </p>
+        <p>
+          Séance de test {testCircuit} · erreur moyenne de vitesse {number.format(test.speed_mae_kmh)} km/h,
+          {' '}d’accélérateur {number.format(test.throttle_mae_pct)} points,
+          {' '}F1 frein {number.format(test.brake.f1)}.
+        </p>
+      </details>
+    </section>
+  );
+}

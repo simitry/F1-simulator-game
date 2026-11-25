@@ -33,6 +33,8 @@ Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorch
 
 **Pilote autonome** lance le contrôleur de référence à règles. Il suit l’axe, anticipe les freinages et calcule ses temps au passage de la ligne de départ ou, à défaut, de la ligne de contrôle. Le panneau affiche la vitesse cible, les tours et les chronos simulés. Le calque **Trajectoire** du diagnostic affiche également le point visé par le pilote.
 
+Choisir un **Profil de télémétrie**, puis cliquer sur **Pilote neuronal** pour utiliser les modèles ONNX de Verstappen, Hamilton, Leclerc ou Norris. Le modèle contribue à l’allure demandée. Le pilote à règles assure le braquage, applique les pédales et peut corriger l’allure. **Voir l’inférence** ouvre l’inspecteur des observations, des activations, des prédictions et des commandes appliquées.
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.
@@ -119,6 +121,16 @@ L’archive de télémétrie utilisée par FastF1 nécessite un abonnement F1 TV
 ```
 
 La première exécution remplit le cache `data/raw/qualifying-2024/` depuis OpenF1 et Jolpica F1. Ajouter `--offline` pour reconstruire à partir du cache. Le programme écrit les six Parquet et leur manifeste SHA-256 dans `data/processed/qualifying-2024/<version>/`. Il écrit `QUALITY.md`, les statistiques JSON et les figures dans `reports/local/qualifying-2024/<version>/`. La version dépend du schéma et des empreintes des réponses. La [fiche des sources](DATA_SOURCES.md) décrit les champs et leurs limites.
+
+### Entraîner les profils neuronaux
+
+Les quatre fichiers ONNX et le manifeste d’évaluation sont livrés dans `frontend/src/physics/models/`. Le navigateur les charge à la demande avec ONNX Runtime Web depuis le même serveur. Pour les reproduire à partir du dataset 2024 et tester la conduite utilisant les exports, lancer les commandes depuis la racine. [PyTorch](https://pytorch.org/get-started/locally/) · [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/)
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r ai_training/requirements-neural.txt
+.\.venv\Scripts\python.exe -X utf8 -m ai_training.neural.train --dataset data/processed/qualifying-2024/v1-bcda6921b388
+node simulation_core/tests/reference_driver.mjs --neural
+```
 
 ## Documentation
 

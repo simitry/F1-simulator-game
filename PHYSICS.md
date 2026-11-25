@@ -77,6 +77,12 @@ La vitesse cible provient de `sqrt(6 m/s² / |courbure de piste|)`, bornée entr
 
 Au-delà de 1,65 m d’écart latéral ou 0,55 rad d’erreur de cap, ainsi qu’après un contact observé, la récupération fixe une distance de visée de 6,2 m et limite la vitesse cible à 7 m/s. Le pilote se déclare immobilisé après 2,5 s sans progression à très basse vitesse. La récupération fait avancer la monoplace vers l’axe avec les mêmes forces et collisions.
 
+## Allure issue des modèles neuronaux
+
+Le réseau estime la vitesse historique `v`, la fraction d’accélérateur `a` et le score de frein actif `b` à partir de la courbure de piste. L’allure demandée dans le simulateur vaut `0,68 · v · (0,90 + 0,10 · a) · (1 − 0,22 · max(0, b − seuil))`. Le facteur 0,68 adapte le rythme historique à la voiture générique. Le score de frein agit sur la vitesse cible, et le PID calcule la fraction de frein à appliquer.
+
+En suivi normal, le contrôleur peut limiter cette allure à l’intervalle de 70 % à 100 % de la vitesse calculée par les règles de référence. En récupération ou en cas d’arrêt, il reprend sa cible propre. Le réseau agit sur l’allure. Pure Pursuit assure le braquage et le moteur C++ calcule la dynamique. L’inspecteur affiche chaque correction.
+
 ## Périmètre et essai Monza
 
 La géométrie de Monza fixe la pose initiale de l’essai natif. Le cap suit la corde formée par la position de départ et celle située 100 m en aval. Les commandes enchaînent six secondes d’accélération et quatre secondes de freinage. La comparaison géométrique est calculée après la simulation sur le centre de la voiture.

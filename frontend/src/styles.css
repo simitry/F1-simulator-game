@@ -180,7 +180,9 @@ h2 {
 }
 
 .map-controls button,
-.simulation-actions button {
+.simulation-actions button,
+.neural-controls button,
+.neural-nodes button {
   min-width: 2.6rem;
   min-height: 2.6rem;
   padding-inline: 0.7rem;
@@ -193,12 +195,15 @@ h2 {
 }
 
 .map-controls button:hover:enabled,
-.simulation-actions button:hover:enabled {
+.simulation-actions button:hover:enabled,
+.neural-controls button:hover:enabled,
+.neural-nodes button:hover:enabled {
   border-color: var(--accent);
 }
 
 .map-controls button:disabled,
-.simulation-actions button:disabled {
+.simulation-actions button:disabled,
+.neural-controls button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -481,6 +486,85 @@ h2 {
 .diagnostic-note {
   margin: 0.65rem 0 0;
   line-height: 1.45;
+}
+
+.neural-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+
+.neural-controls select {
+  width: 100%;
+  min-width: 0;
+}
+
+.neural-controls p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.neural-controls button:enabled {
+  border-color: #8fdcff;
+  color: #8fdcff;
+}
+
+.simulation-hint a {
+  color: #8fdcff;
+}
+
+.neural-measures,
+.neural-network,
+.neural-profile {
+  margin-top: 0.75rem;
+}
+
+.neural-network .circuit-choice {
+  width: fit-content;
+  margin-top: 0.65rem;
+}
+
+.neural-nodes,
+.neural-weights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+
+.neural-nodes button[aria-pressed='true'] {
+  border-color: #8fdcff;
+  box-shadow: 0 0 0 1px #8fdcff;
+}
+
+.neural-weights {
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.neural-weights li {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  color: #86f6a6;
+}
+
+.neural-weights li[data-negative='true'] {
+  color: #ff9990;
+}
+
+.neural-correction,
+.neural-profile summary {
+  color: #8fdcff;
+}
+
+.neural-profile summary {
+  cursor: pointer;
 }
 
 @media (max-width: 56rem) {

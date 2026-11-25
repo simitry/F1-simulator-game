@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CircuitTrack } from '../circuitMap';
+import type { DriverCode, NeuralRoute } from './neuralRoute';
 import { ReferenceDriver, startingPose, type ReferenceTelemetry } from './referenceDriver';
 import { WasmEngine } from './wasmEngine';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
@@ -10,9 +11,10 @@ const DEMO_TICKS = 600;
 const HISTORY_INTERVAL = 6;
 const HISTORY_LIMIT = 600;
 const arrows = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-type Mode = 'demo' | 'manual' | 'reference';
+type Mode = 'demo' | 'manual' | 'reference' | 'neural';
+type DirectMode = 'demo' | 'manual';
 
-function controls(mode: Exclude<Mode, 'reference'>, tick: number, keys: Set<string>): DriverInput {
+function controls(mode: DirectMode, tick: number, keys: Set<string>): DriverInput {
   if (mode === 'demo') {
     return tick < ACCELERATION_TICKS
       ? { throttle: 1, brake: 0, steering: 0 }
@@ -29,6 +31,7 @@ export function useSimulation(track: CircuitTrack) {
   const pose = useMemo(() => startingPose(track), [track]);
   const keys = useRef(new Set<string>());
   const running = useRef(false);
+  const modelRequest = useRef(0);
   const driver = useRef<ReferenceDriver | null>(null);
   const [engine, setEngine] = useState<WasmEngine>();
   const [snapshot, setSnapshot] = useState<VehicleSnapshot>();
@@ -37,6 +40,8 @@ export function useSimulation(track: CircuitTrack) {
   const [error, setError] = useState<string>();
   const [mode, setMode] = useState<Mode>();
   const [playing, setPlaying] = useState(false);
+  const [loadingModel, setLoadingModel] = useState(false);
+  const [modelError, setModelError] = useState<string>();
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +61,7 @@ export function useSimulation(track: CircuitTrack) {
     });
     return () => {
       cancelled = true;
+      modelRequest.current += 1;
       instance?.dispose();
     };
   }, [pose, track.geometry]);
@@ -63,7 +69,7 @@ export function useSimulation(track: CircuitTrack) {
   function advance(engine: WasmEngine, mode: Mode, current: VehicleSnapshot, singleStep = false) {
     const pilot = driver.current;
     let input: DriverInput;
-    if (mode === 'reference') {
+    if (mode === 'reference' || mode === 'neural') {
       if (!pilot) throw new Error('Le pilote de référence est indisponible.');
       input = pilot.drive(current);
     } else {
@@ -71,7 +77,7 @@ export function useSimulation(track: CircuitTrack) {
     }
     engine.step(input);
     const next = engine.snapshot();
-    if (mode === 'reference' && pilot) {
+    if (pilot) {
       pilot.drive(next);
       setReference(pilot.telemetry);
     }
@@ -120,8 +126,11 @@ export function useSimulation(track: CircuitTrack) {
 
   function reset() {
     if (!engine) return false;
+    modelRequest.current += 1;
     running.current = false;
     setPlaying(false);
+    setLoadingModel(false);
+    setModelError(undefined);
     try {
       engine.reset(pose);
       const initial = engine.snapshot();
@@ -139,11 +148,14 @@ export function useSimulation(track: CircuitTrack) {
     }
   }
 
-  function start(next: Mode) {
-    if (!reset()) return;
-    if (next === 'reference') {
-      const pilot = new ReferenceDriver(track);
+  function start(next: Exclude<Mode, 'neural'>): void;
+  function start(next: 'neural', route: NeuralRoute): void;
+  function start(next: Mode, route?: NeuralRoute) {
+    if (!engine || !reset()) return;
+    if (next === 'reference' || next === 'neural') {
+      const pilot = new ReferenceDriver(track, route);
       driver.current = pilot;
+      pilot.drive(engine.snapshot());
       setReference(pilot.telemetry);
     }
     setMode(next);
@@ -151,8 +163,25 @@ export function useSimulation(track: CircuitTrack) {
     setPlaying(true);
   }
 
+  async function startNeural(code: DriverCode) {
+    if (!engine || running.current || loadingModel) return;
+    const request = ++modelRequest.current;
+    setLoadingModel(true);
+    setModelError(undefined);
+    try {
+      const { loadNeuralRoute } = await import('./neuralInference');
+      const route = await loadNeuralRoute(track, code);
+      if (modelRequest.current === request) start('neural', route);
+    } catch {
+      if (modelRequest.current !== request) return;
+      setModelError('Modèle ONNX indisponible. Le pilote à règles reste accessible.');
+      setLoadingModel(false);
+    }
+  }
+
   return {
     snapshot, history, reference, trackLength: track.length_m, ready: Boolean(engine), mode, playing, error, reset, start,
+    loadingModel, modelError, startNeural,
     finished: mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
     pause() {
       keys.current.clear();

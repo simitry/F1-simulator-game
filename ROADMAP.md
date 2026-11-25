@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 7.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 8.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -16,6 +16,8 @@ La phase 5 expose les forces, les rayons, les contacts et la trajectoire simulé
 
 La phase 6 fournit un pilote de référence à règles et le chronométrage simulé des tours. Le même contrôleur a bouclé trois tours à Monza et un tour sur chacun des trois autres circuits 2024.
 
+La phase 7 fournit quatre modèles entraînés sur les qualifications 2024. L’inférence ONNX Web influe sur l’allure, et l’inspecteur expose les prédictions, les activations, les corrections et les commandes appliquées.
+
 | Phase | Livrable | Critère de passage |
 | --- | --- | --- |
 | **0 · Initialisation** | Git, React/TypeScript, CMake/C++17, Python, documentation et tests initiaux | Vérifier chaque environnement ou documenter son blocage. Effectuer l’essai FastF1 Monza si les prérequis le permettent. |
@@ -25,7 +27,7 @@ La phase 6 fournit un pilote de référence à règles et le chronométrage simu
 | **4 · WebAssembly** | Compilation, pont TypeScript, affichage de la monoplace et instantanés | Moteur C++ exécuté dans Chrome et résultats vérifiés par comparaison au scénario natif. |
 | **5 · Diagnostic initial** | Forces, capteurs, collisions, trajectoire, graphiques et pas manuel | Rayons et contacts couverts par les tests du moteur. Graphiques et pas individuels vérifiés dans Chrome. |
 | **6 · Pilote de référence** | Pure Pursuit, PID, freinage anticipé, récupération et chronométrage | Trois tours consécutifs sans contact à Monza et récupération d’un départ décalé. |
-| 7 · Premier réseau | Profil, clonage comportemental, évaluation, export et inférence | Intégrer un modèle entraîné sur des données historiques dans les décisions. Premier MVP. |
+| **7 · Premier réseau** | Profils, clonage comportemental, export, inférence et inspecteur | Modèles évalués sur une séance tenue à l’écart. Décisions et tours vérifiés en simulation. Premier MVP. |
 | 8 · Cockpit 3D | Piste, monoplace, caméras | Vérifier la continuité physique lors des changements de vue. |
 | 9 · Audio | Moteur V8, rapports, pneus et impacts | Vérifier la réponse aux valeurs et événements du moteur. |
 | 10 · Plusieurs agents | Quatre agents, collisions et dépassements | Terminer une course avec des agents qui interagissent. Deuxième MVP. |

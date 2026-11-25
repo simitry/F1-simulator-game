@@ -3,3 +3,4 @@
 /data/circuits/**/*.json text eol=lf
 /frontend/src/physics/generated/*.mjs text eol=lf
 *.wasm binary
+*.onnx binary

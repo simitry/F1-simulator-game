@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { drawCircuit, type CircuitTrack } from './circuitMap';
 import { initialLayers } from './physics/diagnosticVectors';
 import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
+import { NeuralInspector } from './physics/NeuralInspector';
 import { SimulationControls } from './physics/SimulationControls';
 import { useSimulation } from './physics/useSimulation';
 
@@ -125,6 +126,10 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
       {showDiagnostics && snapshot && (
         <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers} reference={reference}
           setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} />
+      )}
+      {snapshot && reference?.neural && (
+        <NeuralInspector key={reference.neural.inference.driver} neural={reference.neural}
+          speedTarget={reference.targetSpeed} vehicle={snapshot} />
       )}
     </section>
   );

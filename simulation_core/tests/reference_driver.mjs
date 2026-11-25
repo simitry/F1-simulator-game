@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import createModule from '../../frontend/src/physics/generated/f1_engine.mjs';
-import { ReferenceDriver, startingPose } from '../../frontend/src/physics/referenceDriver.ts';
+import { geometryObservations, ReferenceDriver, startingPose } from '../../frontend/src/physics/referenceDriver.ts';
+import { NeuralRoute } from '../../frontend/src/physics/neuralRoute.ts';
 
 const root = new URL('../../', import.meta.url);
 const binary = await readFile(new URL('frontend/src/physics/generated/f1_engine.wasm', root));
@@ -18,7 +20,7 @@ function snapshot(handle) {
   };
 }
 
-function run(track, laps, displaced = false) {
+function run(track, laps, displaced = false, neural) {
   const { x, y, heading } = startingPose(track);
   const offset = displaced ? 1.95 : 0;
   const handle = module._f1_create(
@@ -31,12 +33,14 @@ function run(track, laps, displaced = false) {
     assert.ok(start);
     module.HEAPF64.set([...left_boundary, ...right_boundary].flat(), start);
     assert.equal(module._f1_set_track(handle), 1);
-    const pilot = new ReferenceDriver(track);
+    const pilot = new ReferenceDriver(track, neural);
     const lapTimes = [];
     let brakes = false;
     let recovered = false;
     let maxError = 0;
     let maxSpeed = 0;
+    let learnedDecisions = 0;
+    let guardedDecisions = 0;
     for (let tick = 0; tick <= 750 * 60; tick++) {
       const state = snapshot(handle);
       const input = pilot.drive(state);
@@ -46,6 +50,10 @@ function run(track, laps, displaced = false) {
       if (tick === 0 && displaced) assert.equal(status, 'recovering');
       if (displaced && state.time < 5 && status === 'tracking' && Math.abs(lateralError) < 0.15) recovered = true;
       if (input.brake > 0.03) brakes = true;
+      if (tick % 3 === 0 && pilot.telemetry.neural) {
+        if (pilot.telemetry.neural.correction === 'none') learnedDecisions++;
+        else guardedDecisions++;
+      }
       maxError = Math.max(maxError, Math.abs(lateralError));
       maxSpeed = Math.max(maxSpeed, 3.6 * Math.hypot(state.forward, state.lateral));
       if (completed > lapTimes.length) {
@@ -60,15 +68,54 @@ function run(track, laps, displaced = false) {
     assert.ok(brakes, 'Le pilote doit freiner');
     assert.ok(maxError < (displaced ? 2.1 : 1.2), 'L’erreur latérale dépasse le seuil du scénario');
     if (displaced) assert.ok(recovered, 'La récupération doit ramener le pilote sur l’axe en moins de 5 s');
+    if (neural) {
+      assert.ok(learnedDecisions > 100, 'Le réseau doit modifier les décisions en boucle fermée');
+      assert.ok(guardedDecisions > 100, 'Les corrections du pilote de référence doivent intervenir et être visibles');
+    }
     const times = lapTimes.map((time) => time.toFixed(3)).join(', ');
-    console.log(`${track.name}${displaced ? ' (départ décalé)' : ''} · ${times} s · écart maximal ${maxError.toFixed(3)} m · pointe ${maxSpeed.toFixed(1)} km/h · 0 contact`);
+    const decisions = neural ? ` · ${neural.driver} · ${learnedDecisions} cibles neuronales · ${guardedDecisions} corrigées` : '';
+    console.log(`${track.name}${displaced ? ' (départ décalé)' : ''} · ${times} s · écart maximal ${maxError.toFixed(3)} m · pointe ${maxSpeed.toFixed(1)} km/h · 0 contact${decisions}`);
   } finally {
     module._f1_destroy(handle);
   }
 }
 
-for (const circuit of ['monza', 'spa', 'silverstone', 'jeddah']) {
-  const track = JSON.parse(await readFile(new URL(`data/circuits/${circuit}/2024/circuit.json`, root), 'utf8'));
-  run(track, circuit === 'monza' ? 3 : 1);
-  if (circuit === 'monza') run(track, 1, true);
+async function readTrack(circuit) {
+  return JSON.parse(await readFile(new URL(`data/circuits/${circuit}/2024/circuit.json`, root), 'utf8'));
+}
+
+if (process.argv.includes('--neural')) {
+  const require = createRequire(new URL('frontend/package.json', root));
+  const { env, InferenceSession, Tensor } = require('onnxruntime-web');
+  env.wasm.numThreads = 1;
+  const modelFolder = new URL('frontend/src/physics/models/', root);
+  const manifest = JSON.parse(await readFile(new URL('manifest.json', modelFolder), 'utf8'));
+  const monza = await readTrack('monza');
+  const heldOut = await readTrack('jeddah');
+  for (const [driver, model] of Object.entries(manifest.models)) {
+    const binary = await readFile(new URL(`${driver}.onnx`, modelFolder));
+    const session = await InferenceSession.create(binary, { executionProviders: ['wasm'] });
+    try {
+      const fixture = model.onnx.check;
+      const check = await session.run({ observations: new Tensor('float32', fixture.observations, [1, fixture.observations.length]) });
+      for (const [index, value] of check.predictions.data.entries()) {
+        assert.ok(Math.abs(value - fixture.predictions[index]) < 0.0001, `Parité export ${driver}`);
+      }
+      for (const track of driver === 'VER' ? [monza, heldOut] : [monza]) {
+        const { values, step, count } = geometryObservations(track, manifest.offsets_m, manifest.smoothing_m);
+        const outputs = await session.run({ observations: new Tensor('float32', values, [count, manifest.architecture[0]]) });
+        const route = new NeuralRoute(driver, manifest, 0, step, values,
+          Object.fromEntries(Object.entries(outputs).map(([name, tensor]) => [name, tensor.data])));
+        run(track, 1, false, route);
+      }
+    } finally {
+      await session.release();
+    }
+  }
+} else {
+  for (const circuit of ['monza', 'spa', 'silverstone', 'jeddah']) {
+    const track = await readTrack(circuit);
+    run(track, circuit === 'monza' ? 3 : 1);
+    if (circuit === 'monza') run(track, 1, true);
+  }
 }
