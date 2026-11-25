@@ -163,4 +163,14 @@ La référence constante calculée sur l’entraînement donne une erreur de vit
 - `node simulation_core/tests/reference_driver.mjs --neural` a vérifié la parité et les tours avec le moteur WebAssembly. Les quatre profils ont terminé Monza sans contact. Le profil Verstappen a également terminé Jeddah sans contact en 4:46,703. Les cibles du réseau sont suivies sur une partie du tour, avec correction par les règles sur les autres décisions.
 - Chrome a vérifié le tour Hamilton à Monza en développement et en production, la sélection du profil, le chargement local du modèle, le signal d’échec et la relance, le pas individuel et les activations sélectionnables. Les 15 tests Python, les tests Vitest et la compilation Vite ont réussi.
 
-La phase 8 ajoutera le cockpit et les caméras 3D.
+## Phase 8 · Cockpit et caméras
+
+Three.js 0.183.2 génère les pistes et une monoplace low poly. La rotation des roues et le braquage du volant et des roues avant suivent les instantanés de simulation. Le cockpit affiche la vitesse et les commandes de pédales, ainsi qu’un rapport et un régime estimés. La carte 2D de départ, le suivi 2D au-dessus de la voiture, le cockpit, la poursuite et l’aérienne partagent une seule session de simulation.
+
+La piste 3D utilise les mêmes bords et voies de stands que la carte. Les vibreurs, zones de dégagement, barrières, tribunes et arbres sont des éléments visuels générés sur un terrain plat. Jeddah utilise un éclairage nocturne stylisé. Les collisions suivent les bords estimés du moteur. Le diagnostic projette trajectoire, rayons, forces et contacts dans les deux rendus.
+
+- `npm.cmd --prefix frontend test` a réussi avec quatre tests, dont la géométrie des quatre pistes et le repère de la monoplace. `npm.cmd --prefix frontend run build` a réussi. Le bloc Three.js d’environ 539 ko minifiés est chargé à la première vue 3D.
+- Chrome a ouvert les quatre circuits et les trois caméras 3D en développement et en production. L’essai de Monza a atteint le pas 600 à l’arrêt après des passages entre 2D et 3D. Les instantanés 3D correspondent au compteur moteur, y compris en pause et après un pas individuel.
+- La conduite au clavier fonctionne dans le cockpit. En production, le profil Verstappen a continué pendant les transitions 3D–2D–3D avec son inspecteur actif. Le test a vérifié le retour accessible à la carte quand WebGL 2 est indisponible et l’absence de débordement horizontal à 390 px.
+
+La phase 9 ajoutera les sons du moteur, de la transmission et des contacts.

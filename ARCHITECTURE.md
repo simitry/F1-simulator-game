@@ -26,6 +26,12 @@ Le même contrôleur et le même binaire servent au navigateur et à l’essai a
 
 Le frontend calcule les mêmes huit observations de courbure sur une grille de stations espacées d’au plus 5 m. ONNX Runtime Web calcule les prédictions en un lot lors du premier chargement de chaque couple circuit et profil. À 20 Hz, le contrôleur utilise la sortie à la station la plus proche. Il transforme la prédiction en allure, applique ses limites et transmet les pédales et le braquage au moteur à 60 Hz. L’inspecteur distingue la demande du réseau, la correction éventuelle et la commande lue dans l’instantané physique. Si le chargement échoue, le mode neuronal affiche l’erreur et le mode à règles reste accessible.
 
+## Vues 2D et 3D
+
+`CircuitView` possède une seule instance de la simulation et choisit son rendu. Le suivi 2D centre la carte en aval de la monoplace à partir de son cap. La scène Three.js transforme les coordonnées est et nord en `(est, 0, −nord)`. Ses rubans de piste reprennent les deux anneaux de bord. Les caméras du cockpit, de poursuite et aérienne se positionnent dans le repère de la même monoplace.
+
+La scène 3D charge uniquement le circuit sélectionné. Elle dessine à chaque instantané ou changement de caméra et libère les ressources WebGL au retour à la carte. Les overlays consomment les rayons, les forces, les contacts et l’historique du moteur. Le volant et les roues avant suivent le braquage. La vitesse et les pédales proviennent de l’instantané. Le régime et le rapport affichés sont calculés à partir de la vitesse longitudinale, d’un rayon de roue de 0,345 m et de huit rapports fixes pour la présentation.
+
 | Composant prévu | Responsabilité |
 | --- | --- |
 | Données et géométrie | Collecter, qualifier et versionner les observations historiques. Construire une représentation commune des circuits en mètres. |

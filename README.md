@@ -35,6 +35,8 @@ Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorch
 
 Choisir un **Profil de télémétrie**, puis cliquer sur **Pilote neuronal** pour utiliser les modèles ONNX de Verstappen, Hamilton, Leclerc ou Norris. Le modèle contribue à l’allure demandée. Le pilote à règles assure le braquage, applique les pédales et peut corriger l’allure. **Voir l’inférence** ouvre l’inspecteur des observations, des activations, des prédictions et des commandes appliquées.
 
+**Carte 2D** affiche le circuit entier et **Suivi 2D** cadre la monoplace de dessus. **Cockpit**, **Poursuite** et **Aérienne** ouvrent les vues 3D. Le passage d’une vue à l’autre conserve la conduite et le chrono. Les flèches fonctionnent dans toutes les vues. Les pédales du cockpit reflètent les commandes appliquées et son rapport et son régime sont des estimations d’affichage. La 3D se charge à la demande dans un navigateur compatible WebGL 2. [Three.js WebGLRenderer](https://threejs.org/docs/pages/WebGLRenderer.html)
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.

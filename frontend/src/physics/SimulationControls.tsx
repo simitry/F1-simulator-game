@@ -14,10 +14,10 @@ function lapTime(seconds?: number) {
 
 export function SimulationControls({
   simulation,
-  focusMap,
+  focusViewport,
 }: {
   simulation: ReturnType<typeof useSimulation>;
-  focusMap: () => void;
+  focusViewport: () => void;
 }) {
   const { ready, snapshot, reference, mode, playing, error, finished } = simulation;
   const { loadingModel, modelError } = simulation;
@@ -41,14 +41,14 @@ export function SimulationControls({
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => simulation.start('demo')}>
           Lancer l’essai
         </button>
-        <button type="button" disabled={!ready || playing || loadingModel} onClick={() => { simulation.start('manual'); focusMap(); }}>
+        <button type="button" disabled={!ready || playing || loadingModel} onClick={() => { simulation.start('manual'); focusViewport(); }}>
           Conduire au clavier
         </button>
         <button type="button" disabled={!mode || finished || blocked || loadingModel || Boolean(error)} onClick={() => {
           if (playing) simulation.pause();
           else {
             simulation.resume();
-            if (mode === 'manual') focusMap();
+            if (mode === 'manual') focusViewport();
           }
         }}>
           {playing ? 'Mettre en pause' : 'Reprendre'}

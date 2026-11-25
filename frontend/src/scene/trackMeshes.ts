@@ -1,0 +1,130 @@
+import {
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial,
+} from 'three';
+import type { CircuitTrack, Point } from '../circuitMap';
+
+type SegmentColor = (index: number) => Color | undefined;
+
+class MeshStrip {
+  private positions: number[] = [];
+  private colors: number[] = [];
+
+  quad(a: Point, b: Point, c: Point, d: Point, low: number, high: number, color: Color) {
+    const corners = [a, b, c, b, d, c];
+    const elevations = [low, high, low, high, high, low];
+    for (const [index, point] of corners.entries()) {
+      this.positions.push(point[0], elevations[index], -point[1]);
+      this.colors.push(color.r, color.g, color.b);
+    }
+  }
+
+  ribbon(first: Point[], second: Point[], height: number, color: SegmentColor, upperHeight = height) {
+    for (let i = 0; i < first.length - 1; i++) {
+      const paint = color(i);
+      if (paint) this.quad(first[i], second[i], first[i + 1], second[i + 1], height, upperHeight, paint);
+    }
+  }
+
+  mesh() {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
+    geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
+    geometry.computeVertexNormals();
+    return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+  }
+}
+
+function offsetBoundary(center: Point[], boundary: Point[], offset: number): Point[] {
+  return boundary.map(([east, north], index) => {
+    const [x, y] = center[index];
+    const dx = east - x;
+    const dy = north - y;
+    const scale = offset / Math.hypot(dx, dy);
+    return [east + dx * scale, north + dy * scale];
+  });
+}
+
+function laneEdges(path: Point[], width: number): [Point[], Point[]] {
+  const directions = path.map((point, index) => {
+    const before = path[Math.max(0, index - 1)];
+    const after = path[Math.min(path.length - 1, index + 1)];
+    const dx = after[0] - before[0];
+    const dy = after[1] - before[1];
+    const factor = width / (2 * (Math.hypot(dx, dy) || 1));
+    return { point, dx: -dy * factor, dy: dx * factor };
+  });
+  return [
+    directions.map(({ point, dx, dy }) => [point[0] + dx, point[1] + dy]),
+    directions.map(({ point, dx, dy }) => [point[0] - dx, point[1] - dy]),
+  ];
+}
+
+export function clearOf(points: Point[], x: number, y: number, distance: number) {
+  return points.every((point) => (point[0] - x) ** 2 + (point[1] - y) ** 2 >= distance ** 2);
+}
+
+function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: boolean) {
+  const dx = (gate.right[0] - gate.left[0]) / 14;
+  const dy = (gate.right[1] - gate.left[1]) / 14;
+  const length = Math.hypot(dx, dy);
+  const rx = -dy / length * 0.6;
+  const ry = dx / length * 0.6;
+  const white = new Color('#ece7d7');
+  const dark = new Color('#181b20');
+  for (let row = 0; row < (finish ? 2 : 1); row++) {
+    for (let column = 0; column < 14; column++) {
+      const x = gate.left[0] + dx * column + rx * row;
+      const y = gate.left[1] + dy * column + ry * row;
+      strips.quad([x, y], [x + dx, y + dy], [x + rx, y + ry], [x + rx + dx, y + ry + dy],
+        0.049, 0.049, finish && (column + row) % 2 ? dark : white);
+    }
+  }
+}
+
+export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
+  const group = new Group();
+  const { centerline, left_boundary: left, right_boundary: right, stations_m, curvature_per_m } = track.geometry;
+  const pit = track.pit_lane.centerline;
+  const asphalt = new Color(night ? '#3f4b61' : '#383e43');
+  const asphaltVariation = new Color(night ? '#404d63' : '#3a4045');
+  const paint = new Color('#e6e2d7');
+  const red = new Color(night ? '#ea5046' : '#d84235');
+  const shoulder = new Color(night ? '#414d61' : '#617265');
+  const runoff = new Color(night ? '#58657b' : '#777973');
+  const strip = new MeshStrip();
+
+  strip.ribbon(left, right, 0.022, (index) => index % 9 < 4 ? asphalt : asphaltVariation);
+  if (pit.length > 1) {
+    const [pitLeft, pitRight] = laneEdges(pit, track.pit_lane.width_m ?? 6);
+    strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation);
+  }
+  for (const [side, sign] of [[left, 1], [right, -1]] as const) {
+    strip.ribbon(side, offsetBoundary(centerline, side, 1.7), 0.012, () => shoulder);
+    const outside = offsetBoundary(centerline, side, 5.5);
+    strip.ribbon(offsetBoundary(centerline, side, 1.7), outside, 0.009, (index) => {
+      const [x, y] = outside[index];
+      return -sign * curvature_per_m[index] > 0.009 && clearOf(pit, x, y, 5) ? runoff : undefined;
+    });
+    strip.ribbon(side, offsetBoundary(centerline, side, -0.16), 0.046, () => paint);
+    const kerb = offsetBoundary(centerline, side, 0.9);
+    strip.ribbon(side, kerb, 0.055, (index) => sign * curvature_per_m[index] > 0.012
+      ? Math.floor(stations_m[index] / 3.6) % 2 ? red : paint
+      : undefined);
+  }
+  addGate(strip, track.control_line, true);
+  if (track.start_line) addGate(strip, track.start_line, false);
+  group.add(strip.mesh());
+
+  const rails = new MeshStrip();
+  const railColor = new Color(night ? '#8a9bbb' : '#a9afa8');
+  for (const boundary of [left, right]) {
+    const edge = offsetBoundary(centerline, boundary, night ? 2.2 : 4.3);
+    rails.ribbon(edge, edge, 0.04, (index) => {
+      const [x, y] = edge[index];
+      return clearOf(centerline, x, y, track.geometry.width_m / 2 + 0.72) && clearOf(pit, x, y, 4.5)
+        ? railColor : undefined;
+    }, night ? 1.35 : 0.78);
+  }
+  group.add(rails.mesh());
+  return group;
+}

@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 8.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 9.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -12,11 +12,13 @@ La phase 3 est vérifiée en natif sur Windows. La monoplace accélère, freine 
 
 La phase 4 exécute le moteur C++ compilé avec Emscripten dans le navigateur. La carte affiche la monoplace à partir des instantanés WebAssembly. Le test de parité compare l’essai de traction et de freinage au scénario natif.
 
-La phase 5 expose les forces, les rayons, les contacts et la trajectoire simulée sur la carte, avec des graphiques et un pas individuel. La 2D de dessus reste la vue principale. Le cadrage avec suivi automatique est prévu au chapitre 21 du cahier des charges. Le cockpit 3D sera une vue complémentaire en phase 8.
+La phase 5 expose les forces, les rayons, les contacts et la trajectoire simulée sur la carte, avec des graphiques et un pas individuel.
 
 La phase 6 fournit un pilote de référence à règles et le chronométrage simulé des tours. Le même contrôleur a bouclé trois tours à Monza et un tour sur chacun des trois autres circuits 2024.
 
 La phase 7 fournit quatre modèles entraînés sur les qualifications 2024. L’inférence ONNX Web influe sur l’allure, et l’inspecteur expose les prédictions, les activations, les corrections et les commandes appliquées.
+
+La phase 8 propose la carte 2D, le suivi 2D de dessus et trois caméras 3D sur les quatre circuits. Les cinq vues partagent le moteur, le chronométrage et le pilote actif.
 
 | Phase | Livrable | Critère de passage |
 | --- | --- | --- |
@@ -28,7 +30,7 @@ La phase 7 fournit quatre modèles entraînés sur les qualifications 2024. L’
 | **5 · Diagnostic initial** | Forces, capteurs, collisions, trajectoire, graphiques et pas manuel | Rayons et contacts couverts par les tests du moteur. Graphiques et pas individuels vérifiés dans Chrome. |
 | **6 · Pilote de référence** | Pure Pursuit, PID, freinage anticipé, récupération et chronométrage | Trois tours consécutifs sans contact à Monza et récupération d’un départ décalé. |
 | **7 · Premier réseau** | Profils, clonage comportemental, export, inférence et inspecteur | Modèles évalués sur une séance tenue à l’écart. Décisions et tours vérifiés en simulation. Premier MVP. |
-| 8 · Cockpit 3D | Piste, monoplace, caméras | Vérifier la continuité physique lors des changements de vue. |
+| **8 · Cockpit 3D** | Pistes et monoplace low poly, cockpit, poursuite et vue aérienne | Continuité du pas, de la vitesse et du pilotage lors des changements de vue. |
 | 9 · Audio | Moteur V8, rapports, pneus et impacts | Vérifier la réponse aux valeurs et événements du moteur. |
 | 10 · Plusieurs agents | Quatre agents, collisions et dépassements | Terminer une course avec des agents qui interagissent. Deuxième MVP. |
 | 11 · Météo et pneus | Humidité, adhérence et usure | Mesurer l’effet des conditions météo sur la conduite. |

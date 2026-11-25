@@ -20,7 +20,7 @@ const forceSeries: Series[] = [
   { label: 'Latérale', color: '#ffac70', value: (sample) => sample.forceY / 1000 },
 ];
 
-export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, setScale, reference }: {
+export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, setScale, reference, perspective }: {
   vehicle: VehicleSnapshot;
   history: VehicleSnapshot[];
   layers: DiagnosticLayers;
@@ -28,6 +28,7 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
   scale: number;
   setScale: (scale: number) => void;
   reference?: ReferenceTelemetry;
+  perspective: boolean;
 }) {
   const samples = history[history.length - 1]?.tick === vehicle.tick ? history : [...history, vehicle];
   const topSpeed = Math.max(100, ...samples.map(speedSeries[0].value));
@@ -42,7 +43,7 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
         <span>Pas {format(vehicle.tick)} · {format(vehicle.time)} s</span>
       </div>
       <fieldset className="diagnostic-layers">
-        <legend>Calques de la carte</legend>
+        <legend>Calques du rendu</legend>
         {layersList.map(([key, label]) => (
           <label key={key}>
             <input type="checkbox" checked={layers[key]} onChange={(event) => setLayers({ ...layers, [key]: event.target.checked })} />
@@ -71,7 +72,7 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
             </tbody>
           </table>
           <p className="diagnostic-note">
-            À ×1, 28 px représentent {format(vectorScale.N)} N, {vectorScale['m/s']} m/s,
+            À ×1, {perspective ? '6 m dans la scène' : '28 px'} représentent {format(vectorScale.N)} N, {vectorScale['m/s']} m/s,
             {' '}{vectorScale['m/s²']} m/s² ou {format(vectorScale['N·s'])} N·s.
           </p>
         </div>

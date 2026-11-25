@@ -27,7 +27,7 @@ export interface CircuitTrack {
     left_boundary: Point[];
     right_boundary: Point[];
   };
-  pit_lane: { centerline: Point[]; length_m: number };
+  pit_lane: { centerline: Point[]; length_m: number; width_m?: number | null };
   control_line: CrossLine;
   start_line: CrossLine | null;
   sector_markers: (CrossLine & { number: number })[];
@@ -49,6 +49,7 @@ export interface MapView {
   showCenter: boolean;
   showPit: boolean;
   vehicle?: VehicleSnapshot;
+  follow?: boolean;
   diagnostics?: { layers: DiagnosticLayers; history: VehicleSnapshot[]; scale: number; reference?: ReferenceTelemetry };
 }
 
@@ -79,12 +80,16 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   const lowY = Math.min(...y);
   const highY = Math.max(...y);
   const padding = Math.min(width, height) * 0.1;
-  const scale = view.zoom * Math.min(
+  const overview = Math.min(
     (width - 2 * padding) / (highX - lowX),
     (height - 2 * padding) / (highY - lowY),
   );
-  const offsetX = width / 2 + view.pan[0] - (lowX + highX) / 2 * scale;
-  const offsetY = height / 2 + view.pan[1] + (lowY + highY) / 2 * scale;
+  const followed = view.follow ? view.vehicle : undefined;
+  const scale = view.zoom * (followed ? Math.min(width, height) / 150 : overview);
+  const centerX = followed ? followed.x + 24 * Math.cos(followed.heading) / view.zoom : (lowX + highX) / 2;
+  const centerY = followed ? followed.y + 24 * Math.sin(followed.heading) / view.zoom : (lowY + highY) / 2;
+  const offsetX = width / 2 + view.pan[0] - centerX * scale;
+  const offsetY = height / 2 + view.pan[1] + centerY * scale;
   function project([east, north]: Point): [number, number] {
     return [offsetX + east * scale, offsetY - north * scale];
   }
@@ -160,7 +165,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     context.restore();
   }
 
-  const scaleMeters = [500, 200, 100, 50, 20].find((meters) => meters * scale <= 94) ?? 20;
+  const scaleMeters = [500, 200, 100, 50, 20, 10, 5, 2, 1].find((meters) => meters * scale <= 94) ?? 1;
   const bar = scaleMeters * scale;
   context.fillStyle = '#d5dee6';
   context.fillRect(16, height - 19, bar, 2);

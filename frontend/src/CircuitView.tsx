@@ -5,15 +5,23 @@ import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
 import { NeuralInspector } from './physics/NeuralInspector';
 import { SimulationControls } from './physics/SimulationControls';
 import { useSimulation } from './physics/useSimulation';
+import type { SceneCamera } from './scene/CameraManager';
+import { CircuitSceneView } from './scene/CircuitSceneView';
 
 const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 5;
 const LENGTH = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+type CircuitCamera = 'map' | 'follow' | SceneCamera;
+const cameras: [CircuitCamera, string][] = [
+  ['map', 'Carte 2D'], ['follow', 'Suivi 2D'], ['cockpit', 'Cockpit'], ['chase', 'Poursuite'], ['aerial', 'Aérienne'],
+];
 
 export function CircuitView({ track }: { track: CircuitTrack }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const viewportRef = useRef<HTMLElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; pan: [number, number] }>(null);
   const [zoom, setZoom] = useState(1);
+  const [camera, setCamera] = useState<CircuitCamera>('map');
   const [pan, setPan] = useState<[number, number]>([0, 0]);
   const [showCenter, setShowCenter] = useState(true);
   const [showPit, setShowPit] = useState(true);
@@ -22,12 +30,27 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
   const [vectorScale, setVectorScale] = useState(1);
   const simulation = useSimulation(track);
   const { snapshot, history, reference } = simulation;
+  const mapVisible = camera === 'map' || camera === 'follow';
+  const focusOnReady = simulation.mode === 'manual' && simulation.playing;
+  const diagnostics = showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined;
+
+  function focusViewport() {
+    viewportRef.current?.querySelector('canvas')?.focus({ preventScroll: true });
+  }
+
+  function selectCamera(next: CircuitCamera) {
+    if (next === camera) return;
+    setCamera(next);
+    setZoom(1);
+    setPan([0, 0]);
+    drag.current = null;
+    simulation.clearKeys();
+  }
 
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
-      zoom, pan, showCenter, showPit, vehicle: snapshot,
-      diagnostics: showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined,
+      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics,
     });
   });
 
@@ -37,53 +60,74 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
     const observer = new ResizeObserver(() => renderMap());
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, []);
+  }, [mapVisible]);
 
   useEffect(() => {
     renderMap();
-  }, [track, zoom, pan, showCenter, showPit, snapshot, showDiagnostics, diagnosticLayers, history, vectorScale, reference]);
+  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics]);
+
+  useEffect(() => {
+    if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
+  }, [camera, mapVisible, focusOnReady]);
 
   return (
     <section aria-labelledby="circuit-map-heading">
-      <div className="qualifying-header">
+      <div className="qualifying-header circuit-view-header">
         <h2 id="circuit-map-heading">{track.name} · {track.season}</h2>
-        <div className="map-controls" role="group" aria-label="Zoom de la carte">
-          <button type="button" aria-label="Réduire le zoom" disabled={zoom <= MIN_ZOOM}
-            onClick={() => setZoom(Math.max(MIN_ZOOM, zoom / 1.35))}>−</button>
-          <button type="button" aria-label="Augmenter le zoom" disabled={zoom >= MAX_ZOOM}
-            onClick={() => setZoom(Math.min(MAX_ZOOM, zoom * 1.35))}>+</button>
-          <button type="button" onClick={() => { setZoom(1); setPan([0, 0]); }}>Recentrer</button>
-          <button type="button" disabled={!snapshot} aria-pressed={showDiagnostics}
-            onClick={() => setShowDiagnostics(!showDiagnostics)}>Diagnostic</button>
+        <div className="view-toolbar">
+          <div className="map-controls camera-controls" role="group" aria-label="Caméras">
+            {cameras.map(([id, label]) => (
+              <button key={id} type="button" disabled={id !== 'map' && !snapshot}
+                aria-pressed={camera === id} onClick={() => selectCamera(id)}>{label}</button>
+            ))}
+          </div>
+          <div className="map-controls" role="group" aria-label="Outils de la vue">
+            {mapVisible && (
+              <>
+                <button type="button" aria-label="Réduire le zoom" disabled={zoom <= MIN_ZOOM}
+                  onClick={() => setZoom(Math.max(MIN_ZOOM, zoom / 1.35))}>−</button>
+                <button type="button" aria-label="Augmenter le zoom" disabled={zoom >= MAX_ZOOM}
+                  onClick={() => setZoom(Math.min(MAX_ZOOM, zoom * 1.35))}>+</button>
+                <button type="button" onClick={() => { setZoom(1); setPan([0, 0]); }}>Recentrer</button>
+              </>
+            )}
+            <button type="button" disabled={!snapshot} aria-pressed={showDiagnostics}
+              onClick={() => setShowDiagnostics(!showDiagnostics)}>Diagnostic</button>
+          </div>
         </div>
       </div>
       <div className="telemetry-layout">
-        <figure className="circuit-figure">
-          <canvas
-            ref={canvasRef}
-            role="img"
-            tabIndex={0}
-            aria-label={`Carte de ${track.name} ${track.season}, des stands et des secteurs. Le nord est en haut.`}
-            onKeyDown={(event) => {
-              if (simulation.key(event.code, true)) event.preventDefault();
-            }}
-            onKeyUp={(event) => {
-              if (simulation.key(event.code, false)) event.preventDefault();
-            }}
-            onBlur={simulation.clearKeys}
-            onPointerDown={(event) => {
-              if (!event.isPrimary || event.button !== 0) return;
-              event.currentTarget.setPointerCapture(event.pointerId);
-              drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, pan };
-            }}
-            onPointerMove={(event) => {
-              const start = drag.current;
-              if (start?.id === event.pointerId) {
-                setPan([start.pan[0] + event.clientX - start.x, start.pan[1] + event.clientY - start.y]);
-              }
-            }}
-            onLostPointerCapture={() => { drag.current = null; }}
-          />
+        <figure ref={viewportRef} className="circuit-figure"
+          onKeyDown={(event) => {
+            if (event.target instanceof HTMLCanvasElement && simulation.key(event.code, true)) event.preventDefault();
+          }}
+          onKeyUp={(event) => {
+            if (event.target instanceof HTMLCanvasElement && simulation.key(event.code, false)) event.preventDefault();
+          }}
+          onBlur={(event) => { if (event.target instanceof HTMLCanvasElement) simulation.clearKeys(); }}>
+          {mapVisible ? (
+            <canvas
+              ref={canvasRef}
+              role="img"
+              tabIndex={0}
+              aria-label={`Carte de ${track.name} ${track.season}${camera === 'follow' ? ', suivi de la monoplace' : ''}. Le nord est en haut.`}
+              onPointerDown={(event) => {
+                if (!event.isPrimary || event.button !== 0) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, pan };
+              }}
+              onPointerMove={(event) => {
+                const start = drag.current;
+                if (start?.id === event.pointerId) {
+                  setPan([start.pan[0] + event.clientX - start.x, start.pan[1] + event.clientY - start.y]);
+                }
+              }}
+              onLostPointerCapture={() => { drag.current = null; }}
+            />
+          ) : snapshot && (
+            <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics}
+              focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
+          )}
           <figcaption>
             <a href={track.source.attribution_url}>{track.source.attribution}</a>
             {' · '}
@@ -91,7 +135,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
           </figcaption>
         </figure>
         <div className="lap-results circuit-info">
-          <SimulationControls simulation={simulation} focusMap={() => canvasRef.current?.focus({ preventScroll: true })} />
+          <SimulationControls simulation={simulation} focusViewport={focusViewport} />
           {showDiagnostics && <a className="diagnostic-jump" href="#diagnostics">Voir les mesures et les graphiques</a>}
           <h3>{track.name}</h3>
           <dl>
@@ -101,7 +145,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
             <dt>Sens</dt><dd>{track.direction === 'clockwise' ? 'Horaire' : 'Antihoraire'}</dd>
             <dt>Segments</dt><dd>{LENGTH.format(track.validation.segment_count)}</dd>
           </dl>
-          <fieldset className="map-layers">
+          {mapVisible && <fieldset className="map-layers">
             <legend>Calques</legend>
             <label>
               <input type="checkbox" checked={showCenter}
@@ -113,9 +157,10 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
                 onChange={(event) => setShowPit(event.target.checked)} />
               <span className="map-swatch map-swatch--pit" aria-hidden="true" /> Voie des stands
             </label>
-          </fieldset>
+          </fieldset>}
           <p className="dataset-totals">
             Les bords et les repères de chronométrage sont estimés.
+            {!mapVisible && ' La scène 3D représente un décor stylisé sur un sol plan.'}
             {track.source.references?.timing_marker_spread_m && (
               <> Écart maximal entre les quatre tours utilisés pour placer les repères{' '}
                 {Math.round(Math.max(...track.source.references.timing_marker_spread_m))} m.</>
@@ -125,7 +170,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
       </div>
       {showDiagnostics && snapshot && (
         <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers} reference={reference}
-          setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} />
+          setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} perspective={!mapVisible} />
       )}
       {snapshot && reference?.neural && (
         <NeuralInspector key={reference.neural.inference.driver} neural={reference.neural}
