@@ -2,7 +2,7 @@
 
 Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. La phase 1 requiert une validation explicite de l’utilisateur.
 
-La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. L’essai OpenF1 a produit un graphique pour les quatre pilotes. La disponibilité d’Emscripten reste à régler pour la phase 4.
+La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes. La disponibilité d’Emscripten reste à régler pour la phase 4.
 
 | Phase | Livrable | Critère de passage |
 | --- | --- | --- |

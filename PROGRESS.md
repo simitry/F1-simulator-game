@@ -36,3 +36,7 @@ L’archive gratuite OpenF1 a fourni les mesures réelles affichées dans le [gr
 - L’essai OpenF1 couvre une session et un tour par pilote. L’origine des temps est approximative. La complétude des autres sessions, la géométrie des circuits et les modèles relèvent des phases suivantes.
 
 Après validation, la phase 1 commencera par un audit de la couverture historique gratuite en 2024 sur les quatre circuits, en prenant OpenF1 comme source de télémétrie candidate et les résultats Jolpica F1 comme contrôle.
+
+### Affichage du relevé dans le navigateur
+
+La page locale charge le dernier relevé OpenF1 qui contient le graphique et les résultats. Elle présente les chronos et les mesures des quatre pilotes, avec une ouverture du PNG en grand. Sur une installation sans relevé, elle affiche la commande pour le générer. Les deux tests Vitest et la compilation Vite ont réussi. Chrome a affiché les quatre pilotes et chargé le PNG sur `http://127.0.0.1:5173/`.

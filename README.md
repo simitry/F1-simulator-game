@@ -25,6 +25,8 @@ npm.cmd --prefix frontend run dev
 
 Ouvrir l’adresse locale affichée par Vite. Pour vérifier et compiler le frontend, lancer `npm.cmd --prefix frontend test` et `npm.cmd --prefix frontend run build`.
 
+La page affiche le graphique et les chronos du dernier relevé OpenF1 complet présent dans `reports/local/monza-openf1/`. Sur un nouveau poste, générer le relevé avec la commande OpenF1 ci-dessous, puis démarrer ou redémarrer Vite.
+
 ### C++17
 
 Avec Visual Studio Build Tools et la charge de travail C++ pour Windows.
