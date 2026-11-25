@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "id": "silverstone",
+  "name": "Silverstone",
+  "season": 2024,
+  "layout": "Grand Prix",
+  "nominal_length_m": 5891,
+  "length_tolerance_m": 20,
+  "track_width_m": 12,
+  "max_segment_m": 5,
+  "track_ways": [
+    55224167,
+    169854842,
+    169800226,
+    169800223,
+    169800225,
+    169848882,
+    169800224,
+    169800222,
+    169618242,
+    169618240,
+    169618241,
+    169618245,
+    169609611,
+    169730588,
+    3571477,
+    169730585,
+    169730587,
+    169733768,
+    169730586,
+    430075118,
+    169733766,
+    169733769,
+    169733770,
+    169848880,
+    169848884,
+    169848881,
+    55224168
+  ],
+  "pit_ways": [
+    227902927
+  ],
+  "start_node": 17660092,
+  "start_offset_m": null,
+  "direction": "clockwise",
+  "control_source_station_m": 100.44,
+  "sector_references": [
+    {
+      "number": 1,
+      "source_station_m": 1923.334
+    },
+    {
+      "number": 2,
+      "source_station_m": 4378.407
+    }
+  ],
+  "timing_method": "estimated_by_registering_four_openf1_2024_qualifying_laps",
+  "sources": {
+    "length": "https://www.formula1.com/en/racing/2024/great-britain",
+    "timing": "https://openf1.org/docs/",
+    "timing_dataset": "v1-bcda6921b388",
+    "alignment_median_error_m": 2.82,
+    "timing_marker_spread_m": [
+      14.01,
+      19.26,
+      12.64
+    ]
+  }
+}

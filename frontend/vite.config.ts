@@ -8,7 +8,7 @@ export default defineConfig({
     fs: {
       allow: [
         searchForWorkspaceRoot(process.cwd()),
-        fileURLToPath(new URL('../data/circuits/monza/2024/', import.meta.url)),
+        fileURLToPath(new URL('../data/circuits/', import.meta.url)),
         fileURLToPath(new URL('../reports/local/monza-openf1/', import.meta.url)),
         fileURLToPath(new URL('../reports/local/qualifying-2024/', import.meta.url)),
       ],

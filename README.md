@@ -25,7 +25,7 @@ npm.cmd --prefix frontend run dev
 
 Ouvrir l’adresse locale affichée par Vite. Pour vérifier et compiler le frontend, lancer `npm.cmd --prefix frontend test` et `npm.cmd --prefix frontend run build`.
 
-La carte affiche les bords estimés, l’axe, les stands et les repères. Les boutons règlent le zoom et le glissement déplace la carte. Le panneau **Trajectoires et télémétrie historiques** charge les rapports locaux décrits ci-dessous. Pour générer ces rapports sur un nouveau poste, lancer la collecte puis démarrer ou redémarrer Vite.
+Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorchamps, Silverstone et Jeddah. Elles affichent les bords estimés, l’axe, les stands et les repères. Les boutons règlent le zoom et le glissement déplace la carte. Le panneau **Trajectoires et télémétrie historiques** charge les rapports locaux décrits ci-dessous. Pour générer ces rapports sur un nouveau poste, lancer la collecte puis démarrer ou redémarrer Vite.
 
 ### Géométrie de Monza
 
@@ -36,7 +36,7 @@ La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse d
 .\.venv\Scripts\python.exe -m pytest circuit_tools/tests
 ```
 
-`CircuitImporter` lit les lignes GeoJSON WGS84, les CSV en `lon,lat` ou `x_m,y_m` et les JSON `points` avec un `coordinate_system` explicite. Les données, la licence et les approximations sont décrites dans la [fiche Monza](data/circuits/monza/2024/README.md).
+`CircuitImporter` lit les lignes GeoJSON WGS84, les CSV en `lon,lat` ou `x_m,y_m` et les JSON `points` avec un `coordinate_system` explicite. La [fiche des circuits 2024](data/circuits/README.md) couvre les quatre reconstructions, leurs sources et leurs approximations.
 
 ### C++17
 

@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from circuit_tools.build_monza import DATA_DIR, build
+from circuit_tools.build_monza import CIRCUITS_DIR, DATA_DIR, build
 from circuit_tools.importer import CircuitImporter, crossing_count, station_distances
 
 
@@ -96,3 +96,20 @@ def test_published_monza_asset_reproduces_and_preserves_geometry_invariants():
     assert asset["control_line"]["s_m"] == 0
     assert asset["start_line"]["s_m"] == 309
     assert [sector["number"] for sector in asset["sectors"]] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("circuit,nominal", [("spa", 7004), ("silverstone", 5891), ("jeddah", 6174)])
+def test_extended_grand_prix_layouts(circuit, nominal):
+    folder = CIRCUITS_DIR / circuit / "2024"
+    asset = json.loads((folder / "circuit.json").read_bytes())
+    assert asset == build(folder / "osm_snapshot.json", folder / "layout.json")
+    assert asset["nominal_length_m"] == nominal
+    assert abs(asset["length_m"] - nominal) < 5
+    assert asset["source"]["licence"] == "ODbL-1.0"
+    assert asset["season"] == 2024
+    assert [item["number"] for item in asset["sectors"]] == [1, 2, 3]
+    geometry = asset["geometry"]
+    for name in ("centerline", "left_boundary", "right_boundary"):
+        assert geometry[name][0] == geometry[name][-1]
+    assert asset["pit_lane"]["length_m"] > 0
+    assert asset["start_line"] is None

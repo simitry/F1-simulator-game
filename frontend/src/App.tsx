@@ -1,4 +1,4 @@
-import { MonzaCircuitView } from './MonzaCircuitView';
+import { CircuitExplorer } from './CircuitExplorer';
 import { QualifyingExplorer } from './QualifyingExplorer';
 import type { CircuitTrack } from './circuitMap';
 import type { MonzaTelemetry } from './monzaTelemetry';
@@ -94,11 +94,11 @@ export function App({
     <main className="workspace">
       <header className="page-header">
         <h1>F1 Neural Racing Simulator</h1>
-        <p>{track ? 'Phase 2 · Géométrie du circuit' : 'Données de qualifications'}</p>
+        <p>{track ? 'Phase 2 · Géométrie des circuits' : 'Données de qualifications'}</p>
       </header>
       {track ? (
         <>
-          <MonzaCircuitView track={track} />
+          <CircuitExplorer initial={track} />
           <details className="history-details">
             <summary>Trajectoires et télémétrie historiques</summary>
             {history}

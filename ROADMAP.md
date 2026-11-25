@@ -6,7 +6,7 @@ La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants 
 
 La phase 1 est vérifiée pour quatre séances de qualifications 2024 et quatre pilotes. Le dataset contient 228 tours et 92 825 mesures voiture. Les quatre figures, le rapport de qualité et la reconstruction hors ligne ont été vérifiés.
 
-La phase 2 est vérifiée pour Monza 2024. Le tracé OpenStreetMap versionné mesure 5 793,439 m. La carte interactive utilise la définition métrique commune avec bords estimés, stands et repères de secteurs.
+La phase 2 couvre les cartes de Monza, Spa-Francorchamps, Silverstone et Jeddah pour 2024. Les définitions métriques suivent le même format, avec bords estimés, stands et repères de secteurs. Les futures phases par circuit ajoutent le relief, les équipements et les scénarios propres à chacun.
 
 La phase 3 est vérifiée en natif sur Windows. La monoplace accélère, freine et braque à un pas de 60 Hz. Les bilans de forces, la saturation d’adhérence et le rejeu déterministe sont couverts par CTest.
 
@@ -14,7 +14,7 @@ La phase 3 est vérifiée en natif sur Windows. La monoplace accélère, freine 
 | --- | --- | --- |
 | **0 · Initialisation** | Git, React/TypeScript, CMake/C++17, Python, documentation et tests initiaux | Vérifier chaque environnement ou documenter son blocage. Effectuer l’essai FastF1 Monza si les prérequis le permettent. |
 | **1 · Données F1** | Collecte, rapport de qualité, trajectoires et premier dataset | Validé pour les qualifications 2024. Réponses mises en cache, premier dataset Parquet et trajectoires visibles sur les quatre circuits. |
-| **2 · Monza** | Tracé 2D, centre, limites et segments | Axe fermé sans croisement, longueur, source et limites vérifiées. Carte accessible dans l’application locale. |
+| **2 · Quatre circuits 2024** | Tracés 2D, axes, limites et segments | Géométries validées et sélectionnables dans l’application locale. |
 | **3 · Physique C++** | Véhicule, forces et pas fixe | Réponses et bilans vérifiés en Debug et Release. Essai de freinage natif reproduit à Monza. |
 | 4 · WebAssembly | Compilation, pont TypeScript et instantanés | Exécuter le moteur C++ dans le navigateur. |
 | 5 · Diagnostic initial | Forces, capteurs, collisions, graphiques et pas manuel | Vérifier la correspondance avec les valeurs du moteur. |

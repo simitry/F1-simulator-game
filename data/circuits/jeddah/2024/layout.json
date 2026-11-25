@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "jeddah",
+  "name": "Jeddah",
+  "season": 2024,
+  "layout": "Grand Prix",
+  "nominal_length_m": 6174,
+  "length_tolerance_m": 20,
+  "track_width_m": 12,
+  "max_segment_m": 5,
+  "track_ways": [
+    1007989410,
+    1257884707,
+    1257884706,
+    1257884700,
+    1257884699,
+    1257884708,
+    1257884709
+  ],
+  "pit_ways": [
+    1121870473,
+    1257884704,
+    1257884703
+  ],
+  "start_node": 11694437927,
+  "start_offset_m": null,
+  "direction": "counterclockwise",
+  "control_source_station_m": 5544.775,
+  "sector_references": [
+    {
+      "number": 1,
+      "source_station_m": 1465.457
+    },
+    {
+      "number": 2,
+      "source_station_m": 3523.348
+    }
+  ],
+  "timing_method": "estimated_by_registering_four_openf1_2024_qualifying_laps",
+  "sources": {
+    "length": "https://www.formula1.com/en/racing/2024/saudi-arabia",
+    "timing": "https://openf1.org/docs/",
+    "timing_dataset": "v1-bcda6921b388",
+    "alignment_median_error_m": 2.48,
+    "timing_marker_spread_m": [
+      126.12,
+      122.14,
+      110.65
+    ]
+  },
+  "pit_width_m": 4,
+  "pit_surface": "asphalt"
+}

@@ -7,6 +7,7 @@ interface CrossLine {
 }
 
 export interface CircuitTrack {
+  id: string;
   name: string;
   layout: string;
   season: number;
@@ -21,7 +22,7 @@ export interface CircuitTrack {
   };
   pit_lane: { centerline: Point[]; length_m: number };
   control_line: CrossLine;
-  start_line: CrossLine;
+  start_line: CrossLine | null;
   sector_markers: (CrossLine & { number: number })[];
   sectors: { number: number; start_m: number; end_m: number }[];
   source: {
@@ -30,6 +31,7 @@ export interface CircuitTrack {
     licence: string;
     licence_url: string;
     snapshot_utc: string;
+    references?: Record<string, unknown> & { timing_marker_spread_m?: number[] };
   };
   validation: { segment_count: number };
 }
@@ -124,7 +126,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   }
 
   marker(track.control_line, 'Contrôle', '#f1f6f9');
-  marker(track.start_line, 'Départ', '#f1f6f9');
+  if (track.start_line) marker(track.start_line, 'Départ', '#f1f6f9');
   for (const sector of track.sector_markers) marker(sector, `S${sector.number}`, '#82c7ff');
 
   const scaleMeters = [500, 200, 100, 50, 20].find((meters) => meters * scale <= 94) ?? 20;

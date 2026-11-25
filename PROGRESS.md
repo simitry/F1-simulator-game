@@ -107,3 +107,9 @@ La pose initiale vient de la carte partagée. La projection sur l’axe sert à 
 - `python -m experiments.run_monza_physics --executable build/windows/f1_scenario.exe` a vérifié la cadence de la trace et produit les trois artefacts. Un second lancement du même exécutable a reproduit le CSV et les indicateurs JSON octet pour octet. Les chiffres décrivent le véhicule générique sur sol plan.
 
 La phase 4 attend la validation de l’utilisateur. Elle exposera les instantanés de ce moteur au navigateur via WebAssembly.
+
+## Extension de la phase 2 · Trois cartes 2024
+
+Spa-Francorchamps (7 004,289 m), Silverstone (5 891,044 m) et Jeddah (6 169,449 m) utilisent les versions OSM actives le jour de chaque Grand Prix. L’axe, les bords estimés et les raccords des stands ont été validés. Les stations de chronométrage sont indicatives, surtout à Jeddah où l’écart maximal entre les quatre tours atteint 126 m. Les trois bords utilisent une largeur supposée de 12 m. [Sources et méthode](data/circuits/README.md)
+
+`python -m circuit_tools.build_monza --circuit <identifiant>` a régénéré les trois tracés hors ligne. Les 15 tests Python reconstruisent les actifs et contrôlent les géométries. Les deux tests Vitest et la compilation Vite ont réussi.
