@@ -1,0 +1,90 @@
+#pragma once
+
+#include <cstdint>
+
+namespace f1 {
+
+struct Vec2 {
+    double x = 0.0;
+    double y = 0.0;
+};
+
+struct VehicleConfig {
+    double mass_kg = 798.0;
+    double yaw_inertia_kg_m2 = 1200.0;
+    double front_axle_m = 1.75;
+    double rear_axle_m = 1.85;
+    double front_stiffness_n_per_rad = 105000.0;
+    double rear_stiffness_n_per_rad = 120000.0;
+    double friction_coefficient = 1.65;
+    double drag_area_m2 = 1.08;
+    double downforce_area_m2 = 3.0;
+    double air_density_kg_per_m3 = 1.225;
+    double rolling_coefficient = 0.015;
+    double max_drive_force_n = 13000.0;
+    double max_wheel_power_w = 550000.0;
+    double max_brake_force_n = 30000.0;
+    double front_brake_fraction = 0.58;
+    double max_steering_rad = 0.42;
+};
+
+struct DriverInput {
+    double throttle = 0.0;
+    double brake = 0.0;
+    double steering_rad = 0.0;
+};
+
+struct VehicleState {
+    Vec2 position_m;
+    double heading_rad = 0.0;
+    double forward_mps = 0.0;
+    double lateral_mps = 0.0;
+    double yaw_rate_rad_s = 0.0;
+};
+
+struct AxleForces {
+    // Force dans le plan du pneu et charge normale du modèle par essieu.
+    Vec2 tyre_n;
+    double normal_load_n = 0.0;
+    double slip_angle_rad = 0.0;
+};
+
+struct VehicleForces {
+    AxleForces front;
+    AxleForces rear;
+    Vec2 drag_body_n;
+    Vec2 rolling_body_n;
+    Vec2 resultant_body_n;
+    double drive_n = 0.0;
+    double brake_n = 0.0;
+    double downforce_n = 0.0;
+    double yaw_moment_nm = 0.0;
+};
+
+struct SimulationSnapshot {
+    std::uint64_t tick = 0;
+    double time_s = 0.0;
+    VehicleState state;
+    DriverInput input;
+    VehicleForces forces;
+    Vec2 acceleration_body_mps2;
+};
+
+class SimulationEngine {
+public:
+    static constexpr double step_s = 1.0 / 60.0;
+
+    explicit SimulationEngine(VehicleConfig config = {}, VehicleState initial_state = {});
+
+    const VehicleConfig& config() const noexcept { return config_; }
+    const SimulationSnapshot& snapshot() const noexcept { return snapshot_; }
+
+    void reset(VehicleState initial_state = {});
+    void step(DriverInput input);
+
+private:
+    VehicleConfig config_;
+    SimulationSnapshot snapshot_;
+};
+
+} // namespace f1

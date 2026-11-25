@@ -87,3 +87,23 @@ Le frontend charge dès l’accueil la [définition métrique versionnée](data/
 - Chrome a dessiné le tracé et vérifié le zoom, le glissement, le recentrage, les calques et l’accès à l’historique. À 390 px de largeur de fenêtre, la page mesure 375 px hors barre de défilement et le canvas 341 px.
 
 La phase 3 attend la validation de l’utilisateur. Elle utilisera la géométrie de Monza pour les premiers essais natifs de dynamique automobile en C++.
+
+## Phase 3 · Physique C++ native
+
+`f1_core` exécute un modèle bicycle dynamique avec traction arrière, freinage réparti, efforts latéraux saturés par essieu, appui, traînée et roulement. `SimulationEngine` publie son état et ses forces à 60 Hz. Les paramètres et les équations sont détaillés dans [PHYSICS.md](PHYSICS.md).
+
+| Essai simulé au départ de Monza 2024 | Résultat |
+| --- | ---: |
+| Instantanés, état initial inclus | 601 |
+| Vitesse après 6 s d’accélération | 183,80 km/h |
+| Temps pour atteindre l’arrêt après la commande de frein | 2,58 s |
+| Distance de freinage | 59,52 m |
+| Écart maximal du centre de la voiture à l’axe estimé | 2,38 m |
+
+La pose initiale vient de la carte partagée. La projection sur l’axe sert à analyser la trajectoire simulée après le calcul C++. [Graphique vitesse et forces](reports/local/physics-phase3/monza-straight.png) · [Trace CSV](reports/local/physics-phase3/monza-straight.csv) · [Indicateurs JSON](reports/local/physics-phase3/summary.json)
+
+- `cmake --build build/windows` puis `ctest --test-dir build/windows --output-on-failure` ont réussi en Release. La configuration Debug avec `-Wall -Wextra -Wpedantic` a également compilé et passé les 10 tests.
+- Les cas natifs couvrent l’arrêt, l’accélération, le freinage, le braquage symétrique, les forces, l’adhérence, le mouvement rectiligne sans forces, les entrées invalides et un rejeu de 120 s.
+- `python -m experiments.run_monza_physics --executable build/windows/f1_scenario.exe` a vérifié la cadence de la trace et produit les trois artefacts. Un second lancement du même exécutable a reproduit le CSV et les indicateurs JSON octet pour octet. Les chiffres décrivent le véhicule générique sur sol plan.
+
+La phase 4 attend la validation de l’utilisateur. Elle exposera les instantanés de ce moteur au navigateur via WebAssembly.

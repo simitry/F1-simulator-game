@@ -1,6 +1,6 @@
 # F1 Neural Racing Simulator
 
-Projet de simulateur de course autonome pour navigateur. La phase 2 affiche la carte interactive de Monza 2024. Les trajectoires historiques de Monza, Spa-Francorchamps, Silverstone et Jeddah restent consultables dans la page.
+Projet de simulateur de course autonome pour navigateur. La phase 3 fournit une monoplace native C++17 à pas fixe. Le frontend local affiche la carte de Monza 2024 et les trajectoires historiques des quatre circuits.
 
 ## Prérequis
 
@@ -61,6 +61,14 @@ ctest --test-dir build/windows --output-on-failure
 ```
 
 Documentation d’installation. [CMake](https://cmake.org/download/) · [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) · [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261117) · [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html)
+
+Une fois l’environnement Python prêt, reproduire l’essai de traction et de freinage à Monza depuis le même shell. Adapter le chemin du binaire si une autre configuration CMake est utilisée.
+
+```powershell
+.\.venv\Scripts\python.exe -m experiments.run_monza_physics --executable build/windows/f1_scenario.exe
+```
+
+Les résultats simulés sont écrits dans `reports/local/physics-phase3/` au format CSV, PNG et JSON. Le scénario utilise la pose de départ issue de la carte. [Paramètres et équations de la monoplace](PHYSICS.md)
 
 ### Python et essai Monza
 

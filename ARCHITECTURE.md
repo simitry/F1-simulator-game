@@ -1,6 +1,8 @@
 # Architecture
 
-Le dépôt sépare le frontend React et TypeScript dans `frontend/`, le socle C++17 dans `simulation_core/` et les outils Python. La chaîne historique collecte dans `ai_training/collection/` et normalise dans `ai_training/preprocessing/`. Le frontend lit les figures et le rapport JSON associé. `circuit_tools/` importe et valide les lignes cartographiques. `data/circuits/monza/2024/circuit.json` définit l’axe, les abscisses, les bords et les repères consommés par la carte Canvas et prévus pour le moteur.
+Le dépôt sépare le frontend React et TypeScript dans `frontend/`, le moteur C++17 dans `simulation_core/` et les outils Python. La chaîne historique collecte dans `ai_training/collection/` et normalise dans `ai_training/preprocessing/`. Le frontend lit les figures et le rapport JSON associé. `circuit_tools/` importe et valide les lignes cartographiques. La carte Canvas et le scénario natif partagent `data/circuits/monza/2024/circuit.json` comme référence géométrique.
+
+L’API native de `SimulationEngine` reçoit la configuration initiale et une commande par pas. Elle publie un `SimulationSnapshot` qui contient l’état après intégration, le compteur, les commandes appliquées, les forces et l’accélération corporelle. Le scénario en ligne de commande lit ces instantanés pour écrire sa trace. Le pont WebAssembly utilisera la même autorité physique. [Modèle et équations](PHYSICS.md)
 
 | Composant prévu | Responsabilité |
 | --- | --- |
