@@ -1,6 +1,6 @@
 # F1 Neural Racing Simulator
 
-Socle local d’un simulateur de course autonome pour navigateur. La phase 0 prépare React, TypeScript, C++17 et Python. L’essai FastF1 porte sur les qualifications de Monza 2024.
+Projet de simulateur de course autonome pour navigateur. La phase 1 livre un dataset historique des qualifications 2024 pour Monza, Spa-Francorchamps, Silverstone et Jeddah, avec des graphiques de trajectoires dans le frontend local.
 
 ## Prérequis
 
@@ -25,7 +25,7 @@ npm.cmd --prefix frontend run dev
 
 Ouvrir l’adresse locale affichée par Vite. Pour vérifier et compiler le frontend, lancer `npm.cmd --prefix frontend test` et `npm.cmd --prefix frontend run build`.
 
-La page affiche le graphique et les chronos du dernier relevé OpenF1 complet présent dans `reports/local/monza-openf1/`. Sur un nouveau poste, générer le relevé avec la commande OpenF1 ci-dessous, puis démarrer ou redémarrer Vite.
+La page permet de choisir un circuit et affiche les trajectoires et les chronos des quatre pilotes. Elle charge les rapports locaux décrits ci-dessous. Sur un nouveau poste, lancer la collecte puis démarrer ou redémarrer Vite.
 
 ### C++17
 
@@ -67,6 +67,14 @@ L’archive de télémétrie utilisée par FastF1 nécessite un abonnement F1 TV
 ```powershell
 .\.venv\Scripts\python.exe -m experiments.plot_monza_openf1
 ```
+
+### Dataset des qualifications 2024
+
+```powershell
+.\.venv\Scripts\python.exe -m ai_training.preprocessing.build_qualifying_dataset
+```
+
+La première exécution remplit le cache `data/raw/qualifying-2024/` depuis OpenF1 et Jolpica F1. Ajouter `--offline` pour reconstruire à partir du cache. Le programme écrit les six Parquet et leur manifeste SHA-256 dans `data/processed/qualifying-2024/<version>/`. Il écrit `QUALITY.md`, les statistiques JSON et les figures dans `reports/local/qualifying-2024/<version>/`. La version dépend du schéma et des empreintes des réponses. La [fiche des sources](DATA_SOURCES.md) décrit les champs et leurs limites.
 
 ## Documentation
 

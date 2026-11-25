@@ -3,9 +3,9 @@
 | Source | Rôle | État |
 | --- | --- | --- |
 | [FastF1](https://github.com/theOehrly/Fast-F1) | Bibliothèque Python pour le chronométrage, la télémétrie, les positions, les pneus et la météo disponibles. | Source de l’essai Monza. |
-| [OpenF1](https://openf1.org/docs/) | Archive historique gratuite pour la télémétrie, le trafic, les arrêts et la météo. | Mesures voiture vérifiées pour les quatre pilotes à Monza. Couverture des autres sessions à évaluer en phase 1. |
-| [Jolpica F1](https://github.com/jolpica/jolpica-f1) | Calendriers, classifications et résultats historiques. | Source complémentaire. |
-| [Calendrier officiel F1 2024](https://www.formula1.com/en/racing/2024) | Confirme les quatre épreuves de la saison candidate. | Vérifié pour Jeddah, Silverstone, Spa-Francorchamps et Monza. La couverture des flux reste à mesurer pour chaque session. |
+| [OpenF1](https://openf1.org/docs/) | Archive historique gratuite pour la télémétrie, le trafic, les arrêts et la météo. | Source principale du dataset 2024. Mesures et positions vérifiées pour les quatre pilotes sur les quatre séances ciblées. |
+| [Jolpica F1](https://github.com/jolpica/jolpica-f1) | Calendriers, classifications et résultats historiques. | Chronos de référence Q1, Q2 et Q3. |
+| [Calendrier officiel F1 2024](https://www.formula1.com/en/racing/2024) | Confirme les quatre épreuves et leurs dates. | Rapproché des quatre sessions OpenF1. |
 | [Résultats officiels des qualifications de Monza 2024](https://www.formula1.com/en/results/2024/races/1244/italy/qualifying) | Confirment la participation de Verstappen, Hamilton, Leclerc et Norris. | Référence distincte pour vérifier la liste des pilotes. |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Source géométrique candidate, avec attribution et licence ODbL. | Qualité, configuration historique et droits des dérivés à vérifier avant l’import. |
 
@@ -25,7 +25,26 @@ Référence des canaux et de l’origine des échantillons. [FastF1 3.9.2, code 
 
 La figure locale utilise `laps` et `car_data` pour la session 9586. Pour chaque pilote, le script prend le tour chronométré le plus rapide doté d’une heure de départ et exclut les tours de sortie des stands. Les points affichent les valeurs transmises par OpenF1, sans rééchantillonnage. La date de départ du tour est approximative selon OpenF1. Les fenêtres et le zéro de l’axe horizontal héritent de cette approximation. [Référence OpenF1](https://openf1.org/docs/)
 
-## Provenance à conserver dans le futur dataset
+## Dataset de qualifications 2024
+
+| Table Parquet | Contenu |
+| --- | --- |
+| `sessions` | Saison, manche, circuit, événement, identifiants et début programmé de séance en UTC. |
+| `laps` | Numéro de tour, chrono, secteurs, départ estimé et fin de fenêtre, recoupement Jolpica, composé, âge estimé des pneus et indicateurs de couverture. |
+| `telemetry` | Horodatage, vitesse en km/h et m/s, accélérateur, freinage, régime, rapport, indicateur DRS, temps relatif, distance estimée et position alignée avec provenance. |
+| `positions` | Horodatage des coordonnées voiture reçues, valeurs numériques brutes et équivalents métriques estimés. |
+| `weather` | Températures, humidité, pression, pluie et vent, avec horodatages de la source. |
+| `stints` | Relais des quatre pilotes, tours de début et de fin, composé et âge annoncé en début de relais. |
+
+Les clés communes sont la saison, le circuit et la séance. Les tables par pilote et par tour ajoutent le dossard, le code pilote et le numéro de tour. Les réponses du contrôle de course, des passages aux stands et du classement instantané sont archivées dans le cache brut. Le flux d’écarts au leader est réservé aux courses. Pour ces manches, une durée passée dans la voie des stands peut être disponible. Le temps d’immobilisation n’est publié par OpenF1 qu’à partir du Grand Prix des États-Unis 2024. [Canaux OpenF1](https://openf1.org/docs/)
+
+Les tours retenus ont un départ horodaté, trois secteurs dont la somme s’écarte de 0,01 s au plus du chrono et une fenêtre couverte à au moins 90 % par les horodatages de vitesse valides. Le rapprochement Jolpica utilise la durée au millième. Le champ `official_time_match` indique le ou les segments concordants. La validité sportive des autres tours reste indéterminée.
+
+Les positions alignées sont observées à l’horodatage exact ou interpolées linéairement entre deux points d’un même tour espacés d’au plus 0,75 s. Les autres restent nulles. La distance estimée intègre la vitesse à partir du premier échantillon, jusqu’au premier intervalle de plus de 0,75 s ou à une vitesse manquante. L’âge estimé du pneu découle du nombre de tours écoulés à partir d’un relais identifié.
+
+Le facteur de conversion de 0,1 m par unité reprend l’échelle du canal de position documentée par FastF1. OpenF1 décrit un repère cartésien approximatif sans unité explicite. Les longueurs planaires estimées des 16 tours affichés atteignent de 96,1 % à 99,2 % des longueurs nominales publiées. Ce contrôle donne un ordre de grandeur. [Positions FastF1](https://github.com/theOehrly/Fast-F1/blob/v3.9.2/fastf1/core.py) · [Monza](https://www.formula1.com/en/racing/2024/italy) · [Spa](https://www.formula1.com/en/racing/2024/belgium) · [Silverstone](https://www.formula1.com/en/racing/2024/great-britain) · [Jeddah](https://www.formula1.com/en/racing/2024/saudi-arabia)
+
+### Provenance
 
 - **Observé** · valeur transmise par la source et associée à son horodatage.
 - **Interpolé** · valeur recalculée entre des échantillons, avec méthode et intervalle.

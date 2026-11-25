@@ -40,3 +40,29 @@ Après validation, la phase 1 commencera par un audit de la couverture historiqu
 ### Affichage du relevé dans le navigateur
 
 La page locale charge le dernier relevé OpenF1 qui contient le graphique et les résultats. Elle présente les chronos et les mesures des quatre pilotes, avec une ouverture du PNG en grand. Sur une installation sans relevé, elle affiche la commande pour le générer. Les deux tests Vitest et la compilation Vite ont réussi. Chrome a affiché les quatre pilotes et chargé le PNG sur `http://127.0.0.1:5173/`.
+
+## 25 novembre 2026 · Phase 1
+
+Les archives de qualifications OpenF1 ont été récupérées pour Verstappen, Hamilton, Leclerc et Norris sur quatre circuits. Jolpica F1 recoupe 47 tours, dont le meilleur chrono de chacun des 16 couples pilote-séance. Le cache contient 65 réponses vérifiées par empreinte. FastF1 reste disponible pour l’essai d’authentification de la phase 0. L’accès gratuit aux séries historiques de la phase 1 repose sur OpenF1.
+
+| Circuit | Séance OpenF1 | Tours retenus | Mesures voiture | Positions reçues |
+| --- | ---: | ---: | ---: | ---: |
+| Monza | 9586 | 42 | 14 722 | 15 337 |
+| Spa-Francorchamps | 9570 | 67 | 32 909 | 33 859 |
+| Silverstone | 9554 | 60 | 22 385 | 22 846 |
+| Jeddah | 9476 | 59 | 22 809 | 23 771 |
+| **Total** | **4 séances** | **228** | **92 825** | **95 813** |
+
+Aux instants des mesures voiture, on compte 257 positions observées, 91 996 interpolées et 572 manquantes. Le rapport décrit aussi 345 intervalles voiture de plus de 0,75 s et 69 fenêtres de tours retenus tronquées pour éviter un chevauchement. La distance estimée est manquante sur 46 764 lignes car son calcul s’arrête au premier intervalle non couvert. Les axes des trajectoires restent dans un repère local approximatif. Ce relevé couvre les qualifications 2024.
+
+- [Manifeste et empreintes Parquet](data/processed/qualifying-2024/v1-bcda6921b388/manifest.json)
+- [Rapport de qualité](reports/local/qualifying-2024/v1-bcda6921b388/QUALITY.md) et [statistiques détaillées](reports/local/qualifying-2024/v1-bcda6921b388/coverage.json)
+
+### Vérifications
+
+- `python -m ai_training.collection.qualifying_sources` a rempli le cache. Le flux d’écarts OpenF1 est réservé aux courses. La configuration a été ajustée après un HTTP 404 sur ce flux.
+- `python -m ai_training.preprocessing.build_qualifying_dataset --offline` a écrit les six Parquet. Une deuxième reconstruction a donné six fichiers identiques octet pour octet. Les clés, les jointures de tours, les horodatages UTC et la limite d’interpolation ont été vérifiés à la relecture.
+- Pytest · 7 tests réussis. Vitest · 2 tests réussis. La compilation Vite a réussi.
+- Chrome a changé de circuit quatre fois sur le serveur local et chargé chaque PNG avec quatre chronos. Le graphique initial de télémétrie Monza reste accessible dans la même page.
+
+La phase 2 attend la validation de l’utilisateur. Elle commencera par le choix d’une source géométrique licenciée pour Monza 2024, puis la reconstruction et la vérification du tracé.

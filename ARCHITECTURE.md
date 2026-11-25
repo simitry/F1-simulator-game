@@ -1,6 +1,6 @@
 # Architecture
 
-Le dépôt démarre avec trois composants indépendants. `frontend/` produit un site statique React et TypeScript. `simulation_core/` vérifie la configuration C++17 via CMake et CTest. `ai_training/collection/` lance une collecte exploratoire Python hors navigateur. La collecte produit des artefacts locaux dans `reports/local/` et utilise un cache dans `data/raw/`.
+Le dépôt utilise trois composants indépendants. `frontend/` produit un site statique React et TypeScript. `simulation_core/` vérifie la configuration C++17 via CMake et CTest. La chaîne Python collecte dans `ai_training/collection/` et normalise dans `ai_training/preprocessing/`. Elle écrit le cache dans `data/raw/`, les tables Parquet dans `data/processed/` et les figures dans `reports/local/`. Le frontend lit les figures et le rapport JSON associé.
 
 | Composant prévu | Responsabilité |
 | --- | --- |

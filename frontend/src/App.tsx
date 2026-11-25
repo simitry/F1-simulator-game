@@ -1,22 +1,19 @@
+import { QualifyingExplorer } from './QualifyingExplorer';
 import type { MonzaTelemetry } from './monzaTelemetry';
+import type { QualifyingDataset } from './qualifyingDataset';
 
 const seconds = new Intl.NumberFormat('fr-FR', {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
 });
 
-export function App({ telemetry }: { telemetry?: MonzaTelemetry }) {
+function MonzaOverview({ telemetry }: { telemetry?: MonzaTelemetry }) {
   const drivers = Object.entries(telemetry?.drivers ?? {}).sort(
     ([, left], [, right]) => left.lap_time_s - right.lap_time_s,
   );
 
   return (
-    <main className="workspace">
-      <header className="page-header">
-        <h1>F1 Neural Racing Simulator</h1>
-        <p>Phase 0 · Télémétrie historique</p>
-      </header>
-      <h2>Qualifications de Monza 2024</h2>
+    <>
       {telemetry ? (
         <div className="telemetry-layout">
           <figure className="telemetry-chart">
@@ -59,6 +56,39 @@ export function App({ telemetry }: { telemetry?: MonzaTelemetry }) {
         <section className="lap-results">
           <p>Générez le relevé OpenF1 depuis la racine du projet, puis redémarrez Vite.</p>
           <pre><code>{'.\\.venv\\Scripts\\python.exe -m experiments.plot_monza_openf1'}</code></pre>
+        </section>
+      )}
+    </>
+  );
+}
+
+export function App({
+  telemetry,
+  qualifying,
+}: {
+  telemetry?: MonzaTelemetry;
+  qualifying?: QualifyingDataset;
+}) {
+  return (
+    <main className="workspace">
+      <header className="page-header">
+        <h1>F1 Neural Racing Simulator</h1>
+        <p>{qualifying ? 'Phase 1 · Données historiques' : 'Phase 0 · Télémétrie historique'}</p>
+      </header>
+      {qualifying ? (
+        <>
+          <QualifyingExplorer dataset={qualifying} />
+          {telemetry && (
+            <details className="history-details">
+              <summary>Vitesse, accélérateur et freinage à Monza</summary>
+              <MonzaOverview telemetry={telemetry} />
+            </details>
+          )}
+        </>
+      ) : (
+        <section aria-labelledby="monza-heading">
+          <h2 id="monza-heading">Qualifications de Monza 2024</h2>
+          <MonzaOverview telemetry={telemetry} />
         </section>
       )}
     </main>

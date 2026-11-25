@@ -2,4 +2,5 @@ fastf1==3.9.2
 matplotlib==3.11.2
 numpy==2.4.6
 pandas==2.3.3
+pyarrow==26.0.1
 pytest==8.3.4

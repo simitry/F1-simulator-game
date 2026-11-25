@@ -1,13 +1,15 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. La phase 1 requiert une validation explicite de l’utilisateur.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le passage à la phase 2 attend la validation de l’utilisateur.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes. La disponibilité d’Emscripten reste à régler pour la phase 4.
+
+La phase 1 est vérifiée pour quatre séances de qualifications 2024 et quatre pilotes. Le dataset contient 228 tours et 92 825 mesures voiture. Les quatre figures, le rapport de qualité et la reconstruction hors ligne ont été vérifiés.
 
 | Phase | Livrable | Critère de passage |
 | --- | --- | --- |
 | **0 · Initialisation** | Git, React/TypeScript, CMake/C++17, Python, documentation et tests initiaux | Vérifier chaque environnement ou documenter son blocage. Effectuer l’essai FastF1 Monza si les prérequis le permettent. |
-| 1 · Données F1 | Collecte, rapport de qualité, trajectoires et premier dataset | Récupérer, identifier et visualiser correctement les données. Vérifier la couverture des quatre circuits. |
+| **1 · Données F1** | Collecte, rapport de qualité, trajectoires et premier dataset | Validé pour les qualifications 2024. Réponses mises en cache, premier dataset Parquet et trajectoires visibles sur les quatre circuits. |
 | 2 · Monza | Tracé 2D, centre, limites et segments | Vérifier la géométrie et documenter sa source. |
 | 3 · Physique C++ | Véhicule, forces et pas fixe | Vérifier les réponses aux commandes et les équations par des tests natifs. |
 | 4 · WebAssembly | Compilation, pont TypeScript et instantanés | Exécuter le moteur C++ dans le navigateur. |
