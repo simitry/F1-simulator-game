@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { drawCircuit, type CircuitTrack } from './circuitMap';
+import { initialLayers } from './physics/diagnosticVectors';
+import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
 import { SimulationControls } from './physics/SimulationControls';
 import { useSimulation } from './physics/useSimulation';
 
@@ -14,12 +16,18 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
   const [pan, setPan] = useState<[number, number]>([0, 0]);
   const [showCenter, setShowCenter] = useState(true);
   const [showPit, setShowPit] = useState(true);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
+  const [vectorScale, setVectorScale] = useState(1);
   const simulation = useSimulation(track);
-  const { snapshot } = simulation;
+  const { snapshot, history } = simulation;
 
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
-    if (canvas) drawCircuit(canvas, track, { zoom, pan, showCenter, showPit, vehicle: snapshot });
+    if (canvas) drawCircuit(canvas, track, {
+      zoom, pan, showCenter, showPit, vehicle: snapshot,
+      diagnostics: showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale } : undefined,
+    });
   });
 
   useEffect(() => {
@@ -32,7 +40,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
 
   useEffect(() => {
     renderMap();
-  }, [track, zoom, pan, showCenter, showPit, snapshot]);
+  }, [track, zoom, pan, showCenter, showPit, snapshot, showDiagnostics, diagnosticLayers, history, vectorScale]);
 
   return (
     <section aria-labelledby="circuit-map-heading">
@@ -44,6 +52,8 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
           <button type="button" aria-label="Augmenter le zoom" disabled={zoom >= MAX_ZOOM}
             onClick={() => setZoom(Math.min(MAX_ZOOM, zoom * 1.35))}>+</button>
           <button type="button" onClick={() => { setZoom(1); setPan([0, 0]); }}>Recentrer</button>
+          <button type="button" disabled={!snapshot} aria-pressed={showDiagnostics}
+            onClick={() => setShowDiagnostics(!showDiagnostics)}>Diagnostic</button>
         </div>
       </div>
       <div className="telemetry-layout">
@@ -81,6 +91,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
         </figure>
         <div className="lap-results circuit-info">
           <SimulationControls simulation={simulation} focusMap={() => canvasRef.current?.focus({ preventScroll: true })} />
+          {showDiagnostics && <a className="diagnostic-jump" href="#diagnostics">Voir les mesures et les graphiques</a>}
           <h3>{track.name}</h3>
           <dl>
             <dt>Longueur cartographiée</dt><dd>{LENGTH.format(track.length_m)} m</dd>
@@ -111,6 +122,10 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
           </p>
         </div>
       </div>
+      {showDiagnostics && snapshot && (
+        <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers}
+          setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} />
+      )}
     </section>
   );
 }

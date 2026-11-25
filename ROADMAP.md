@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 5.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 6.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -12,6 +12,8 @@ La phase 3 est vérifiée en natif sur Windows. La monoplace accélère, freine 
 
 La phase 4 exécute le moteur C++ compilé avec Emscripten dans le navigateur. La carte affiche la monoplace à partir des instantanés WebAssembly. Le test de parité compare l’essai de traction et de freinage au scénario natif.
 
+La phase 5 expose les forces, les rayons, les contacts et la trajectoire simulée sur la carte, avec des graphiques et un pas individuel. La 2D de dessus reste la vue principale. Le cadrage avec suivi automatique est prévu au chapitre 21 du cahier des charges. Le cockpit 3D sera une vue complémentaire en phase 8.
+
 | Phase | Livrable | Critère de passage |
 | --- | --- | --- |
 | **0 · Initialisation** | Git, React/TypeScript, CMake/C++17, Python, documentation et tests initiaux | Vérifier chaque environnement ou documenter son blocage. Effectuer l’essai FastF1 Monza si les prérequis le permettent. |
@@ -19,7 +21,7 @@ La phase 4 exécute le moteur C++ compilé avec Emscripten dans le navigateur. L
 | **2 · Quatre circuits 2024** | Tracés 2D, axes, limites et segments | Géométries validées et sélectionnables dans l’application locale. |
 | **3 · Physique C++** | Véhicule, forces et pas fixe | Réponses et bilans vérifiés en Debug et Release. Essai de freinage natif reproduit à Monza. |
 | **4 · WebAssembly** | Compilation, pont TypeScript, affichage de la monoplace et instantanés | Moteur C++ exécuté dans Chrome et résultats vérifiés par comparaison au scénario natif. |
-| 5 · Diagnostic initial | Forces, capteurs, collisions, graphiques et pas manuel | Vérifier la correspondance avec les valeurs du moteur. |
+| **5 · Diagnostic initial** | Forces, capteurs, collisions, trajectoire, graphiques et pas manuel | Rayons et contacts couverts par les tests du moteur. Graphiques et pas individuels vérifiés dans Chrome. |
 | 6 · Pilote de référence | Direction, freinage et récupération | Terminer plusieurs tours de Monza en autonomie. |
 | 7 · Premier réseau | Profil, clonage comportemental, évaluation, export et inférence | Intégrer un modèle entraîné sur des données historiques dans les décisions. Premier MVP. |
 | 8 · Cockpit 3D | Piste, monoplace, caméras | Vérifier la continuité physique lors des changements de vue. |

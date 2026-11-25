@@ -35,6 +35,11 @@ export function SimulationControls({
         }}>
           {playing ? 'Mettre en pause' : 'Reprendre'}
         </button>
+        <button type="button" disabled={!mode || playing || finished || Boolean(error)}
+          onClick={simulation.advanceOne}
+          title={mode === 'manual' ? 'Avancer de 1/60 s avec la dernière commande appliquée' : 'Avancer de 1/60 s'}>
+          Avancer d’un pas
+        </button>
         <button type="button" disabled={!ready || !mode} onClick={simulation.reset}>Réinitialiser</button>
       </div>
       {mode === 'manual' && <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer</p>}
@@ -42,6 +47,7 @@ export function SimulationControls({
         <dl className="simulation-readout" data-tick={snapshot.tick} data-forward={snapshot.forward}>
           <dt>Vitesse</dt><dd>{format.format(speed ?? 0)} km/h</dd>
           <dt>Temps simulé</dt><dd>{format.format(snapshot.time)} s</dd>
+          <dt>Pas physique</dt><dd>{snapshot.tick.toLocaleString('fr-FR')}</dd>
         </dl>
       )}
     </section>

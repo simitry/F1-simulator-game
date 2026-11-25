@@ -1,13 +1,10 @@
 #pragma once
 
+#include "f1/track.hpp"
+
 #include <cstdint>
 
 namespace f1 {
-
-struct Vec2 {
-    double x = 0.0;
-    double y = 0.0;
-};
 
 struct VehicleConfig {
     double mass_kg = 798.0;
@@ -68,11 +65,15 @@ struct SimulationSnapshot {
     DriverInput input;
     VehicleForces forces;
     Vec2 acceleration_body_mps2;
+    std::array<TrackRay, TrackLimits::ray_count> rays{};
+    std::optional<TrackContact> contact;
+    std::uint64_t collision_count = 0;
 };
 
 class SimulationEngine {
 public:
     static constexpr double step_s = 1.0 / 60.0;
+    static constexpr double collision_radius_m = 2.5;
 
     explicit SimulationEngine(VehicleConfig config = {}, VehicleState initial_state = {});
 
@@ -80,11 +81,13 @@ public:
     const SimulationSnapshot& snapshot() const noexcept { return snapshot_; }
 
     void reset(VehicleState initial_state = {});
+    void set_track(TrackLimits limits);
     void step(DriverInput input);
 
 private:
     VehicleConfig config_;
     SimulationSnapshot snapshot_;
+    TrackLimits limits_;
 };
 
 } // namespace f1

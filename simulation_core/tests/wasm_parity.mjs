@@ -8,8 +8,8 @@ assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exéc
 
 const wasmBinary = await readFile(new URL('../../frontend/src/physics/generated/f1_engine.wasm', import.meta.url));
 const engine = await createModule({ wasmBinary });
-assert.equal(engine._f1_abi_version(), 1);
-assert.equal(engine._f1_snapshot_size(), 20);
+assert.equal(engine._f1_abi_version(), 2);
+assert.equal(engine._f1_snapshot_size(), 61);
 assert.equal(engine._f1_create(NaN, 0, 0), 0);
 
 const pose = [123.4, -520.5, 0.6];
@@ -23,7 +23,7 @@ assert.ok(car && otherCar && car !== otherCar);
 
 function snapshot(handle) {
   const start = engine._f1_snapshot(handle) / Float64Array.BYTES_PER_ELEMENT;
-  return engine.HEAPF64.subarray(start, start + 20);
+  return engine.HEAPF64.subarray(start, start + engine._f1_snapshot_size());
 }
 
 let maximumError = 0;
@@ -47,9 +47,33 @@ try {
   assert.deepEqual(Array.from(snapshot(car).subarray(0, 5)), [0, 0, ...pose]);
   assert.equal(engine._f1_step(car, 1, 0, 0.10), 1);
   assert.equal(snapshot(car)[10], 0.10);
+
+  assert.equal(engine._f1_reset(otherCar, 0, 0, Math.PI / 2), 1);
+  const bounds = [[-20, -6], [220, -6], [220, 36], [-20, 36], [-20, -6],
+    [-10, 6], [210, 6], [210, 24], [-10, 24], [-10, 6]];
+  const buffer = engine._f1_track_buffer(otherCar, 5, 5) / Float64Array.BYTES_PER_ELEMENT;
+  assert.ok(buffer);
+  engine.HEAPF64.set(bounds.flat(), buffer);
+  assert.equal(engine._f1_set_track(otherCar), 1);
+  assert.equal(snapshot(otherCar)[38], 6);
+  assert.equal(snapshot(otherCar)[39], 1);
+  for (let tick = 0; tick < 120 && snapshot(otherCar)[28] === 0; tick++) {
+    assert.equal(engine._f1_step(otherCar, 1, 0, 0), 1);
+  }
+  const hit = snapshot(otherCar);
+  assert.equal(hit[28], 1);
+  assert.equal(hit[30], 6);
+  assert.equal(hit[32], -1);
+  assert.equal(hit[36], 1);
+  assert.equal(hit[5], 0);
+  assert.ok(hit[35] < 0);
+  assert.equal(engine._f1_reset(otherCar, 0, 0, Math.PI / 2), 1);
+  assert.equal(snapshot(otherCar)[36], 0);
+  assert.equal(snapshot(otherCar)[38], 6);
 } finally {
   engine._f1_destroy(otherCar);
   engine._f1_destroy(car);
 }
 
 console.log(`${trace.length} instantanés comparés sur ${snapshotColumns.length} champs. Écart absolu maximal ${maximumError}.`);
+console.log('Transfert des bords, rayons et réponse du collider WebAssembly vérifiés.');

@@ -61,8 +61,16 @@ Chaque pas de 1/60 s comporte quatre sous-pas fixes de 1/240 s. Les forces sont 
 
 L’instantané expose les forces à l’état final du pas sous la dernière commande. L’accélération corporelle affichée vaut la résultante divisée par la masse. Les paramètres et états invalides sont rejetés. Le rejeu déterministe est testé sur le même exécutable avec les mêmes conditions et commandes.
 
+## Limites de piste et capteurs
+
+Une piste active fournit deux anneaux de segments issus des bords estimés. Le véhicule est représenté pour ce calcul par un cercle de rayon 2,5 m. À chaque sous-pas, le moteur projette la position tentée sur les segments proches. Il détecte un contact si la distance au point le plus proche est inférieure au rayon ou si le déplacement du centre franchit un segment. La pénétration mesurée est `max(0, rayon − distance)`. La normale pointe vers le côté d’où vient le véhicule.
+
+Au premier contact dans le pas, le véhicule revient à la pose précédant ce sous-pas et ses vitesses deviennent nulles. L’impulsion linéaire signalée en coordonnées monde vaut `−m · v_tentée`. L’instantané conserve le point, la normale, la pénétration et le nombre de pas avec contact. Les forces de pneu et l’accélération publiées décrivent l’effort disponible à la pose finale sous la dernière commande. L’impulsion est une mesure distincte. Ce modèle d’arrêt s’applique aux bords estimés, avec un seul véhicule et sans rebond.
+
+Huit rayons partent du centre à `0°, ±15°, ±45°, ±90°, 180°` par rapport au cap. Leur distance est celle de la première intersection avec un bord à 120 m ou moins. Quand un rayon atteint sa portée sans rencontrer de bord, l’instantané indique une distance de 120 m et un état libre.
+
 ## Périmètre et essai Monza
 
 La géométrie de Monza fixe la pose initiale de l’essai natif. Le cap suit la corde formée par la position de départ et celle située 100 m en aval. Les commandes enchaînent six secondes d’accélération et quatre secondes de freinage. La comparaison géométrique est calculée après la simulation sur le centre de la voiture.
 
-Le modèle utilise un sol plan, des coefficients fixes, une enveloppe de puissance aux roues et un essieu par point de contact. La transmission détaillée, le régime moteur, l’usure, la température, le carburant, le transfert de charge, le relief, les collisions et les limites physiques du tracé relèvent des extensions prévues. Les mesures de l’essai sont des résultats simulés pour cette configuration générique.
+Le modèle utilise un sol plan, des coefficients fixes, une enveloppe de puissance aux roues et deux essieux agrégés. La piste avec collisions est active dans le navigateur. L’essai natif de référence reste en plan libre pour isoler le modèle de la monoplace. La transmission détaillée, l’usure, le relief et les interactions entre voitures relèvent des extensions prévues.

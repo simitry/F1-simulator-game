@@ -8,9 +8,11 @@ L’API native de `SimulationEngine` reçoit la configuration initiale et une co
 
 `f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
 
-`f1_snapshot` écrit 20 nombres IEEE 754 de 64 bits dans un tampon du moteur. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur contrôle la version et la taille, puis lit le tampon dans la mémoire courante du module. Il publie les valeurs en unités SI pour la carte et les commandes. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe. Après une pause ou un changement de fenêtre, elle borne le rattrapage aux premiers 100 ms de chaque intervalle.
+`f1_snapshot` écrit 61 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 2. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact éventuel et les huit triples angle, distance et intersection. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois.
 
 Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
+
+L’adaptateur transfère les deux anneaux de bord une fois par carte dans un tampon linéaire. `TrackLimits` conserve l’enveloppe de chaque segment pour rejeter rapidement les segments hors de portée. Le moteur résout les contacts pendant l’intégration et calcule les rayons à partir de la pose publiée. Le frontend projette les résultats dans Canvas et conserve jusqu’à 60 s d’instantanés échantillonnés pour les graphes et la trajectoire.
 
 | Composant prévu | Responsabilité |
 | --- | --- |

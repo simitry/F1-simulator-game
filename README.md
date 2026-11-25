@@ -27,7 +27,9 @@ Ouvrir l’adresse locale affichée par Vite. Pour vérifier et compiler le fron
 
 Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorchamps, Silverstone et Jeddah. Elles affichent les bords estimés, l’axe, les stands et les repères. Les boutons règlent le zoom et le glissement déplace la carte. Le panneau **Trajectoires et télémétrie historiques** charge les rapports locaux décrits ci-dessous. Pour générer ces rapports sur un nouveau poste, lancer la collecte puis démarrer ou redémarrer Vite.
 
-**Lancer l’essai** accélère 6 s puis freine 4 s. **Conduire au clavier** donne le focus à la carte. Utiliser ↑ pour accélérer, ↓ pour freiner et ← → pour braquer. La pause conserve l’état du moteur, et le changement de circuit ou la réinitialisation replace la monoplace à son point initial. Le modèle actuel évolue sur un plan libre.
+**Lancer l’essai** applique l’accélérateur pendant 6 s puis le frein pendant 4 s. **Conduire au clavier** donne le focus à la carte 2D vue de dessus. Utiliser ↑ pour accélérer, ↓ pour freiner et ← → pour braquer. La réinitialisation ou le changement de circuit replace la monoplace à son point initial.
+
+**Diagnostic** affiche les forces, les huit rayons, les colliders et la trajectoire sur la carte. **Voir les mesures et les graphiques** donne accès aux composantes, aux distances et aux courbes de vitesse, de commandes et de force. Mettre l’essai ou la conduite en pause puis cliquer sur **Avancer d’un pas** pour faire avancer le moteur de 1/60 s. En conduite manuelle, ce bouton reprend la dernière commande appliquée. Le collider circulaire arrête la voiture au contact d’un bord de piste estimé.
 
 ### Géométrie de Monza
 
@@ -83,7 +85,7 @@ cmake --install build/wasm --prefix "$PWD/frontend/src/physics/generated"
 node simulation_core/tests/wasm_parity.mjs build/windows/f1_scenario.exe
 ```
 
-Le test de parité utilise l’exécutable natif construit à l’étape précédente. Avec Visual Studio, passer son chemin sous `build/native/Release/`.
+Le test de parité utilise l’exécutable natif construit à l’étape précédente. Avec Visual Studio, passer son chemin sous `build/native/Release/`. Le test contrôle aussi le transfert d’une piste de référence, les rayons et les contacts.
 
 ### Python et essai Monza
 

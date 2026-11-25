@@ -1,4 +1,6 @@
-import type { VehiclePose } from './physics/wasmTypes';
+import { drawDiagnostics } from './physics/drawDiagnostics';
+import type { DiagnosticLayers } from './physics/diagnosticVectors';
+import type { VehicleSnapshot } from './physics/wasmTypes';
 
 export type Point = readonly number[];
 
@@ -44,7 +46,8 @@ export interface MapView {
   pan: [number, number];
   showCenter: boolean;
   showPit: boolean;
-  vehicle?: VehiclePose;
+  vehicle?: VehicleSnapshot;
+  diagnostics?: { layers: DiagnosticLayers; history: VehicleSnapshot[]; scale: number };
 }
 
 export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view: MapView) {
@@ -106,8 +109,9 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   context.fillStyle = '#57716b';
   context.fill('evenodd');
   context.lineJoin = 'round';
-  line(geometry.left_boundary, '#cbe5de', 1);
-  line(geometry.right_boundary, '#cbe5de', 1);
+  const showColliders = view.diagnostics?.layers.boundaries;
+  line(geometry.left_boundary, showColliders ? '#ffd08a' : '#cbe5de', showColliders ? 1.5 : 1);
+  line(geometry.right_boundary, showColliders ? '#ffd08a' : '#cbe5de', showColliders ? 1.5 : 1);
   if (view.showCenter) line(geometry.centerline, '#71dbc2', 1.4, [5, 4]);
   if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
 
@@ -134,6 +138,10 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   for (const sector of track.sector_markers) marker(sector, `S${sector.number}`, '#82c7ff');
   if (view.vehicle) {
     const vehicle = view.vehicle;
+    const diagnostics = view.diagnostics;
+    if (diagnostics) {
+      drawDiagnostics(context, project, scale, vehicle, diagnostics.history, diagnostics.layers, diagnostics.scale);
+    }
     context.save();
     context.translate(...project([vehicle.x, vehicle.y]));
     context.rotate(-vehicle.heading);

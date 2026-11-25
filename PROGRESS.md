@@ -122,4 +122,14 @@ Emscripten 4.0.23 et CMake produisent `f1_engine.mjs` et `f1_engine.wasm` dans l
 - `node simulation_core/tests/wasm_parity.mjs build/windows/f1_scenario.exe` a comparé 601 instantanés sur les 18 champs exportés dans le CSV natif. L’écart absolu maximal est de 5,09 × 10⁻¹¹. L’essai vérifie aussi le rejet d’une entrée non finie, l’indépendance de deux instances, la réinitialisation et la transmission du braquage.
 - `npm.cmd --prefix frontend test` a réussi avec deux tests. `npm.cmd --prefix frontend run build` a réussi. Chrome a chargé le fichier `.wasm` sur le serveur de développement et sur le build de production. Le scénario a atteint le pas 600 à l’arrêt. Pause, reprise, déplacement au clavier, réinitialisation et changement de circuit ont été vérifiés, ainsi que l’absence de débordement horizontal à 390 px.
 
-La phase 5 ajoutera l’affichage des forces, des capteurs et des collisions, les graphiques de diagnostic et le pas individuel.
+## Phase 5 · Diagnostic 2D
+
+Le diagnostic ajoute quatre calques à la carte existante. Le moteur C++ utilise les anneaux de bord 2024 pour calculer la première intersection de huit rayons à 120 m et le contact d’un collider circulaire de 2,5 m. Après un contact, la voiture s’arrête au dernier sous-pas sûr. Le contact et son impulsion linéaire sont publiés dans l’ABI 2. Les données des bords restent estimées. [Équations et limites du modèle](PHYSICS.md)
+
+Le panneau affiche les composantes du moteur, les distances, la trajectoire simulée et 60 s de vitesse, de commandes et de force résultante. La pause et le pas de 1/60 s fonctionnent en essai automatique et en conduite au clavier. Le cadrage actuel reste utilisable pour observer toute la piste. Le suivi de la voiture en vue 2D de dessus figure déjà au cahier des charges.
+
+- `ctest --test-dir build/windows --output-on-failure` et la même commande dans `build/windows-debug` ont réussi avec 11 tests chacun. Le nouveau test compare les rayons à des intersections analytiques et vérifie le franchissement, l’arrêt, l’impulsion et la remise à zéro.
+- `node simulation_core/tests/wasm_parity.mjs build/windows/f1_scenario.exe` a comparé les 601 instantanés avec un écart absolu maximal de 5,09 × 10⁻¹¹ sur les champs natifs. Il a aussi vérifié l’envoi des bords, le raycast et le contact via l’ABI.
+- `npm.cmd --prefix frontend test` a réussi avec deux tests et `npm.cmd --prefix frontend run build` a réussi. Chrome a vérifié en développement et en production les calques, les courbes, le pas individuel, une collision au clavier, les capteurs sur les quatre pistes et l’affichage à 390 px. L’essai de régression de la phase 4 a de nouveau atteint le pas 600 à l’arrêt à Monza.
+
+La phase 6 introduira le pilote autonome de référence à Monza.

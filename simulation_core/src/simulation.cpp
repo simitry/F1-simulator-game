@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 namespace f1 {
 namespace {
@@ -146,7 +147,7 @@ SimulationSnapshot sample(
         throw std::overflow_error("État ou forces hors de la plage numérique du modèle.");
     }
     return {
-        tick, static_cast<double>(tick) * SimulationEngine::step_s, state, input, forces, acceleration,
+        tick, static_cast<double>(tick) * SimulationEngine::step_s, state, input, forces, acceleration, {}, {}, 0,
     };
 }
 
@@ -166,6 +167,16 @@ void SimulationEngine::reset(VehicleState initial_state)
     }
     initial_state.heading_rad = std::remainder(initial_state.heading_rad, two_pi);
     snapshot_ = sample(0, initial_state, {}, config_);
+    snapshot_.rays = limits_.sense(initial_state.position_m, initial_state.heading_rad);
+}
+
+void SimulationEngine::set_track(TrackLimits limits)
+{
+    limits_ = std::move(limits);
+    const auto& state = snapshot_.state;
+    snapshot_.rays = limits_.sense(state.position_m, state.heading_rad);
+    snapshot_.contact.reset();
+    snapshot_.collision_count = 0;
 }
 
 void SimulationEngine::step(DriverInput input)
@@ -175,10 +186,23 @@ void SimulationEngine::step(DriverInput input)
         throw std::overflow_error("Compteur de pas épuisé.");
     }
     auto state = snapshot_.state;
+    std::optional<TrackContact> contact;
     for (int index = 0; index < substeps; ++index) {
+        const auto previous = state;
         integrate(state, evaluate(config_, state, input), config_);
+        contact = limits_.contact(previous.position_m, state.position_m, collision_radius_m);
+        if (contact) {
+            const auto velocity = rotate({state.forward_mps, state.lateral_mps}, state.heading_rad);
+            contact->impulse_ns = {-config_.mass_kg * velocity.x, -config_.mass_kg * velocity.y};
+            state = {previous.position_m, previous.heading_rad, 0.0, 0.0, 0.0};
+            break;
+        }
     }
-    snapshot_ = sample(snapshot_.tick + 1, state, input, config_);
+    auto next = sample(snapshot_.tick + 1, state, input, config_);
+    next.rays = limits_.sense(state.position_m, state.heading_rad);
+    next.contact = contact;
+    next.collision_count = snapshot_.collision_count + static_cast<unsigned int>(contact.has_value());
+    snapshot_ = next;
 }
 
 } // namespace f1

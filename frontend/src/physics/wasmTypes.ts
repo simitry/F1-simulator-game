@@ -7,6 +7,8 @@ export interface PhysicsModule {
   _f1_reset(handle: number, x: number, y: number, heading: number): number;
   _f1_step(handle: number, throttle: number, brake: number, steering: number): number;
   _f1_snapshot(handle: number): number;
+  _f1_track_buffer(handle: number, leftCount: number, rightCount: number): number;
+  _f1_set_track(handle: number): number;
 }
 
 export interface VehiclePose {
@@ -19,6 +21,22 @@ export interface DriverInput {
   throttle: number;
   brake: number;
   steering: number;
+}
+
+export interface TrackRay {
+  angle: number;
+  distance: number;
+  hit: boolean;
+}
+
+export interface TrackContact {
+  x: number;
+  y: number;
+  normalX: number;
+  normalY: number;
+  penetration: number;
+  impulseX: number;
+  impulseY: number;
 }
 
 export interface VehicleSnapshot extends VehiclePose, DriverInput {
@@ -36,4 +54,15 @@ export interface VehicleSnapshot extends VehiclePose, DriverInput {
   forceY: number;
   accelerationX: number;
   accelerationY: number;
+  dragY: number;
+  rollingY: number;
+  frontTyreX: number;
+  frontTyreY: number;
+  rearTyreY: number;
+  frontAxle: number;
+  rearAxle: number;
+  collisionRadius: number;
+  collisionCount: number;
+  contact?: TrackContact;
+  rays: TrackRay[];
 }

@@ -1,0 +1,51 @@
+#pragma once
+
+#include <array>
+#include <optional>
+#include <vector>
+
+namespace f1 {
+
+struct Vec2 {
+    double x = 0.0;
+    double y = 0.0;
+};
+
+struct TrackRay {
+    double angle_rad = 0.0;
+    double distance_m = 0.0;
+    bool hit = false;
+};
+
+struct TrackContact {
+    Vec2 point_m;
+    Vec2 normal;
+    double penetration_m = 0.0;
+    Vec2 impulse_ns;
+};
+
+class TrackLimits {
+public:
+    static constexpr double ray_range_m = 120.0;
+    static constexpr int ray_count = 8;
+
+    TrackLimits() = default;
+    TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right);
+
+    std::array<TrackRay, ray_count> sense(Vec2 position, double heading_rad) const;
+    std::optional<TrackContact> contact(Vec2 from, Vec2 to, double radius_m) const;
+
+private:
+    struct Edge {
+        Vec2 start;
+        Vec2 delta;
+        Vec2 low;
+        Vec2 high;
+
+        bool overlaps(Vec2 from, Vec2 to, double padding = 0.0) const;
+        std::optional<double> intersect(Vec2 origin, Vec2 direction) const;
+    };
+    std::vector<Edge> edges_;
+};
+
+} // namespace f1
