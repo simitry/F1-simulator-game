@@ -1,0 +1,26 @@
+# Feuille de route
+
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. La phase 1 requiert une validation explicite de l’utilisateur.
+
+La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. L’essai OpenF1 a produit un graphique pour les quatre pilotes. La disponibilité d’Emscripten reste à régler pour la phase 4.
+
+| Phase | Livrable | Critère de passage |
+| --- | --- | --- |
+| **0 · Initialisation** | Git, React/TypeScript, CMake/C++17, Python, documentation et tests initiaux | Vérifier chaque environnement ou documenter son blocage. Effectuer l’essai FastF1 Monza si les prérequis le permettent. |
+| 1 · Données F1 | Collecte, rapport de qualité, trajectoires et premier dataset | Récupérer, identifier et visualiser correctement les données. Vérifier la couverture des quatre circuits. |
+| 2 · Monza | Tracé 2D, centre, limites et segments | Vérifier la géométrie et documenter sa source. |
+| 3 · Physique C++ | Véhicule, forces et pas fixe | Vérifier les réponses aux commandes et les équations par des tests natifs. |
+| 4 · WebAssembly | Compilation, pont TypeScript et instantanés | Exécuter le moteur C++ dans le navigateur. |
+| 5 · Diagnostic initial | Forces, capteurs, collisions, graphiques et pas manuel | Vérifier la correspondance avec les valeurs du moteur. |
+| 6 · Pilote de référence | Direction, freinage et récupération | Terminer plusieurs tours de Monza en autonomie. |
+| 7 · Premier réseau | Profil, clonage comportemental, évaluation, export et inférence | Intégrer un modèle entraîné sur des données historiques dans les décisions. Premier MVP. |
+| 8 · Cockpit 3D | Piste, monoplace, caméras | Vérifier la continuité physique lors des changements de vue. |
+| 9 · Audio | Moteur V8, rapports, pneus et impacts | Vérifier la réponse aux valeurs et événements du moteur. |
+| 10 · Plusieurs agents | Quatre agents, collisions et dépassements | Terminer une course avec des agents qui interagissent. Deuxième MVP. |
+| 11 · Météo et pneus | Humidité, adhérence et usure | Mesurer l’effet des conditions météo sur la conduite. |
+| 12 · Stratégie | Voie des stands, arrêts, pneus et diagnostic | Vérifier l’adaptation aux conditions et à l’usure. |
+| 13 · Spa-Francorchamps | Tracé, dénivelé et mesh | Vérifier la géométrie et les scénarios météo. |
+| 14 · Silverstone | Tracé et mesh | Vérifier la géométrie et les enchaînements à forte accélération latérale. |
+| 15 · Jeddah | Tracé, barrières et éclairage | Vérifier la perception et les collisions aux abords des virages. |
+| 16 · Amélioration IA | Comparaison des quatre agents et analyse des décisions | Mesurer les performances, dont la généralisation sur un circuit exclu de l’entraînement. |
+| 17 · Finalisation | Sandbox, historique, exports, optimisation et déploiement | Vérifier les scénarios, documenter les mesures et livrer la version Web. |

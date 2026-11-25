@@ -1,0 +1,13 @@
+/.venv/
+/.npm-cache/
+/.pip-cache/
+/.tool-tmp/
+/build/
+/frontend/node_modules/
+/frontend/dist/
+__pycache__/
+.pytest_cache/
+/pytest-cache-files-*/
+/data/raw/
+/data/processed/
+/reports/local/

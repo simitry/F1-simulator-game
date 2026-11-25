@@ -1,0 +1,38 @@
+# Journal de progression
+
+## 25 novembre 2026 · Phase 0
+
+Le socle local est vérifié. Les limitations de l’accès FastF1 et de la chaîne WebAssembly sont documentées. La phase 1 attend la validation de l’utilisateur.
+
+### Environnement et vérifications
+
+| Élément | Version et résultat observé |
+| --- | --- |
+| Windows et Git | Windows 11 25H2, build 26200. Git 2.53.0.windows.2. Dépôt local initialisé sur `main`. |
+| Frontend | Node.js 24.14.0, npm 11.9.0, React 19.2.6, TypeScript 6.0.3, Vite 8.0.14 et Vitest 4.1.12. Un test réussi, compilation de production réussie, HTTP 200 et composant React monté dans Chrome. |
+| C++ natif | CMake 3.22.1 et Ninja 1.10.2 du SDK Android, utilisés avec LLVM-MinGW 23.1.6 x64 installé localement dans `build/toolchain/`. Compilation et édition de liens pour Windows, un test CTest réussi. L’archive du compilateur a été vérifiée par SHA-256. |
+| Python | Python 3.12.9 dans `.venv/`, avec Python 3.14.3 également détecté sur la machine. FastF1 3.9.2, Pandas 2.3.3, NumPy 2.4.6, Matplotlib 3.11.2 et Pytest 8.3.4. Trois tests réussis et `pip check` sans incohérence. |
+| Emscripten | `emcc`, `emcmake` et `emsdk` introuvables dans le PATH et dans les emplacements usuels inspectés. La configuration WebAssembly est prévue en phase 4. |
+
+### Essai des qualifications de Monza 2024
+
+FastF1 a chargé les résultats des quatre pilotes via Jolpica F1. L’archive de télémétrie F1 a demandé une authentification et FastF1 a retourné zéro échantillon. Le script a produit le [résultat local de l’essai FastF1](reports/local/monza/20261125T103633702814Z/summary.json) et a renvoyé le code 1. L’accès documenté requiert un abonnement F1 TV Access ou supérieur. [Documentation d’authentification FastF1](https://github.com/theOehrly/Fast-F1/blob/v3.9.2/docs/api_reference/accounts_auth.rst)
+
+L’archive gratuite OpenF1 a fourni les mesures réelles affichées dans le [graphique de télémétrie](reports/local/monza-openf1/20261125T103632597930Z/telemetry.png). Les [URLs et fenêtres des tours](reports/local/monza-openf1/20261125T103632597930Z/summary.json) accompagnent la figure. Les quatre temps correspondent aux meilleurs temps individuels publiés par la F1 sur l’ensemble des qualifications. [Résultats officiels](https://www.formula1.com/en/results/2024/races/1244/italy/qualifying) · [Documentation OpenF1](https://openf1.org/docs/)
+
+| Pilote | Tour OpenF1 | Temps au tour | Échantillons |
+| --- | ---: | ---: | ---: |
+| Max Verstappen | 11 | 79,662 s | 300 |
+| Lewis Hamilton | 17 | 79,513 s | 312 |
+| Charles Leclerc | 20 | 79,461 s | 315 |
+| Lando Norris | 11 | 79,327 s | 306 |
+
+### Commandes et limites
+
+- Frontend · `npm.cmd --prefix frontend install`, `npm.cmd --prefix frontend test`, `npm.cmd --prefix frontend run build` et vérification de l’aperçu dans Chrome.
+- C++ · `cmake -S simulation_core -B build/windows -G Ninja` avec le compilateur local décrit dans le README, `cmake --build build/windows`, `ctest --test-dir build/windows --output-on-failure`.
+- Python · `py -3.12 -m venv .venv`, installation depuis `ai_training/requirements.txt`, `pip check`, `pytest ai_training/tests -W error::DeprecationWarning` et exécution des deux scripts Monza.
+- Le bac à sable Windows a bloqué l’accès réseau, la création de certains répertoires temporaires et un processus enfant Vite. Les vérifications concernées ont réussi avec les autorisations correspondantes. Une incompatibilité de durées Pandas révélée par NumPy 2.5 a été résolue en épinglant NumPy 2.4.6.
+- L’essai OpenF1 couvre une session et un tour par pilote. L’origine des temps est approximative. La complétude des autres sessions, la géométrie des circuits et les modèles relèvent des phases suivantes.
+
+Après validation, la phase 1 commencera par un audit de la couverture historique gratuite en 2024 sur les quatre circuits, en prenant OpenF1 comme source de télémétrie candidate et les résultats Jolpica F1 comme contrôle.

@@ -1,0 +1,29 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #f4f4f5;
+  background: #121416;
+}
+
+body {
+  margin: 0;
+}
+
+.workspace {
+  max-width: 48rem;
+  margin: clamp(3rem, 14vh, 9rem) auto;
+  padding: 1rem 1.5rem;
+  border-left: 0.25rem solid #ff634f;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 4rem);
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+
+p {
+  color: #c4c7cd;
+  line-height: 1.6;
+}
