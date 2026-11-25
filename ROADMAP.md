@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 6.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 7.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -14,6 +14,8 @@ La phase 4 exécute le moteur C++ compilé avec Emscripten dans le navigateur. L
 
 La phase 5 expose les forces, les rayons, les contacts et la trajectoire simulée sur la carte, avec des graphiques et un pas individuel. La 2D de dessus reste la vue principale. Le cadrage avec suivi automatique est prévu au chapitre 21 du cahier des charges. Le cockpit 3D sera une vue complémentaire en phase 8.
 
+La phase 6 fournit un pilote de référence à règles et le chronométrage simulé des tours. Le même contrôleur a bouclé trois tours à Monza et un tour sur chacun des trois autres circuits 2024.
+
 | Phase | Livrable | Critère de passage |
 | --- | --- | --- |
 | **0 · Initialisation** | Git, React/TypeScript, CMake/C++17, Python, documentation et tests initiaux | Vérifier chaque environnement ou documenter son blocage. Effectuer l’essai FastF1 Monza si les prérequis le permettent. |
@@ -22,7 +24,7 @@ La phase 5 expose les forces, les rayons, les contacts et la trajectoire simulé
 | **3 · Physique C++** | Véhicule, forces et pas fixe | Réponses et bilans vérifiés en Debug et Release. Essai de freinage natif reproduit à Monza. |
 | **4 · WebAssembly** | Compilation, pont TypeScript, affichage de la monoplace et instantanés | Moteur C++ exécuté dans Chrome et résultats vérifiés par comparaison au scénario natif. |
 | **5 · Diagnostic initial** | Forces, capteurs, collisions, trajectoire, graphiques et pas manuel | Rayons et contacts couverts par les tests du moteur. Graphiques et pas individuels vérifiés dans Chrome. |
-| 6 · Pilote de référence | Direction, freinage et récupération | Terminer plusieurs tours de Monza en autonomie. |
+| **6 · Pilote de référence** | Pure Pursuit, PID, freinage anticipé, récupération et chronométrage | Trois tours consécutifs sans contact à Monza et récupération d’un départ décalé. |
 | 7 · Premier réseau | Profil, clonage comportemental, évaluation, export et inférence | Intégrer un modèle entraîné sur des données historiques dans les décisions. Premier MVP. |
 | 8 · Cockpit 3D | Piste, monoplace, caméras | Vérifier la continuité physique lors des changements de vue. |
 | 9 · Audio | Moteur V8, rapports, pneus et impacts | Vérifier la réponse aux valeurs et événements du moteur. |

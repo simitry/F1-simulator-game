@@ -14,6 +14,12 @@ Le module binaire est partagé entre les instances. Chaque carte crée sa propre
 
 L’adaptateur transfère les deux anneaux de bord une fois par carte dans un tampon linéaire. `TrackLimits` conserve l’enveloppe de chaque segment pour rejeter rapidement les segments hors de portée. Le moteur résout les contacts pendant l’intégration et calcule les rayons à partir de la pose publiée. Le frontend projette les résultats dans Canvas et conserve jusqu’à 60 s d’instantanés échantillonnés pour les graphes et la trajectoire.
 
+## Pilote de référence
+
+`ReferenceDriver` consomme l’instantané du moteur et la géométrie du circuit. Il produit à 20 Hz l’angle de braquage et les commandes de pédales, que le moteur WebAssembly applique à 60 Hz. La projection s’appuie sur les 25 segments voisins de la dernière position projetée pour rester sur la bonne branche. Les temps simulés proviennent du passage de la station de départ après un tour d’anneau complet, interpolé entre deux observations.
+
+Le même contrôleur et le même binaire servent au navigateur et à l’essai autonome sans rendu. Le diagnostic affiche la cible et la projection calculées par le contrôleur, ainsi que les forces et la trajectoire issues du moteur. [Algorithmes et paramètres](PHYSICS.md)
+
 | Composant prévu | Responsabilité |
 | --- | --- |
 | Données et géométrie | Collecter, qualifier et versionner les observations historiques. Construire une représentation commune des circuits en mètres. |

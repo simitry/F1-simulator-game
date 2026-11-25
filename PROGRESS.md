@@ -132,4 +132,18 @@ Le panneau affiche les composantes du moteur, les distances, la trajectoire simu
 - `node simulation_core/tests/wasm_parity.mjs build/windows/f1_scenario.exe` a comparé les 601 instantanés avec un écart absolu maximal de 5,09 × 10⁻¹¹ sur les champs natifs. Il a aussi vérifié l’envoi des bords, le raycast et le contact via l’ABI.
 - `npm.cmd --prefix frontend test` a réussi avec deux tests et `npm.cmd --prefix frontend run build` a réussi. Chrome a vérifié en développement et en production les calques, les courbes, le pas individuel, une collision au clavier, les capteurs sur les quatre pistes et l’affichage à 390 px. L’essai de régression de la phase 4 a de nouveau atteint le pas 600 à l’arrêt à Monza.
 
-La phase 6 introduira le pilote autonome de référence à Monza.
+## Phase 6 · Pilote autonome de référence
+
+Le contrôleur à règles utilise Pure Pursuit et un PID de vitesse à 20 Hz. Une enveloppe de vitesse est calculée à partir de la courbure pour anticiper le freinage. Le navigateur affiche la progression, les chronos simulés, la vitesse cible, la projection et la cible de direction. [Algorithmes et limites du modèle](PHYSICS.md)
+
+| Circuit | Tours validés | Temps simulés | Écart latéral maximal échantillonné | Contacts |
+| --- | ---: | --- | ---: | ---: |
+| Monza | 3 | 3:17,174 · 3:14,861 · 3:14,939 | 0,799 m | 0 |
+| Spa-Francorchamps | 1 | 4:55,534 | 0,821 m | 0 |
+| Silverstone | 1 | 4:02,919 | 0,441 m | 0 |
+| Jeddah | 1 | 4:46,643 | 0,741 m | 0 |
+
+- `node simulation_core/tests/reference_driver.mjs` a reproduit les tours avec le même binaire WebAssembly que l’application. Sur un autre départ à Monza, avec 1,95 m de décalage latéral et −0,18 rad de cap relatif à la pose nominale, le pilote est revenu à moins de 0,15 m de l’axe en moins de 5 s et a terminé son tour sans contact.
+- `npm.cmd --prefix frontend test` et `npm.cmd --prefix frontend run build` ont réussi. Chrome a validé le premier chrono de Monza en développement et en production, ainsi que la pause, le pas individuel, le diagnostic et la réinitialisation. Le test du diagnostic et des collisions au clavier a été rejoué.
+
+La phase 7 intégrera un premier modèle entraîné sur la télémétrie historique.

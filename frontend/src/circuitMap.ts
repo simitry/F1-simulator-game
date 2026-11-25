@@ -1,5 +1,6 @@
 import { drawDiagnostics } from './physics/drawDiagnostics';
 import type { DiagnosticLayers } from './physics/diagnosticVectors';
+import type { ReferenceTelemetry } from './physics/referenceDriver';
 import type { VehicleSnapshot } from './physics/wasmTypes';
 
 export type Point = readonly number[];
@@ -22,6 +23,7 @@ export interface CircuitTrack {
     width_m: number;
     centerline: Point[];
     stations_m: number[];
+    curvature_per_m: number[];
     left_boundary: Point[];
     right_boundary: Point[];
   };
@@ -47,7 +49,7 @@ export interface MapView {
   showCenter: boolean;
   showPit: boolean;
   vehicle?: VehicleSnapshot;
-  diagnostics?: { layers: DiagnosticLayers; history: VehicleSnapshot[]; scale: number };
+  diagnostics?: { layers: DiagnosticLayers; history: VehicleSnapshot[]; scale: number; reference?: ReferenceTelemetry };
 }
 
 export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view: MapView) {
@@ -140,7 +142,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     const vehicle = view.vehicle;
     const diagnostics = view.diagnostics;
     if (diagnostics) {
-      drawDiagnostics(context, project, scale, vehicle, diagnostics.history, diagnostics.layers, diagnostics.scale);
+      drawDiagnostics(context, project, scale, vehicle, diagnostics);
     }
     context.save();
     context.translate(...project([vehicle.x, vehicle.y]));

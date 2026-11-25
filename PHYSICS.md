@@ -69,6 +69,14 @@ Au premier contact dans le pas, le véhicule revient à la pose précédant ce s
 
 Huit rayons partent du centre à `0°, ±15°, ±45°, ±90°, 180°` par rapport au cap. Leur distance est celle de la première intersection avec un bord à 120 m ou moins. Quand un rayon atteint sa portée sans rencontrer de bord, l’instantané indique une distance de 120 m et un état libre.
 
+## Pilotage autonome de référence
+
+Le pilote de référence suit l’axe du circuit à 20 Hz. Le point visé est échantillonné entre 6,2 et 16,5 m en aval de la projection sur l’axe, selon la vitesse. Exprimé dans le repère centré sur l’essieu arrière, ce point a pour coordonnées `(x, y)`. Pure Pursuit commande la courbure `2y / (x² + y²)`. Le modèle transforme cette courbure en angle par `atan(L_eff · courbure)`, avec `L_eff = empattement + 0,00068 · vitesse²` pour compenser le sous-virage nominal. [Rapport Pure Pursuit de R. Craig Coulter, Carnegie Mellon](https://publications.ri.cmu.edu/implementation-of-the-pure-pursuit-path-tracking-algorithm)
+
+La vitesse cible provient de `sqrt(6 m/s² / |courbure de piste|)`, bornée entre 6 et 62 m/s. Le calcul remonte le tracé de sorte que `v_amont² ≤ v_aval² + 2 · 5 m/s² · distance`. Le PID de vitesse module les pédales selon l’écart à la cible, son intégrale bornée et l’accélération mesurée filtrée. Les gains sont calibrés pour la monoplace générique sur sol plan. Les chronos résultent du suivi conservateur de l’axe et des courbures cartographiques.
+
+Au-delà de 1,65 m d’écart latéral ou 0,55 rad d’erreur de cap, ainsi qu’après un contact observé, la récupération fixe une distance de visée de 6,2 m et limite la vitesse cible à 7 m/s. Le pilote se déclare immobilisé après 2,5 s sans progression à très basse vitesse. La récupération fait avancer la monoplace vers l’axe avec les mêmes forces et collisions.
+
 ## Périmètre et essai Monza
 
 La géométrie de Monza fixe la pose initiale de l’essai natif. Le cap suit la corde formée par la position de départ et celle située 100 m en aval. Les commandes enchaînent six secondes d’accélération et quatre secondes de freinage. La comparaison géométrique est calculée après la simulation sur le centre de la voiture.

@@ -31,6 +31,8 @@ Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorch
 
 **Diagnostic** affiche les forces, les huit rayons, les colliders et la trajectoire sur la carte. **Voir les mesures et les graphiques** donne accès aux composantes, aux distances et aux courbes de vitesse, de commandes et de force. Mettre l’essai ou la conduite en pause puis cliquer sur **Avancer d’un pas** pour faire avancer le moteur de 1/60 s. En conduite manuelle, ce bouton reprend la dernière commande appliquée. Le collider circulaire arrête la voiture au contact d’un bord de piste estimé.
 
+**Pilote autonome** lance le contrôleur de référence à règles. Il suit l’axe, anticipe les freinages et calcule ses temps au passage de la ligne de départ ou, à défaut, de la ligne de contrôle. Le panneau affiche la vitesse cible, les tours et les chronos simulés. Le calque **Trajectoire** du diagnostic affiche également le point visé par le pilote.
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.
@@ -86,6 +88,12 @@ node simulation_core/tests/wasm_parity.mjs build/windows/f1_scenario.exe
 ```
 
 Le test de parité utilise l’exécutable natif construit à l’étape précédente. Avec Visual Studio, passer son chemin sous `build/native/Release/`. Le test contrôle aussi le transfert d’une piste de référence, les rayons et les contacts.
+
+Pour vérifier les tours autonomes et la récupération après un départ décalé, lancer sous Node.js 24 la commande qui utilise le binaire WebAssembly livré et les géométries versionnées.
+
+```powershell
+node simulation_core/tests/reference_driver.mjs
+```
 
 ### Python et essai Monza
 

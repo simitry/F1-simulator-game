@@ -1,0 +1,203 @@
+import type { CircuitTrack, Point } from '../circuitMap';
+import type { DriverInput, VehiclePose, VehicleSnapshot } from './wasmTypes';
+
+const DECISION_TICKS = 3;
+const DECISION_SECONDS = DECISION_TICKS / 60;
+const TOP_SPEED = 62;
+const LATERAL_ACCELERATION = 6;
+const PLANNED_BRAKING = 5;
+const TWO_PI = 2 * Math.PI;
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const wrap = (value: number, length: number) => (value % length + length) % length;
+const angleDelta = (angle: number) => wrap(angle + Math.PI, TWO_PI) - Math.PI;
+const lerp = (a: number, b: number, weight: number) => a + (b - a) * weight;
+
+function indexAt(stations: number[], station: number) {
+  let lo = 0;
+  let hi = stations.length - 1;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (stations[mid] <= station) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function pointAt(track: CircuitTrack, station: number): readonly [number, number] {
+  const { centerline, stations_m: stations } = track.geometry;
+  const distance = wrap(station, track.length_m);
+  const i = indexAt(stations, distance);
+  const weight = (distance - stations[i]) / (stations[i + 1] - stations[i]);
+  const a = centerline[i];
+  const b = centerline[i + 1];
+  return [lerp(a[0], b[0], weight), lerp(a[1], b[1], weight)];
+}
+
+export function startingPose(track: CircuitTrack): VehiclePose {
+  const station = (track.start_line ?? track.control_line).s_m;
+  const [x, y] = pointAt(track, station);
+  const [aheadX, aheadY] = pointAt(track, station + 100);
+  return { x, y, heading: Math.atan2(aheadY - y, aheadX - x) };
+}
+
+function speedProfile(track: CircuitTrack): number[] {
+  const { stations_m: stations, curvature_per_m: curvature } = track.geometry;
+  const count = stations.length - 1;
+  const squared = curvature.slice(0, count).map((value) =>
+    clamp(LATERAL_ACCELERATION / Math.max(0.0001, Math.abs(value)), 36, TOP_SPEED ** 2));
+  // Deux passages couvrent les freinages dont la distance chevauche la fermeture de l’anneau.
+  for (let i = 2 * count - 1; i >= 0; i--) {
+    const index = i % count;
+    const length = stations[index + 1] - stations[index];
+    squared[index] = Math.min(squared[index], squared[(index + 1) % count] + 2 * PLANNED_BRAKING * length);
+  }
+  return [...squared, squared[0]];
+}
+
+interface Projection {
+  segment: number;
+  station: number;
+  lateralError: number;
+  heading: number;
+  point: Point;
+}
+
+export type DriverStatus = 'tracking' | 'recovering' | 'blocked';
+
+export interface ReferenceTelemetry {
+  station: number;
+  progress: number;
+  laps: number;
+  lastLap?: number;
+  bestLap?: number;
+  targetSpeed: number;
+  target: Point;
+  projection: Point;
+  lateralError: number;
+  headingError: number;
+  status: DriverStatus;
+}
+
+export class ReferenceDriver {
+  private readonly track: CircuitTrack;
+  private readonly start: number;
+  private readonly squaredSpeed: number[];
+  private segment: number;
+  private previousStation: number;
+  private lastDecisionTick = -1;
+  private progress = 0;
+  private lapStarted = 0;
+  private integral = 0;
+  private previousSpeed = 0;
+  private acceleration = 0;
+  private stalledTime = 0;
+  private action: DriverInput = { throttle: 0, brake: 0, steering: 0 };
+  telemetry: ReferenceTelemetry;
+
+  constructor(track: CircuitTrack) {
+    this.track = track;
+    this.start = (track.start_line ?? track.control_line).s_m;
+    this.segment = indexAt(track.geometry.stations_m, this.start);
+    this.previousStation = this.start;
+    this.squaredSpeed = speedProfile(track);
+    const point = pointAt(track, this.start);
+    this.telemetry = {
+      station: this.start, progress: 0, laps: 0, targetSpeed: 0, target: point, projection: point,
+      lateralError: 0, headingError: 0, status: 'tracking',
+    };
+  }
+
+  private project(x: number, y: number): Projection {
+    const { centerline, stations_m: stations } = this.track.geometry;
+    const count = centerline.length - 1;
+    let nearest: Projection | undefined;
+    let nearestDistance = Infinity;
+    // Rester sur la branche suivie aux chicanes et lorsque deux portions se côtoient.
+    for (let offset = -12; offset <= 12; offset++) {
+      const segment = (this.segment + offset + count) % count;
+      const [ax, ay] = centerline[segment];
+      const [bx, by] = centerline[segment + 1];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const lengthSquared = dx * dx + dy * dy;
+      const weight = clamp(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0, 1);
+      const px = ax + weight * dx;
+      const py = ay + weight * dy;
+      const distance = (x - px) ** 2 + (y - py) ** 2;
+      if (distance >= nearestDistance) continue;
+      nearestDistance = distance;
+      nearest = {
+        segment, station: lerp(stations[segment], stations[segment + 1], weight),
+        heading: Math.atan2(dy, dx), lateralError: (dx * (y - py) - dy * (x - px)) / Math.sqrt(lengthSquared),
+        point: [px, py],
+      };
+    }
+    if (!nearest) throw new Error('La position n’a pas pu être projetée sur le tracé.');
+    return nearest;
+  }
+
+  private targetSpeed(station: number) {
+    const distance = wrap(station, this.track.length_m);
+    const stations = this.track.geometry.stations_m;
+    const index = indexAt(stations, distance);
+    const ratio = (distance - stations[index]) / (stations[index + 1] - stations[index]);
+    return Math.sqrt(lerp(this.squaredSpeed[index], this.squaredSpeed[index + 1], ratio));
+  }
+
+  drive(state: VehicleSnapshot): DriverInput {
+    if (state.tick % DECISION_TICKS !== 0 || state.tick === this.lastDecisionTick || this.telemetry.status === 'blocked') {
+      return this.action;
+    }
+    this.lastDecisionTick = state.tick;
+
+    const projected = this.project(state.x, state.y);
+    const length = this.track.length_m;
+    this.segment = projected.segment;
+    const increment = wrap(projected.station - this.previousStation + length / 2, length) - length / 2;
+    this.progress += increment;
+    this.previousStation = projected.station;
+    const { laps, lastLap, bestLap } = this.telemetry;
+    const crossed = this.progress >= (laps + 1) * length;
+    const lapTime = crossed
+      ? state.time - DECISION_SECONDS * (this.progress - (laps + 1) * length) / increment - this.lapStarted
+      : lastLap;
+    if (crossed && lapTime !== undefined) this.lapStarted += lapTime;
+
+    const speed = Math.hypot(state.forward, state.lateral);
+    const headingError = angleDelta(state.heading - projected.heading);
+    const recovering = Math.abs(projected.lateralError) > 1.65 || Math.abs(headingError) > 0.55 || Boolean(state.contact);
+    this.stalledTime = speed < 0.4 && increment < 0.02 ? this.stalledTime + DECISION_SECONDS : 0;
+    const status: DriverStatus = this.stalledTime >= 2.5 ? 'blocked' : recovering ? 'recovering' : 'tracking';
+
+    const lookahead = recovering ? 6.2 : clamp(4.5 + 0.19 * speed, 6.2, 16.5);
+    const target = pointAt(this.track, projected.station + lookahead);
+    const cosine = Math.cos(state.heading);
+    const sine = Math.sin(state.heading);
+    const rx = target[0] - state.x + state.rearAxle * cosine;
+    const ry = target[1] - state.y + state.rearAxle * sine;
+    const curvature = 2 * (-rx * sine + ry * cosine) / Math.max(1, rx * rx + ry * ry);
+    const wheelbase = state.frontAxle + state.rearAxle + 0.00068 * speed ** 2;
+    const steering = clamp(Math.atan(wheelbase * curvature), -0.42, 0.42);
+
+    const planned = this.targetSpeed(projected.station + 3 + speed * 0.16);
+    const targetSpeed = status === 'blocked' ? 0 : recovering ? Math.min(7, planned) : planned;
+    const error = targetSpeed - speed;
+    this.integral = Math.abs(error) > 10 ? 0 : clamp(this.integral + error * DECISION_SECONDS, -8, 8);
+    this.acceleration = lerp(this.acceleration, (speed - this.previousSpeed) / DECISION_SECONDS, 0.25);
+    this.previousSpeed = speed;
+    const request = 1.35 * error + 0.22 * this.integral - 0.10 * this.acceleration;
+    const accelerationPedal = request / 8 - (state.drag + state.rolling) / 13000;
+    this.action = {
+      throttle: status === 'blocked' ? 0 : clamp(accelerationPedal, 0, 1),
+      brake: status === 'blocked' ? 1 : clamp(-accelerationPedal * 0.50, 0, 1),
+      steering,
+    };
+    this.telemetry = {
+      station: projected.station, progress: Math.max(0, this.progress), laps: laps + Number(crossed),
+      lastLap: lapTime, bestLap: lapTime === undefined ? bestLap : Math.min(bestLap ?? Infinity, lapTime),
+      targetSpeed, target, projection: projected.point, lateralError: projected.lateralError, headingError, status,
+    };
+    return this.action;
+  }
+}

@@ -1,5 +1,5 @@
-import type { Point } from '../circuitMap';
-import { diagnosticVectors, vectorScale, type DiagnosticLayers } from './diagnosticVectors';
+import type { MapView, Point } from '../circuitMap';
+import { diagnosticVectors, vectorScale } from './diagnosticVectors';
 import type { VehicleSnapshot } from './wasmTypes';
 
 export function drawDiagnostics(
@@ -7,9 +7,7 @@ export function drawDiagnostics(
   project: (point: Point) => [number, number],
   metersToPixels: number,
   vehicle: VehicleSnapshot,
-  history: VehicleSnapshot[],
-  layers: DiagnosticLayers,
-  scale: number,
+  { history, layers, scale, reference }: NonNullable<MapView['diagnostics']>,
 ) {
   const origin = project([vehicle.x, vehicle.y]);
   const contact = vehicle.contact;
@@ -55,6 +53,15 @@ export function drawDiagnostics(
     context.strokeStyle = '#46f1dc';
     context.lineWidth = 2.2;
     context.stroke();
+    if (reference) {
+      const target = project(reference.target);
+      const nearest = project(reference.projection);
+      context.setLineDash([3, 3]);
+      segment(origin, target, '#cfadff', 1.5);
+      context.setLineDash([]);
+      dot(nearest, 2.5, '#f4f8fb');
+      dot(target, 3.5, '#cfadff');
+    }
   }
 
   if (layers.sensors) {

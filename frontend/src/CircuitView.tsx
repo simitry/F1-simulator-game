@@ -20,13 +20,13 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
   const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
   const [vectorScale, setVectorScale] = useState(1);
   const simulation = useSimulation(track);
-  const { snapshot, history } = simulation;
+  const { snapshot, history, reference } = simulation;
 
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
       zoom, pan, showCenter, showPit, vehicle: snapshot,
-      diagnostics: showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale } : undefined,
+      diagnostics: showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined,
     });
   });
 
@@ -40,7 +40,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
 
   useEffect(() => {
     renderMap();
-  }, [track, zoom, pan, showCenter, showPit, snapshot, showDiagnostics, diagnosticLayers, history, vectorScale]);
+  }, [track, zoom, pan, showCenter, showPit, snapshot, showDiagnostics, diagnosticLayers, history, vectorScale, reference]);
 
   return (
     <section aria-labelledby="circuit-map-heading">
@@ -123,7 +123,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
         </div>
       </div>
       {showDiagnostics && snapshot && (
-        <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers}
+        <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers} reference={reference}
           setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} />
       )}
     </section>

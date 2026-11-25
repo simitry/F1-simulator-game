@@ -1,5 +1,6 @@
 import { TelemetryChart, type Series } from './TelemetryChart';
 import { diagnosticVectors, vectorScale, type DiagnosticLayers } from './diagnosticVectors';
+import type { ReferenceTelemetry } from './referenceDriver';
 import type { VehicleSnapshot } from './wasmTypes';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
@@ -19,13 +20,14 @@ const forceSeries: Series[] = [
   { label: 'Latérale', color: '#ffac70', value: (sample) => sample.forceY / 1000 },
 ];
 
-export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, setScale }: {
+export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, setScale, reference }: {
   vehicle: VehicleSnapshot;
   history: VehicleSnapshot[];
   layers: DiagnosticLayers;
   setLayers: (layers: DiagnosticLayers) => void;
   scale: number;
   setScale: (scale: number) => void;
+  reference?: ReferenceTelemetry;
 }) {
   const samples = history[history.length - 1]?.tick === vehicle.tick ? history : [...history, vehicle];
   const topSpeed = Math.max(100, ...samples.map(speedSeries[0].value));
@@ -105,6 +107,17 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
           </dl>
           <p className="diagnostic-note">Le contact bloque la monoplace sur le dernier point sûr.</p>
         </div>
+        {reference && (
+          <div className="diagnostic-card">
+            <h4>Suivi du pilote</h4>
+            <dl className="diagnostic-contact">
+              <dt>Station sur l’axe</dt><dd>{format(reference.station)} m</dd>
+              <dt>Écart latéral signé</dt><dd>{format(reference.lateralError)} m</dd>
+              <dt>Erreur de cap</dt><dd>{format(reference.headingError * 180 / Math.PI)}°</dd>
+            </dl>
+            {layers.trajectory && <p className="diagnostic-note">Le point violet indique la cible de direction et le point blanc la projection sur l’axe.</p>}
+          </div>
+        )}
       </div>
       <div className="diagnostic-charts">
         <TelemetryChart title="Vitesse simulée" unit="km/h" samples={samples} series={speedSeries} min={0} max={chartSpeedLimit} />
