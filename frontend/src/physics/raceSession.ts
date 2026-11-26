@@ -88,7 +88,7 @@ export class RaceSession {
       for (const driver of raceGrid) {
         const model = await loadNeuralRoute(track, driver.code);
         const pose = gridPose(track, driver.distance, driver.side * gridLane(track));
-        cars.push(await WasmEngine.create(pose, track.geometry));
+        cars.push(await WasmEngine.create(pose, track));
         drivers.push(new ReferenceDriver(track, model, driver.distance));
       }
       return new RaceSession(track, cars, drivers, laps);
@@ -231,7 +231,9 @@ export class RaceSession {
         && (driver.telemetry.status === 'blocked' || frame.time - this.lastMoving[i] > 24)) this.retirements.add(i);
       return action;
     });
-    weather?.step(this.cars, this.frames, this.visits.map((visit) => visit?.segment === undefined ? undefined : this.pit.station(visit.along)));
+    const pitStations = this.visits.map((visit) => visit?.segment === undefined ? undefined : this.pit.station(visit.along));
+    this.cars.forEach((car, i) => car.updateRoad(this.frames[i], pitStations[i]));
+    weather?.step(this.cars, this.frames, pitStations);
     WasmEngine.stepRace(this.cars, commands);
     this.frames = this.cars.map((car) => car.snapshot());
     for (let i = 0; i < 4; i++) {

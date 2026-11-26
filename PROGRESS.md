@@ -212,3 +212,11 @@ La course conserve la grille de quatre pilotes et propose 1, 2, 3 ou 5 tours. Ch
 
 - Sous une pluie personnalisée à 82 %, tous les pilotes sont partis en Medium, ont pris un train Pluie et ont terminé deux tours sur chacun des quatre circuits. Chaque service a duré 2,8 s simulées. Les vingt événements par course couvrent la décision, l’entrée, l’immobilisation, la remise en mouvement et la jonction.
 - Les tests frontend couvrent la préférence pour les Intermédiaires sur une piste moins mouillée, les Pluie en forte averse, le renouvellement d’une gomme usée sur le sec et la prise en compte du temps restant. Les tests C++ et la parité WebAssembly couvrent le moteur physique.
+
+## Phase 13 · Spa-Francorchamps
+
+L’axe OSM 2024 conserve 7 004,289 m en plan. Le profil Copernicus échantillonné donne une altitude estimée de 364,3 à 466,9 m et le terrain 3D reprend une grille de 12 573 points. Le moteur applique la gravité dans la pente et la caméra suit la hauteur et le tangage de la voiture. [Données et attribution](DATA_SOURCES.md#relief-de-spa-francorchamps)
+
+- Les quatre voitures ont terminé sur le sec en 308,5 à 341,4 s, puis avec le relevé OpenF1 en 318,9 à 352,8 s. Deux tours sous forte pluie ont donné quatre arrivées après le passage de Medium à Pluie. Aucun contact enregistré sur ces trois essais du moteur WebAssembly dans Chrome.
+- L’essai C++ en roue libre sur une pente de ±17 % vérifie un écart de vitesse de ±1,64 m/s après une seconde et le maintien d’une monoplace freinée. Les tests de scène vérifient le profil fermé, la correspondance des hauteurs sur l’asphalte et l’inclinaison de la voiture.
+- Chrome a vérifié le passage de la carte à la poursuite puis au cockpit en pause à 393,7 m et 12,8 % de pente. Le pas individuel a conservé le même instantané entre le moteur et le rendu.

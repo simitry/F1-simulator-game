@@ -4,6 +4,7 @@ import type { ReferenceTelemetry } from './physics/referenceDriver';
 import type { RaceView } from './physics/raceSession';
 import type { VehicleSnapshot } from './physics/wasmTypes';
 import type { WeatherSnapshot } from './physics/weatherTypes';
+import { indexAt, pointAt } from './physics/referenceDriver';
 
 export type Point = readonly number[];
 
@@ -11,6 +12,15 @@ interface CrossLine {
   s_m: number;
   left: Point;
   right: Point;
+}
+
+export interface CircuitElevation {
+  datum_m: number;
+  road_m: number[];
+  pit_m: number[];
+  terrain: { east_m: number; north_m: number; step_m: number; cols: number; heights_dm: number[] };
+  source: string;
+  attribution: string;
 }
 
 export interface CircuitTrack {
@@ -43,6 +53,8 @@ export interface CircuitTrack {
     references?: Record<string, unknown> & { timing_marker_spread_m?: number[] };
   };
   validation: { segment_count: number };
+  elevation?: CircuitElevation;
+  focusSection?: { label: string; start_m: number; end_m: number };
 }
 
 export interface MapView {
@@ -139,6 +151,22 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   }
   if (view.showCenter) line(geometry.centerline, '#71dbc2', 1.4, [5, 4]);
   if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
+  if (track.focusSection) {
+    const { label, start_m, end_m } = track.focusSection;
+    const first = indexAt(geometry.stations_m, start_m);
+    const last = indexAt(geometry.stations_m, end_m);
+    const accent = '#ffe08c';
+    line([pointAt(track, start_m), ...geometry.centerline.slice(first + 1, last + 1), pointAt(track, end_m)], accent, 3);
+    const [markerX, markerY] = project(pointAt(track, (start_m + end_m) / 2));
+    context.font = '600 12px system-ui';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.lineWidth = 4;
+    context.strokeStyle = '#11171b';
+    context.strokeText(label, markerX, markerY - 15);
+    context.fillStyle = accent;
+    context.fillText(label, markerX, markerY - 15);
+  }
 
   function marker(gate: CrossLine, text: string, color: string) {
     const dx = gate.left[0] - gate.right[0];

@@ -19,6 +19,7 @@ const forceSeries: Series[] = [
   { label: 'Longitudinale', color: '#ffe089', value: (sample) => sample.forceX / 1000 },
   { label: 'Latérale', color: '#ffac70', value: (sample) => sample.forceY / 1000 },
 ];
+const elevationSeries: Series[] = [{ label: 'Altitude', color: '#93e8d8', value: (sample) => sample.road?.elevation ?? 0 }];
 
 export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, setScale, reference, perspective }: {
   vehicle: VehicleSnapshot;
@@ -35,6 +36,8 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
   const forceLimit = Math.max(8, ...samples.map((sample) => Math.max(Math.abs(sample.forceX), Math.abs(sample.forceY)) / 1000));
   const chartSpeedLimit = Math.ceil(topSpeed / 100) * 100;
   const chartForceLimit = Math.ceil(forceLimit / 4) * 4;
+  const altitude = vehicle.road ? samples.map(elevationSeries[0].value) : [];
+  const grade = vehicle.road ? vehicle.road.gradeX * Math.cos(vehicle.heading) + vehicle.road.gradeY * Math.sin(vehicle.heading) : 0;
 
   return (
     <section id="diagnostics" className="diagnostics" aria-labelledby="diagnostic-heading">
@@ -120,11 +123,20 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
             {layers.trajectory && <p className="diagnostic-note">Le point violet indique la cible de direction et le point blanc la projection sur l’axe.</p>}
           </div>
         )}
+        {vehicle.road && <div className="diagnostic-card">
+          <h4>Relief estimé</h4>
+          <dl className="diagnostic-contact">
+            <dt>Altitude</dt><dd data-altitude={vehicle.road.elevation}>{format(vehicle.road.elevation)} m</dd>
+            <dt>Pente dans le sens de la voiture</dt><dd data-grade={grade}>{format(100 * grade)} %</dd>
+          </dl>
+        </div>}
       </div>
       <div className="diagnostic-charts">
         <TelemetryChart title="Vitesse simulée" unit="km/h" samples={samples} series={speedSeries} min={0} max={chartSpeedLimit} />
         <TelemetryChart title="Commandes appliquées" unit="%" samples={samples} series={pedalSeries} min={0} max={100} />
         <TelemetryChart title="Force résultante" unit="kN" samples={samples} series={forceSeries} min={-chartForceLimit} max={chartForceLimit} />
+        {vehicle.road && <TelemetryChart title="Altitude estimée" unit="m" samples={samples} series={elevationSeries}
+          min={Math.floor((Math.min(...altitude) - 1) / 5) * 5} max={Math.ceil((Math.max(...altitude) + 1) / 5) * 5} />}
       </div>
       <p className="diagnostic-note">L’historique couvre jusqu’à 60 s. Les courbes et la trajectoire sont échantillonnées à 10 Hz, avec le dernier pas affiché.</p>
     </section>

@@ -55,7 +55,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   useEffect(() => {
     let cancelled = false;
     let instance: WasmEngine | undefined;
-    void WasmEngine.create(pose, track.geometry).then((created) => {
+    void WasmEngine.create(pose, track).then((created) => {
       if (cancelled) {
         created.dispose();
         return;
@@ -77,7 +77,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       environment.current = null;
       instance?.dispose();
     };
-  }, [pose, track.geometry]);
+  }, [pose, track]);
 
   function advance(engine: WasmEngine, mode: Mode, current: VehicleSnapshot, singleStep = false) {
     const pilot = driver.current;
@@ -99,6 +99,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       input = mode === 'manual' && singleStep ? current : controls(mode, current.tick, keys.current);
     }
     environment.current?.step([engine], [current]);
+    engine.updateRoad(current);
     engine.step(input);
     const next = engine.snapshot();
     onStep?.(next);

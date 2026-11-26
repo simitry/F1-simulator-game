@@ -37,6 +37,8 @@ export function diagnosticVectors(vehicle: VehicleSnapshot): DiagnosticVector[] 
     { label: 'Latéral arrière', unit: 'N', color: '#e6884e', x: 0, y: vehicle.rearTyreY, axle: -vehicle.rearAxle },
     { label: 'Traînée', unit: 'N', color: '#cfadff', x: vehicle.drag, y: vehicle.dragY, axle: 0 },
     { label: 'Roulement', unit: 'N', color: '#adbad0', x: vehicle.rolling, y: vehicle.rollingY, axle: 0 },
+    ...(vehicle.road ? [{ label: 'Gravité dans la pente', unit: 'N' as const, color: '#93e8d8',
+      x: vehicle.road.forceX, y: vehicle.road.forceY, axle: 0 }] : []),
     { label: 'Résultante', unit: 'N', color: '#ffe089', x: vehicle.forceX, y: vehicle.forceY, axle: 0 },
   ];
 }

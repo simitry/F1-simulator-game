@@ -53,11 +53,17 @@ struct VehicleForces {
     AxleForces rear;
     Vec2 drag_body_n;
     Vec2 rolling_body_n;
+    Vec2 gravity_body_n;
     Vec2 resultant_body_n;
     double drive_n = 0.0;
     double brake_n = 0.0;
     double downforce_n = 0.0;
     double yaw_moment_nm = 0.0;
+};
+
+struct RoadReading {
+    double elevation_m = 0;
+    Vec2 gradient;
 };
 
 struct SimulationSnapshot {
@@ -74,6 +80,7 @@ struct SimulationSnapshot {
     std::optional<SurfaceReading> surface;
     TyreState tyre;
     double grip_ratio = 1;
+    RoadReading road;
 };
 
 class SimulationEngine {
@@ -89,6 +96,7 @@ public:
     void reset(VehicleState initial_state = {});
     void set_track(TrackLimits limits);
     void set_surface(std::optional<SurfaceReading> conditions);
+    void set_road(RoadReading road);
     void set_compound(Compound compound);
     std::array<double, 6> preview_grip(double water, double speed_mps) const;
     void step(DriverInput input);
@@ -100,6 +108,7 @@ private:
     TrackLimits limits_;
     std::optional<SurfaceReading> surface_;
     TyreModel tyre_;
+    RoadReading road_;
 };
 
 } // namespace f1

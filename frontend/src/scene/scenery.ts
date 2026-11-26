@@ -5,6 +5,7 @@ import {
 import type { CircuitTrack } from '../circuitMap';
 import { startingPose } from '../physics/referenceDriver';
 import { clearOf } from './trackMeshes';
+import { buildTerrain } from './terrain';
 
 function noise(seed: number) {
   const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
@@ -32,7 +33,7 @@ function ground(track: CircuitTrack, night: boolean) {
   return mesh;
 }
 
-function grandstands(track: CircuitTrack, night: boolean) {
+function grandstands(track: CircuitTrack, night: boolean, height: (x: number, y: number) => number) {
   const group = new Group();
   const pose = startingPose(track);
   const dx = Math.cos(pose.heading);
@@ -49,7 +50,7 @@ function grandstands(track: CircuitTrack, night: boolean) {
     if (![-22, 0, 22].every((length) => clearOf(track.pit_lane.centerline, x + dx * length, y + dy * length, 8)
       && clearOf(track.geometry.centerline, x + dx * length, y + dy * length, 14))) continue;
     const stand = new Group();
-    stand.position.set(x, 0, -y);
+    stand.position.set(x, height(x, y), -y);
     stand.rotation.y = pose.heading;
     for (let level = 0; level < 6; level++) {
       const terrace = box(47, 0.38, 1.15, level % 2 ? seats : concrete);
@@ -79,7 +80,7 @@ function clearOfStands(stands: Group, x: number, y: number) {
   });
 }
 
-function trees(track: CircuitTrack, stands: Group) {
+function trees(track: CircuitTrack, stands: Group, groundHeight: (x: number, y: number) => number) {
   const group = new Group();
   const { centerline, left_boundary, right_boundary } = track.geometry;
   const placements: { x: number; y: number; scale: number; index: number }[] = [];
@@ -113,7 +114,7 @@ function trees(track: CircuitTrack, stands: Group) {
     matrix.scale.setScalar(scale);
     matrix.rotation.y = noise(index + 100);
     for (const [mesh, height] of [[stems, 1.42], [foliage, 4.35], [secondLayer, 6.25]] as const) {
-      matrix.position.set(x, height * scale, -y);
+      matrix.position.set(x, groundHeight(x, y) + height * scale, -y);
       matrix.updateMatrix();
       mesh.setMatrixAt(instance, matrix.matrix);
     }
@@ -160,7 +161,9 @@ function lamps(track: CircuitTrack, stands: Group) {
 
 export function buildScenery(track: CircuitTrack, night: boolean) {
   const group = new Group();
-  const stands = grandstands(track, night);
-  group.add(ground(track, night), stands, night ? lamps(track, stands) : trees(track, stands));
+  const terrain = buildTerrain(track);
+  const height = terrain?.height ?? (() => 0);
+  const stands = grandstands(track, night, height);
+  group.add(terrain?.mesh ?? ground(track, night), stands, night ? lamps(track, stands) : trees(track, stands, height));
   return group;
 }

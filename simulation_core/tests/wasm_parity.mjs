@@ -8,8 +8,8 @@ assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exéc
 
 const wasmBinary = await readFile(new URL('../../frontend/src/physics/generated/f1_engine.wasm', import.meta.url));
 const engine = await createModule({ wasmBinary });
-assert.equal(engine._f1_abi_version(), 5);
-assert.equal(engine._f1_snapshot_size(), 79);
+assert.equal(engine._f1_abi_version(), 6);
+assert.equal(engine._f1_snapshot_size(), 84);
 assert.equal(engine._f1_create(NaN, 0, 0), 0);
 
 const pose = [123.4, -520.5, 0.6];
@@ -70,6 +70,11 @@ try {
   assert.equal(engine._f1_reset(otherCar, 0, 0, Math.PI / 2), 1);
   assert.equal(snapshot(otherCar)[36], 0);
   assert.equal(snapshot(otherCar)[38], 6);
+  assert.equal(engine._f1_set_road(car, 412, -0.17, 0), 1);
+  assert.equal(engine._f1_step(car, 0, 0, 0), 1);
+  assert.equal(snapshot(car)[79], 412);
+  assert.equal(snapshot(car)[80], -0.17);
+  assert.ok(snapshot(car)[82] > 1000);
 } finally {
   engine._f1_destroy(otherCar);
   engine._f1_destroy(car);

@@ -111,10 +111,14 @@ Le facteur d’adhérence multiplie la friction de référence par le composé, 
 
 La géométrie de Monza fixe la pose initiale de l’essai natif. Le cap suit la corde formée par la position de départ et celle située 100 m en aval. Les commandes enchaînent six secondes d’accélération et quatre secondes de freinage. La comparaison géométrique est calculée après la simulation sur le centre de la voiture.
 
-Le modèle utilise un sol plan, une enveloppe de puissance aux roues et deux essieux agrégés. La piste avec collisions est active dans le navigateur. L’essai natif de référence reste en plan libre pour isoler le modèle de la monoplace.
+Le modèle de référence utilise une enveloppe de puissance aux roues et deux essieux agrégés. La piste avec collisions est active dans le navigateur. L’essai natif de référence reste en plan libre et horizontal pour isoler le modèle de la monoplace.
 
 ## Stratégie et stands
 
 Le coût compare les temps estimés jusqu’à deux tours. Pour chaque fraction de tour, la perte attribuée à l’adhérence relative `μ` vaut `0,68 × T_tour × (1 / √μ − 1)`. Le modèle C++ fournit `μ` pour le train actuel et chaque train neuf à 42 m/s. La prévision mélange 74 % d’eau moyenne et 26 % d’eau locale, puis ajoute une extrapolation sur 25 s bornée à ±14 points. L’usure, la dérive, les gains ou pertes d’allure et le trafic proche ajoutent des corrections heuristiques. L’option d’arrêt ajoute le temps de traversée estimé, 2,8 s de service et une marge de 2,5 s. La décision s’engage à l’approche de l’entrée lorsqu’il reste au moins 0,12 tour après celle-ci.
 
 Les stands suivent l’axe OSM 2024 lissé, avec des raccordements, des bords et quatre emplacements simulés. La cible de la voie reste sous 80 km/h, diminue selon la courbure et laisse huit mètres au véhicule qui précède. Le service commence près de l’emplacement à moins de 0,55 m/s, immobilise la voiture pendant 168 pas à 60 Hz, puis remplace le train de pneus. Les largeurs, la limitation commune et les emplacements sont des hypothèses de simulation.
+
+## Pente à Spa-Francorchamps
+
+Le profil d’altitude le long de la piste fournit le gradient horizontal `G = (∂H/∂E, ∂H/∂N)`. Le moteur applique `−mgG / √(1 + |G|²)` dans le repère voiture. La charge normale gravitaire vaut `mg / √(1 + |G|²)`, avant l’appui aérodynamique. Avec frein serré, l’effort disponible compense la descente à l’arrêt dans la limite d’adhérence des pneus. L’altitude et le tangage proviennent du même profil en 3D. Les déplacements et contacts restent intégrés dans le plan horizontal. Les transferts de charge verticaux et le dévers ne sont pas modélisés.

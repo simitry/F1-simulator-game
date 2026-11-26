@@ -10,11 +10,11 @@
 
 namespace {
 
-constexpr int abi_version = 5;
+constexpr int abi_version = 6;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
-constexpr std::size_t snapshot_size = tyre_offset + 8;
+constexpr std::size_t snapshot_size = tyre_offset + 13;
 
 f1::VehicleState pose(double x, double y, double heading)
 {
@@ -92,6 +92,17 @@ const double* f1_tyre_grips(Context* car, double water, double speed)
     if (!car || !std::isfinite(water) || !std::isfinite(speed)) return nullptr;
     car->grip_preview = car->engine.preview_grip(water, speed);
     return car->grip_preview.data();
+}
+
+int f1_set_road(Context* car, double elevation, double grade_x, double grade_y)
+{
+    if (!car) return 0;
+    try {
+        car->engine.set_road({elevation, {grade_x, grade_y}});
+        return 1;
+    } catch (...) {
+        return 0;
+    }
 }
 
 int f1_reset(Context* context, double x, double y, double heading)
@@ -259,7 +270,12 @@ const double* f1_snapshot(Context* context)
     context->values[offset++] = sample.tyre.wear;
     context->values[offset++] = sample.tyre.age_s;
     context->values[offset++] = sample.grip_ratio;
-    context->values[offset] = std::max(std::abs(forces.front.slip_angle_rad), std::abs(forces.rear.slip_angle_rad));
+    context->values[offset++] = std::max(std::abs(forces.front.slip_angle_rad), std::abs(forces.rear.slip_angle_rad));
+    context->values[offset++] = sample.road.elevation_m;
+    context->values[offset++] = sample.road.gradient.x;
+    context->values[offset++] = sample.road.gradient.y;
+    context->values[offset++] = forces.gravity_body_n.x;
+    context->values[offset] = forces.gravity_body_n.y;
     return context->values.data();
 }
 

@@ -145,6 +145,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
             <a href={track.source.attribution_url}>{track.source.attribution}</a>
             {' · '}
             <a href={track.source.licence_url}>{track.source.licence}</a>
+            {track.elevation && <> · <a href="https://registry.opendata.aws/copernicus-dem/">Relief Copernicus DEM</a></>}
           </figcaption>
         </figure>
         <div className="lap-results circuit-info">
@@ -180,7 +181,8 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
           </fieldset>}
           <p className="dataset-totals">
             Les bords et les repères de chronométrage sont estimés.
-            {!mapVisible && ' La scène 3D représente un décor stylisé sur un sol plan.'}
+            {!mapVisible && (track.elevation ? ' Le terrain utilise un modèle altimétrique à 30 m.' : ' La scène 3D représente un décor stylisé sur un sol plan.')}
+            {track.elevation && <> <span>{track.elevation.attribution}</span></>}
             {track.source.references?.timing_marker_spread_m && (
               <> Écart maximal entre les quatre tours utilisés pour placer les repères{' '}
                 {Math.round(Math.max(...track.source.references.timing_marker_spread_m))} m.</>

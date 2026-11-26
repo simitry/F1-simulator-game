@@ -147,7 +147,9 @@ export class PitLane {
     const target = sample(this.points, this.distances, location.along + clamp(4 + 0.21 * speed, 5, 9));
     const steering = pursuitSteering(frame, target, speed);
     const error = targetSpeed - speed;
-    const input: DriverInput = { throttle: clamp(error * 0.21, 0, 0.55), brake: clamp(-error * 0.26, 0, 1), steering };
+    const grade = frame.road?.forceX ?? 0;
+    const input: DriverInput = { throttle: clamp(error * 0.21 - grade / 13000, 0, 0.55),
+      brake: clamp(-error * 0.26 + grade / 27000, 0, 1), steering };
     return { input, target, targetSpeed };
   }
 }

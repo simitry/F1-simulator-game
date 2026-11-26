@@ -22,6 +22,7 @@ export interface PhysicsModule {
   _f1_weather_snapshot(weather: number): number;
   _f1_tyre_set(car: number, compound: number): number;
   _f1_tyre_grips(car: number, water: number, speed: number): number;
+  _f1_set_road(car: number, elevation: number, gradeX: number, gradeY: number): number;
 }
 
 export interface VehiclePose {
@@ -80,6 +81,7 @@ export interface VehicleSnapshot extends VehiclePose, DriverInput {
   collisionCount: number;
   vehicleContactCount: number;
   tyres?: TyreSnapshot;
+  road?: { elevation: number; gradeX: number; gradeY: number; forceX: number; forceY: number };
   contact?: TrackContact;
   rays: TrackRay[];
 }

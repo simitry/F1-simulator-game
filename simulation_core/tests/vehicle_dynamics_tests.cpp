@@ -205,6 +205,27 @@ void determinism()
     }
 }
 
+void grade()
+{
+    VehicleConfig config;
+    config.drag_area_m2 = 0.0;
+    config.downforce_area_m2 = 0.0;
+    config.rolling_coefficient = 0.0;
+    SimulationEngine uphill(config, at_speed(25)), downhill(config, at_speed(25)), parked(config);
+    uphill.set_road({380, {0.17, 0}});
+    downhill.set_road({420, {-0.17, 0}});
+    parked.set_road({420, {-0.17, 0.09}});
+    advance(uphill, {}, 60);
+    advance(downhill, {}, 60);
+    advance(parked, {0, 1, 0}, 60);
+    const double expected = 9.80665 * 0.17 / std::hypot(1, 0.17);
+    near(uphill.snapshot().state.forward_mps, 25.0 - expected, 1e-8, "La montée doit ralentir la monoplace.");
+    near(downhill.snapshot().state.forward_mps, 25.0 + expected, 1e-8, "La descente doit accélérer la monoplace.");
+    near(uphill.snapshot().road.elevation_m, 380, 0, "L’instantané conserve l’altitude.");
+    near(std::hypot(parked.snapshot().state.position_m.x, parked.snapshot().state.position_m.y), 0, 1e-8,
+         "Le frein maintient la position sur une pente.");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -213,7 +234,7 @@ int main(int argc, char** argv)
     const struct { const char* name; Test run; } cases[] = {
         {"rest", rest}, {"acceleration", acceleration}, {"braking", braking},
         {"steering", steering}, {"forces", forces}, {"grip", grip}, {"coasting", coasting},
-        {"input", input}, {"determinism", determinism},
+        {"input", input}, {"determinism", determinism}, {"grade", grade},
     };
     if (argc == 2) {
         for (const auto& test : cases) {

@@ -70,13 +70,14 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
   const car = buildCar();
   const fleet = new Map<string, ReturnType<typeof buildCar>>();
   const wheels = new Map<ReturnType<typeof buildCar>, { tick: number; angle: number }>();
-  const debug = buildSceneDiagnostics();
+  const datum = track.elevation?.datum_m ?? 0;
+  const debug = buildSceneDiagnostics(datum);
   function present(model: ReturnType<typeof buildCar>, frame: VehicleSnapshot) {
     const previous = wheels.get(model);
     const elapsed = previous ? (frame.tick - previous.tick) / 60 : 0;
     const angle = elapsed < 0 ? 0 : ((previous?.angle ?? 0) - elapsed * frame.forward / WHEEL_RADIUS_M) % (2 * Math.PI);
     wheels.set(model, { tick: frame.tick, angle });
-    poseCar(model, frame, angle);
+    poseCar(model, frame, angle, datum);
   }
 
   function dispose() {
@@ -146,6 +147,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);
       canvas.dataset.cars = race ? String(race.entries.length) : '1';
+      if (snapshot.road) canvas.dataset.elevation = String(snapshot.road.elevation);
     },
     dispose,
   };

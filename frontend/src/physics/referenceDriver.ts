@@ -14,7 +14,7 @@ export const wrap = (value: number, length: number) => (value % length + length)
 const angleDelta = (angle: number) => wrap(angle + Math.PI, TWO_PI) - Math.PI;
 const lerp = (a: number, b: number, weight: number) => a + (b - a) * weight;
 
-function indexAt(stations: number[], station: number) {
+export function indexAt(stations: number[], station: number) {
   let lo = 0;
   let hi = stations.length - 1;
   while (hi - lo > 1) {
@@ -282,7 +282,7 @@ export class ReferenceDriver {
     this.acceleration = lerp(this.acceleration, (speed - this.previousSpeed) / DECISION_SECONDS, 0.25);
     this.previousSpeed = speed;
     const request = 1.35 * error + 0.22 * this.integral - 0.10 * this.acceleration;
-    const accelerationPedal = request / 8 - (state.drag + state.rolling) / 13000;
+    const accelerationPedal = request / 8 - (state.drag + state.rolling + (state.road?.forceX ?? 0)) / 13000;
     this.action = {
       throttle: status === 'blocked' ? 0 : clamp(accelerationPedal, 0, 1),
       brake: status === 'blocked' ? 1 : clamp(-accelerationPedal * 0.50, 0, 1),

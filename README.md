@@ -43,6 +43,8 @@ Choisis **Durée de course**, puis lance **Course à 4** avec les profils Versta
 
 Ouvre **Météo et pneus** avant de partir pour choisir le scénario et le composé. Le réglage couvre le sec, la piste humide, la pluie évolutive, la pluie personnalisée et le rejeu OpenF1. **Diagnostic** affiche l’eau par portion, la température, l’adhérence, la dérive et l’usure. Le scénario **Référence · adhérence fixe** permet de rejouer les essais des phases précédentes.
 
+À Spa-Francorchamps, la carte repère Eau Rouge et Raidillon. **Poursuite** et **Cockpit** suivent le relief du circuit. **Diagnostic** affiche l’altitude estimée, la pente et la force de gravité appliquée à la monoplace.
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.

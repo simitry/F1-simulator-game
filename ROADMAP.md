@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 13.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 14.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -37,7 +37,7 @@ La phase 9 ajoute les profils sonores V8 et V10, les changements de rapport, les
 | **10 · Plusieurs agents** | Course à quatre pilotes, capteurs, contacts, dépassements et défense | Course complète vérifiée à Monza. Deuxième MVP. |
 | **11 · Météo et pneus** | Météo par zone, cinq composés, adhérence, température, usure et diagnostic | Distance de freinage mesurée sur sec et humide. Comportement vérifié en course sous la pluie. |
 | **12 · Stratégie** | Courses de 1 à 5 tours, voie des stands physique, choix des gommes et diagnostic | Quatre changements de gomme et quatre arrivées sur chacun des quatre circuits sous forte pluie. Coûts vérifiés pour l’usure et le temps restant. |
-| 13 · Spa-Francorchamps | Tracé, dénivelé et mesh | Vérifier la géométrie et les scénarios météo. |
+| **13 · Spa-Francorchamps** | Axe OSM 2024, relief Copernicus, gravité de pente, terrain et caméras 3D | Tours sur sec, sous forte pluie et avec le relevé OpenF1. Profil, immobilisation en pente et synchronisation 2D/3D vérifiés. |
 | 14 · Silverstone | Tracé et mesh | Vérifier la géométrie et les enchaînements à forte accélération latérale. |
 | 15 · Jeddah | Tracé, barrières et éclairage | Vérifier la perception et les collisions aux abords des virages. |
 | 16 · Amélioration IA | Comparaison des quatre agents et analyse des décisions | Mesurer les performances, dont la généralisation sur un circuit exclu de l’entraînement. |

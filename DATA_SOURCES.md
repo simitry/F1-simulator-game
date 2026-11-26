@@ -66,3 +66,12 @@ Le rejeu utilise les relevés OpenF1 du dataset `v1-bcda6921b388` dès la premi�
 ## Géométrie Monza 2024
 
 L’instantané OpenStreetMap, l’axe et la voie des stands sont versionnés avec leur attribution. La FIA fournit la longueur de référence et les repères de secteurs. La plage de largeur publiée par l’autodrome sert à calculer les bords estimés. [Provenance, licence et vérifications de la géométrie](data/circuits/monza/2024/README.md)
+## Relief de Spa-Francorchamps
+
+Le profil 2024 utilise l’axe OSM déjà versionné et une tuile publique Copernicus DEM GLO-30 N50 E005, issue de la diffusion Copernicus DEM 2021. Le script interpole le modèle de surface aux stations de l’axe et des stands, lisse les profils au voisinage de 24 m et produit une grille de terrain de 28 m. Le SHA-256 de la tuile figure dans le JSON. Les altitudes restent des estimations issues d’un modèle de surface qui inclut végétation et infrastructures. Les épures du circuit servent à repérer Eau Rouge et Raidillon. [Tuile publique](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_E005_00_DEM/Copernicus_DSM_COG_10_N50_00_E005_00_DEM.tif) · [Licence Copernicus GLO-30](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf) · [Circuit de Spa-Francorchamps](https://www.spa-francorchamps.be/en/news/96_the-corners-of-the-spa-francorchamps-circuit)
+
+Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+```powershell
+.\.venv\Scripts\python.exe -m circuit_tools.export_spa_elevation .tool-tmp/spa-glo30.tif data/circuits/spa/2024/elevation.json
+```

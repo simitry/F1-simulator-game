@@ -8,7 +8,7 @@ import { NeuralRoute } from '../../frontend/src/physics/neuralRoute.ts';
 const root = new URL('../../', import.meta.url);
 const binary = await readFile(new URL('frontend/src/physics/generated/f1_engine.wasm', root));
 const module = await createModule({ wasmBinary: binary });
-assert.equal(module._f1_abi_version(), 5);
+assert.equal(module._f1_abi_version(), 6);
 
 function snapshot(handle) {
   const start = module._f1_snapshot(handle) / Float64Array.BYTES_PER_ELEMENT;

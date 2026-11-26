@@ -8,7 +8,7 @@ L’API native de `SimulationEngine` reçoit la configuration initiale et une co
 
 `f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
 
-`f1_snapshot` écrit 79 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 5. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact, les rayons, ainsi que l’état de la gomme et de la surface sous la voiture. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois.
+`f1_snapshot` écrit 84 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 6. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact, les rayons, ainsi que l’état de la gomme et de la surface sous la voiture. L’altitude, le gradient horizontal et la force tangentielle de gravité occupent les cinq derniers champs. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois.
 
 Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
 
@@ -38,7 +38,7 @@ Chaque pilote de course possède un `StrategyAgent` évalué à 1 Hz. Il demande
 
 ## Vues 2D et 3D
 
-`CircuitView` possède une seule instance de la simulation et choisit son rendu. Le suivi 2D centre la carte en aval de la monoplace à partir de son cap. La scène Three.js transforme les coordonnées est et nord en `(est, 0, −nord)`. Ses rubans de piste reprennent les deux anneaux de bord. Les caméras du cockpit, de poursuite et aérienne se positionnent dans le repère de la même monoplace.
+`CircuitView` possède une seule instance de la simulation et choisit son rendu. Le suivi 2D centre la carte en aval de la monoplace à partir de son cap. La scène Three.js transforme les coordonnées en `(est, altitude relative, −nord)`. Ses rubans de piste reprennent les deux anneaux de bord. Les caméras du cockpit, de poursuite et aérienne se positionnent dans le repère de la même monoplace. À Spa, le profil partagé alimente le gradient appliqué dans le moteur et fixe les hauteurs des rubans, du terrain et des caméras.
 
 La scène 3D charge uniquement le circuit sélectionné. Elle dessine à chaque instantané ou changement de caméra et libère les ressources WebGL au retour à la carte. Les overlays consomment les rayons, les forces, les contacts et l’historique du moteur. Le volant et les roues avant suivent le braquage. La vitesse et les pédales proviennent de l’instantané. Le cockpit et l’audio partagent une estimation du régime et du rapport fondée sur la vitesse longitudinale, l’accélérateur, un rayon de roue de 0,345 m et huit rapports fixes.
 

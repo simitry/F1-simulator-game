@@ -3,7 +3,7 @@ import type { MapView, Point } from '../circuitMap';
 import { diagnosticVectors, vectorScale } from '../physics/diagnosticVectors';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
 
-export function buildSceneDiagnostics() {
+export function buildSceneDiagnostics(datum = 0) {
   const geometry = new BufferGeometry();
   const positions = new Float32BufferAttribute(new Float32Array(1400 * 3), 3).setUsage(DynamicDrawUsage);
   const colors = new Float32BufferAttribute(new Float32Array(1400 * 3), 3).setUsage(DynamicDrawUsage);
@@ -18,23 +18,28 @@ export function buildSceneDiagnostics() {
     if (!diagnostics) return;
     const { layers, scale, history, reference } = diagnostics;
     const origin = [vehicle.x, vehicle.y];
+    const surface = (sample: VehicleSnapshot) => sample.road ? sample.road.elevation - datum : 0;
+    const ground = surface(vehicle);
     let count = 0;
-    function line(a: Point, b: Point, color: string, height: number) {
+    function line(a: Point, b: Point, color: string, height: number, first = ground, last = first) {
       tint.set(color);
-      positions.setXYZ(count, a[0], height, -a[1]);
+      positions.setXYZ(count, a[0], first + height, -a[1]);
       colors.setXYZ(count++, tint.r, tint.g, tint.b);
-      positions.setXYZ(count, b[0], height, -b[1]);
+      positions.setXYZ(count, b[0], last + height, -b[1]);
       colors.setXYZ(count++, tint.r, tint.g, tint.b);
     }
 
     if (layers.trajectory && history.length) {
       let previous: Point = [history[0].x, history[0].y];
+      let previousHeight = surface(history[0]);
       for (const sample of history) {
         const point = [sample.x, sample.y];
-        line(previous, point, '#63dbc1', 0.065);
+        const height = surface(sample);
+        line(previous, point, '#63dbc1', 0.065, previousHeight, height);
         previous = point;
+        previousHeight = height;
       }
-      line(previous, origin, '#63dbc1', 0.065);
+      line(previous, origin, '#63dbc1', 0.065, previousHeight, ground);
       if (reference) line(origin, reference.target, '#cfadff', 0.19);
     }
     if (layers.sensors) {

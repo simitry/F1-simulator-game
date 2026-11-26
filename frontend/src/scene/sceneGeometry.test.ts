@@ -5,6 +5,8 @@ import { CameraManager } from './CameraManager';
 import type { SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
 import { buildTrackMeshes } from './trackMeshes';
+import { buildTerrain } from './terrain';
+import { roadHeight } from '../physics/roadProfile';
 
 test('construit les surfaces 3D depuis les mêmes bords sur les quatre tracés', async () => {
   for (const id of Object.keys(circuitNames) as CircuitId[]) {
@@ -40,4 +42,22 @@ test('convertit le cap du moteur en orientation 3D sans modifier la pose lors du
   });
   expect(positions[0].distanceTo(positions[1])).toBeGreaterThan(4);
   expect(positions[2].y).toBeGreaterThan(50);
+});
+
+test('reprend le profil de Spa sur l’asphalte et utilise l’altitude du moteur pour la monoplace', async () => {
+  const track = await loadCircuit('spa');
+  const elevation = track.elevation!;
+  expect(elevation.road_m).toHaveLength(track.geometry.centerline.length);
+  expect(elevation.pit_m).toHaveLength(track.pit_lane.centerline.length);
+  expect(roadHeight(track, 0)).toBeCloseTo(roadHeight(track, track.length_m), 6);
+  expect(roadHeight(track, 1480) - roadHeight(track, 1025)).toBeGreaterThan(30);
+  const [road] = buildTrackMeshes(track, false).children as Mesh[];
+  expect(road.geometry.getAttribute('position').getY(0)).toBeCloseTo(elevation.road_m[0] + 0.022, 3);
+  const terrain = buildTerrain(track)!;
+  expect(terrain.mesh.geometry.getAttribute('position').count).toBe(elevation.terrain.heights_dm.length);
+  const car = buildCar();
+  poseCar(car, { x: 42, y: 15, heading: 0, steering: 0, frontAxle: 1.75, rearAxle: 1.85,
+    road: { elevation: 401, gradeX: 0.14, gradeY: 0, forceX: -1085, forceY: 0 } }, 0, elevation.datum_m);
+  expect(car.root.position.y).toBe(401 - elevation.datum_m);
+  expect(car.root.localToWorld(new Vector3(1, 0, 0)).y).toBeGreaterThan(car.root.position.y);
 });

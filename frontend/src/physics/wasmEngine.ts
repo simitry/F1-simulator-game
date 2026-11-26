@@ -3,8 +3,9 @@ import wasmUrl from './generated/f1_engine.wasm?url';
 import type { CircuitTrack } from '../circuitMap';
 import type { DriverInput, PhysicsModule, VehiclePose, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSnapshot } from './weatherTypes';
+import { RoadProfile } from './roadProfile';
 
-const SNAPSHOT_SIZE = 79;
+const SNAPSHOT_SIZE = 84;
 const RAY_OFFSET = 37;
 const RACE_OFFSET = 61;
 let runtime: Promise<PhysicsModule> | undefined;
@@ -12,7 +13,7 @@ let runtime: Promise<PhysicsModule> | undefined;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 5 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 6 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -26,16 +27,19 @@ function loadRuntime(): Promise<PhysicsModule> {
 
 export class WasmEngine {
   private handle: number;
+  private road?: RoadProfile;
 
   private constructor(private readonly module: PhysicsModule, pose: VehiclePose) {
     this.handle = module._f1_create(pose.x, pose.y, pose.heading);
     if (!this.handle) throw new Error('Le moteur a rejeté la pose initiale.');
   }
 
-  static async create(pose: VehiclePose, geometry: CircuitTrack['geometry']): Promise<WasmEngine> {
+  static async create(pose: VehiclePose, track: CircuitTrack): Promise<WasmEngine> {
     const engine = new WasmEngine(await loadRuntime(), pose);
     try {
-      engine.loadTrack(geometry);
+      engine.loadTrack(track.geometry);
+      if (track.elevation) engine.road = new RoadProfile(track);
+      engine.updateRoad(pose);
       return engine;
     } catch (error) {
       engine.dispose();
@@ -65,6 +69,15 @@ export class WasmEngine {
   reset(pose: VehiclePose) {
     if (!this.module._f1_reset(this.handle, pose.x, pose.y, pose.heading)) {
       throw new Error('La réinitialisation du moteur a échoué.');
+    }
+    this.road?.reset();
+    this.updateRoad(pose);
+  }
+
+  updateRoad(pose: VehiclePose, pitStation?: number) {
+    const road = this.road?.sample(pose.x, pose.y, pitStation);
+    if (road && !this.module._f1_set_road(this.handle, road.elevation, road.gradeX, road.gradeY)) {
+      throw new Error('Relief indisponible.');
     }
   }
 
@@ -127,13 +140,15 @@ export class WasmEngine {
     }
     const [contactOpponent, vehicleContactCount] = values.subarray(RACE_OFFSET);
     const [surface, water, compound, temperature, wear, age, grip, slip] = values.subarray(71);
+    const [elevation, gradeX, gradeY, roadForceX, roadForceY] = values.subarray(79);
     const tyres = surface ? { water, compound, temperature, wear, age, grip, slip } : undefined;
     const contact = hit ? { x: contactX, y: contactY, normalX, normalY, penetration, impulseX, impulseY,
       opponent: contactOpponent < 0 ? undefined : contactOpponent } : undefined;
     return { tick, time, x, y, heading, forward, lateral, yawRate, throttle, brake, steering,
       driveForce, brakeForce, drag, rolling, downforce, forceX, forceY, accelerationX, accelerationY,
       dragY, rollingY, frontTyreX, frontTyreY, rearTyreY, frontAxle, rearAxle, collisionRadius, collisionCount,
-      vehicleContactCount, contact, rays, tyres };
+      vehicleContactCount, contact, rays, tyres,
+      road: this.road ? { elevation, gradeX, gradeY, forceX: roadForceX, forceY: roadForceY } : undefined };
   }
 }
 

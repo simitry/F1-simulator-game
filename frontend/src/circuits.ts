@@ -13,7 +13,13 @@ export const monzaCircuit: CircuitTrack = monza;
 
 const load: Record<CircuitId, () => Promise<{ default: CircuitTrack }>> = {
   monza: async () => ({ default: monzaCircuit }),
-  spa: () => import('../../data/circuits/spa/2024/circuit.json'),
+  spa: async () => {
+    const [{ default: circuit }, { default: elevation }] = await Promise.all([
+      import('../../data/circuits/spa/2024/circuit.json'), import('../../data/circuits/spa/2024/elevation.json'),
+    ]);
+    return { default: { ...circuit, elevation,
+      focusSection: { label: 'Eau Rouge / Raidillon', start_m: 1025, end_m: 1480 } } };
+  },
   silverstone: () => import('../../data/circuits/silverstone/2024/circuit.json'),
   jeddah: () => import('../../data/circuits/jeddah/2024/circuit.json'),
 };

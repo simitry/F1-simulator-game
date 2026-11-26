@@ -2,6 +2,7 @@ import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial,
 } from 'three';
 import type { CircuitTrack, Point } from '../circuitMap';
+import { roadHeight } from '../physics/roadProfile';
 
 type SegmentColor = (index: number) => Color | undefined;
 
@@ -9,19 +10,20 @@ class MeshStrip {
   private positions: number[] = [];
   private colors: number[] = [];
 
-  quad(a: Point, b: Point, c: Point, d: Point, low: number, high: number, color: Color) {
+  quad(a: Point, b: Point, c: Point, d: Point, low: number, high: number, color: Color, start = 0, end = start) {
     const corners = [a, b, c, b, d, c];
-    const elevations = [low, high, low, high, high, low];
+    const elevations = [start + low, start + high, end + low, start + high, end + high, end + low];
     for (const [index, point] of corners.entries()) {
       this.positions.push(point[0], elevations[index], -point[1]);
       this.colors.push(color.r, color.g, color.b);
     }
   }
 
-  ribbon(first: Point[], second: Point[], height: number, color: SegmentColor, upperHeight = height) {
+  ribbon(first: Point[], second: Point[], height: number, color: SegmentColor, upperHeight = height, elevations?: number[]) {
     for (let i = 0; i < first.length - 1; i++) {
       const paint = color(i);
-      if (paint) this.quad(first[i], second[i], first[i + 1], second[i + 1], height, upperHeight, paint);
+      if (paint) this.quad(first[i], second[i], first[i + 1], second[i + 1], height, upperHeight, paint,
+        elevations?.[i], elevations?.[i + 1]);
     }
   }
 
@@ -63,7 +65,7 @@ export function clearOf(points: Point[], x: number, y: number, distance: number)
   return points.every((point) => (point[0] - x) ** 2 + (point[1] - y) ** 2 >= distance ** 2);
 }
 
-function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: boolean) {
+function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: boolean, height: number) {
   const dx = (gate.right[0] - gate.left[0]) / 14;
   const dy = (gate.right[1] - gate.left[1]) / 14;
   const length = Math.hypot(dx, dy);
@@ -76,7 +78,7 @@ function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: 
       const x = gate.left[0] + dx * column + rx * row;
       const y = gate.left[1] + dy * column + ry * row;
       strips.quad([x, y], [x + dx, y + dy], [x + rx, y + ry], [x + rx + dx, y + ry + dy],
-        0.049, 0.049, finish && (column + row) % 2 ? dark : white);
+        0.049, 0.049, finish && (column + row) % 2 ? dark : white, height);
     }
   }
 }
@@ -85,6 +87,7 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
   const group = new Group();
   const { centerline, left_boundary: left, right_boundary: right, stations_m, curvature_per_m } = track.geometry;
   const pit = track.pit_lane.centerline;
+  const roadElevation = track.elevation?.road_m;
   const asphalt = new Color(night ? '#3f4b61' : '#383e43');
   const asphaltVariation = new Color(night ? '#404d63' : '#3a4045');
   const paint = new Color('#e6e2d7');
@@ -93,26 +96,26 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
   const runoff = new Color(night ? '#58657b' : '#777973');
   const strip = new MeshStrip();
 
-  strip.ribbon(left, right, 0.022, (index) => index % 9 < 4 ? asphalt : asphaltVariation);
+  strip.ribbon(left, right, 0.022, (index) => index % 9 < 4 ? asphalt : asphaltVariation, undefined, roadElevation);
   if (pit.length > 1) {
     const [pitLeft, pitRight] = laneEdges(pit, track.pit_lane.width_m ?? 6);
-    strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation);
+    strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, track.elevation?.pit_m);
   }
   for (const [side, sign] of [[left, 1], [right, -1]] as const) {
-    strip.ribbon(side, offsetBoundary(centerline, side, 1.7), 0.012, () => shoulder);
+    strip.ribbon(side, offsetBoundary(centerline, side, 1.7), 0.012, () => shoulder, undefined, roadElevation);
     const outside = offsetBoundary(centerline, side, 5.5);
     strip.ribbon(offsetBoundary(centerline, side, 1.7), outside, 0.009, (index) => {
       const [x, y] = outside[index];
       return -sign * curvature_per_m[index] > 0.009 && clearOf(pit, x, y, 5) ? runoff : undefined;
-    });
-    strip.ribbon(side, offsetBoundary(centerline, side, -0.16), 0.046, () => paint);
+    }, undefined, roadElevation);
+    strip.ribbon(side, offsetBoundary(centerline, side, -0.16), 0.046, () => paint, undefined, roadElevation);
     const kerb = offsetBoundary(centerline, side, 0.9);
     strip.ribbon(side, kerb, 0.055, (index) => sign * curvature_per_m[index] > 0.012
       ? Math.floor(stations_m[index] / 3.6) % 2 ? red : paint
-      : undefined);
+      : undefined, undefined, roadElevation);
   }
-  addGate(strip, track.control_line, true);
-  if (track.start_line) addGate(strip, track.start_line, false);
+  addGate(strip, track.control_line, true, roadHeight(track, track.control_line.s_m));
+  if (track.start_line) addGate(strip, track.start_line, false, roadHeight(track, track.start_line.s_m));
   group.add(strip.mesh());
 
   const rails = new MeshStrip();
@@ -123,7 +126,7 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
       const [x, y] = edge[index];
       return clearOf(centerline, x, y, track.geometry.width_m / 2 + 0.72) && clearOf(pit, x, y, 4.5)
         ? railColor : undefined;
-    }, night ? 1.35 : 0.78);
+    }, night ? 1.35 : 0.78, roadElevation);
   }
   group.add(rails.mesh());
   return group;

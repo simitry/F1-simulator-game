@@ -149,11 +149,13 @@ export function buildCar(paint = '#dd543e') {
 
 export function poseCar(
   car: ReturnType<typeof buildCar>,
-  snapshot: Pick<VehicleSnapshot, 'x' | 'y' | 'heading' | 'steering' | 'frontAxle' | 'rearAxle'>,
+  snapshot: Pick<VehicleSnapshot, 'x' | 'y' | 'heading' | 'steering' | 'frontAxle' | 'rearAxle' | 'road'>,
   spin: number,
+  datum = 0,
 ) {
-  car.root.position.set(snapshot.x, 0, -snapshot.y);
-  car.root.rotation.y = snapshot.heading;
+  const grade = snapshot.road ? snapshot.road.gradeX * Math.cos(snapshot.heading) + snapshot.road.gradeY * Math.sin(snapshot.heading) : 0;
+  car.root.position.set(snapshot.x, snapshot.road ? snapshot.road.elevation - datum : 0, -snapshot.y);
+  car.root.rotation.set(0, snapshot.heading, Math.atan(grade), 'YZX');
   car.root.updateMatrixWorld(true);
   car.steeringWheel.rotation.x = -2.7 * snapshot.steering;
   for (const { pivot, spin: wheel, front } of car.wheels) {
