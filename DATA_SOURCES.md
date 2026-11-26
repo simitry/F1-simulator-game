@@ -79,3 +79,7 @@ Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defe
 ## Enchaînement de Silverstone
 
 Le diagnostic s’étend de l’entrée du segment OSM Maggotts au raccordement de Chapel Curve avec Hangar Straight. Ces repères occupent les stations 3 537,416 m à 4 205,276 m sur l’axe 2024. La plage et les limites proviennent du tracé OSM reconstruit. Les vibreurs et zones de dégagement 3D sont stylisés à partir de la courbure. Le plan officiel confirme l’ordre des virages. [Tracé versionné](data/circuits/silverstone/2024/circuit.json) · [Plan de Silverstone](https://www.silverstone.co.uk/sites/default/files/pdf/Drive-Silverstone-Joining-Instructions.pdf)
+
+## Murs et éclairage de Jeddah
+
+L’axe OSM 2024 se reconstruit sur 6 169,449 m, à 4,551 m de la longueur de 6 174 m indiquée par la FIA. Le diagnostic repère le premier enchaînement sur cet axe. Les murs rendus suivent les limites décalées par la largeur estimée de 12 m, avec des ouvertures visuelles aux raccordements de la voie des stands. Les hauteurs, les réflecteurs et l’implantation des lampes sont des paramètres du décor. [Tracé versionné](data/circuits/jeddah/2024/circuit.json) · [Plan FIA 2024](https://www.fia.com/sites/default/files/decision-document/2024%20Jeddah%20Event%20-%20Circuit%20Map%20-%20Jeddah%202024.pdf)

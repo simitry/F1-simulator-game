@@ -234,7 +234,7 @@ export class RaceSession {
     const pitStations = this.visits.map((visit) => visit?.segment === undefined ? undefined : this.pit.station(visit.along));
     this.cars.forEach((car, i) => car.updateRoad(this.frames[i], pitStations[i]));
     weather?.step(this.cars, this.frames, pitStations);
-    WasmEngine.stepRace(this.cars, commands);
+    WasmEngine.stepGroup(this.cars, commands);
     this.frames = this.cars.map((car) => car.snapshot());
     for (let i = 0; i < 4; i++) {
       for (let j = i + 1; j < 4; j++) {

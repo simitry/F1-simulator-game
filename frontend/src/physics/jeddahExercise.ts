@@ -1,0 +1,96 @@
+import type { CircuitTrack } from '../circuitMap';
+import { clamp, gridPose, ReferenceDriver } from './referenceDriver';
+import { WasmEngine } from './wasmEngine';
+
+const START = 386;
+const OBSTACLE = 542;
+const EXIT = 578;
+const STOP = { throttle: 0, brake: 1, steering: 0 };
+
+export type PerceptionStatus = 'approach' | 'braking' | 'passing' | 'clear' | 'contact' | 'stopped';
+
+export interface PerceptionReading {
+  status: PerceptionStatus;
+  detected?: { time: number; distance: number; ttc?: number };
+  wall?: number;
+  visible?: number;
+  brakePeak: number;
+  side?: 'left' | 'right';
+}
+
+export class JeddahExercise {
+  private readonly driver: ReferenceDriver;
+  private lane = 0;
+  private reading: PerceptionReading = { status: 'approach', brakePeak: 0 };
+  private frame;
+  private parked;
+
+  private constructor(track: CircuitTrack, private readonly car: WasmEngine, private readonly obstacle: WasmEngine) {
+    this.driver = new ReferenceDriver(track, undefined, START - (track.start_line ?? track.control_line).s_m);
+    this.frame = car.snapshot();
+    this.parked = obstacle.snapshot();
+  }
+
+  static async create(track: CircuitTrack) {
+    const start = (track.start_line ?? track.control_line).s_m;
+    const car = await WasmEngine.create(gridPose(track, START - start, 0), track);
+    try {
+      const obstacle = await WasmEngine.create(gridPose(track, OBSTACLE - start, -1.15), track);
+      return new JeddahExercise(track, car, obstacle);
+    } catch (error) {
+      car.dispose();
+      throw error;
+    }
+  }
+
+  get view() {
+    return { frame: this.frame, parked: this.parked, guide: this.driver.telemetry, perception: this.reading };
+  }
+
+  get finished() {
+    return ['clear', 'contact', 'stopped'].includes(this.reading.status);
+  }
+
+  dispose() {
+    this.car.dispose();
+    this.obstacle.dispose();
+  }
+
+  step() {
+    if (this.finished) return;
+    const { frame } = this;
+    const fore = frame.rays.slice(0, 5).filter((ray) => ray.opponent === 1);
+    const nearest = fore.reduce<typeof fore[number] | undefined>((best, next) => !best || next.distance < best.distance ? next : best, undefined);
+    const wall = frame.rays[0];
+    const next = { ...this.reading, visible: nearest?.distance };
+    if (wall.hit && wall.opponent === undefined && !next.detected) next.wall = Math.min(next.wall ?? Infinity, wall.distance);
+    if (nearest && !next.detected) {
+      const closing = frame.forward * Math.cos(nearest.angle);
+      next.detected = { time: frame.time, distance: nearest.distance, ttc: closing > 0.5 ? nearest.distance / closing : undefined };
+      next.status = 'braking';
+    }
+    const slow = nearest ? Math.sqrt(2.2 * Math.max(0, nearest.distance - 5)) : 7;
+    if (next.detected && !next.side && frame.forward <= 8.5) {
+      const left = frame.rays[5].distance;
+      const right = frame.rays[6].distance;
+      const side = (nearest?.angle ?? 0) > 0.01 || left < 3.6 ? 'right' : 'left';
+      if ((side === 'left' ? left : right) > 3.6) {
+        next.side = side;
+        next.status = 'passing';
+      }
+    }
+    const laneTarget = next.side ? next.side === 'left' ? 2.35 : -2.35 : 0;
+    this.lane += clamp(laneTarget - this.lane, -0.034, 0.034);
+    const crossing = next.side && Math.abs(this.driver.telemetry.lateralError - this.lane) < 0.65 && Math.abs(this.lane) > 1.6;
+    const limit = !next.detected ? 24 : crossing ? 7 : Math.min(slow, 6.8);
+    const input = this.driver.drive(frame, { lane: this.lane, pace: 0.90, limit });
+    WasmEngine.stepGroup([this.car, this.obstacle], [input, STOP]);
+    this.frame = this.car.snapshot();
+    this.parked = this.obstacle.snapshot();
+    if (next.detected) next.brakePeak = Math.max(next.brakePeak, this.frame.brake);
+    if (this.frame.contact) next.status = 'contact';
+    else if (next.side && this.driver.telemetry.station > EXIT) next.status = 'clear';
+    else if (this.frame.time > 45 || this.driver.telemetry.status === 'blocked') next.status = 'stopped';
+    this.reading = next;
+  }
+}

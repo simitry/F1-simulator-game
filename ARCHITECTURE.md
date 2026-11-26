@@ -42,6 +42,8 @@ Chaque pilote de course possède un `StrategyAgent` évalué à 1 Hz. Il demande
 
 La scène 3D charge uniquement le circuit sélectionné. Elle dessine à chaque instantané ou changement de caméra et libère les ressources WebGL au retour à la carte. Les overlays consomment les rayons, les forces, les contacts et l’historique du moteur. Le volant et les roues avant suivent le braquage. La vitesse et les pédales proviennent de l’instantané. Le cockpit et l’audio partagent une estimation du régime et du rapport fondée sur la vitesse longitudinale, l’accélérateur, un rayon de roue de 0,345 m et huit rapports fixes.
 
+À Jeddah, le mesh des barrières reprend les bords physiques de la piste. Trois lumières réutilisables éclairent la route depuis les lampadaires les plus proches de la voiture suivie. L’exercice fait avancer deux voitures en un pas groupé, la seconde restant freinée. Le pilote découvre l’obstacle grâce aux rayons du moteur. Le diagnostic lit les mêmes distances et contacts que le rendu.
+
 ## Audio
 
 L’explorateur crée un contexte Web Audio après activation volontaire. Le graphe conserve ses réglages lorsque la caméra ou la piste change. Il utilise trois oscillateurs et une source de bruit continue, avec jusqu’à quatre sons courts de rapport ou d’impact simultanés. Les automations lissent les paramètres du moteur et des frottements. Des gains par catégorie et un compresseur contrôlent le mixage. [Spécification Web Audio](https://www.w3.org/TR/webaudio-1.0/)

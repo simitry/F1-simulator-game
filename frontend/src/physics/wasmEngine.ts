@@ -87,8 +87,8 @@ export class WasmEngine {
     }
   }
 
-  static stepRace(grid: readonly WasmEngine[], actions: readonly DriverInput[]) {
-    if (grid.length !== 4 || actions.length !== 4) throw new Error('Grille de course invalide.');
+  static stepGroup(grid: readonly WasmEngine[], actions: readonly DriverInput[]) {
+    if (grid.length < 2 || grid.length > 4 || actions.length !== grid.length) throw new Error('Groupe de monoplaces invalide.');
     const [first, second, third, fourth] = grid;
     const module = first.module;
     const ptr = module._f1_group_commands(first.handle);
@@ -99,7 +99,7 @@ export class WasmEngine {
       module.HEAPF64[index++] = command.brake;
       module.HEAPF64[index++] = command.steering;
     }
-    if (!module._f1_group_step(first.handle, second.handle, third.handle, fourth.handle)) {
+    if (!module._f1_group_step(first.handle, second.handle, third?.handle ?? 0, fourth?.handle ?? 0)) {
       throw new Error('Le moteur a rejeté le pas groupé.');
     }
   }

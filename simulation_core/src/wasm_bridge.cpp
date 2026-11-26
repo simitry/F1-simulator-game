@@ -131,14 +131,16 @@ double* f1_group_commands(Context* first) { return first ? first->commands.data(
 
 int f1_group_step(Context* first, Context* second, Context* third, Context* fourth)
 {
-    if (!first || !second || !third || !fourth) return 0;
+    if (!first || !second || (!third && fourth)) return 0;
     try {
-        f1::SimulationEngine* engines[] = {&first->engine, &second->engine, &third->engine, &fourth->engine};
+        f1::SimulationEngine* engines[] = {&first->engine, &second->engine,
+            third ? &third->engine : nullptr, fourth ? &fourth->engine : nullptr};
+        const std::size_t count = fourth ? 4 : third ? 3 : 2;
         std::array<f1::DriverInput, 4> inputs{};
-        for (std::size_t i = 0; i < inputs.size(); ++i) {
+        for (std::size_t i = 0; i < count; ++i) {
             inputs[i] = {first->commands[3 * i], first->commands[3 * i + 1], first->commands[3 * i + 2]};
         }
-        f1::SimulationEngine::step_group(engines, inputs.data(), inputs.size());
+        f1::SimulationEngine::step_group(engines, inputs.data(), count);
         return 1;
     } catch (...) {
         return 0;

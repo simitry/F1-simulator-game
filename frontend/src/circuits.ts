@@ -29,7 +29,10 @@ const load: Record<CircuitId, () => Promise<{ default: CircuitTrack }>> = {
       label: 'Maggotts–Becketts–Chapel', start_m: maggotts.start_m, end_m: chapel.end_m,
     } } };
   },
-  jeddah: () => import('../../data/circuits/jeddah/2024/circuit.json'),
+  jeddah: async () => {
+    const { default: circuit } = await import('../../data/circuits/jeddah/2024/circuit.json');
+    return { default: { ...circuit, focusSection: { label: 'Virages 1–2', start_m: 425, end_m: 548 } } };
+  },
 };
 
 export async function loadCircuit(id: CircuitId): Promise<CircuitTrack> {

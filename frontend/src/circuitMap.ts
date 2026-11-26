@@ -71,6 +71,7 @@ export interface MapView {
   vehicle?: VehicleSnapshot;
   follow?: boolean;
   race?: RaceView;
+  obstacle?: VehicleSnapshot;
   weather?: WeatherSnapshot;
   diagnostics?: { layers: DiagnosticLayers; history: VehicleSnapshot[]; scale: number; reference?: ReferenceTelemetry };
 }
@@ -139,8 +140,10 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   context.fill('evenodd');
   context.lineJoin = 'round';
   const showColliders = view.diagnostics?.layers.boundaries;
-  line(geometry.left_boundary, showColliders ? '#ffd08a' : '#cbe5de', showColliders ? 1.5 : 1);
-  line(geometry.right_boundary, showColliders ? '#ffd08a' : '#cbe5de', showColliders ? 1.5 : 1);
+  const edgeColor = showColliders ? '#ffd08a' : track.id === 'jeddah' ? '#bdcce9' : '#cbe5de';
+  const edgeWidth = showColliders || track.id === 'jeddah' ? 1.5 : 1;
+  line(geometry.left_boundary, edgeColor, edgeWidth);
+  line(geometry.right_boundary, edgeColor, edgeWidth);
   const zones = view.weather?.zones;
   if (zones?.some((zone) => zone.water >= 0.02)) {
     let first = 0;
@@ -234,6 +237,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
       const focus = view.race.entries.find((entry) => entry.code === view.race?.selected);
       if (focus) car(focus.frame, focus.color, focus.code);
     } else {
+      if (view.obstacle) car(view.obstacle, '#ffbc65', 'Immobilisée');
       car(vehicle, '#ff8d79');
     }
   }

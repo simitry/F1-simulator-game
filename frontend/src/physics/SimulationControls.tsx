@@ -15,9 +15,11 @@ function lapTime(seconds?: number) {
 export function SimulationControls({
   simulation,
   focusViewport,
+  onExercise,
 }: {
   simulation: ReturnType<typeof useSimulation>;
   focusViewport: () => void;
+  onExercise?: () => void;
 }) {
   const { ready, snapshot, reference, mode, playing, error, finished } = simulation;
   const { loadingModel, modelError } = simulation;
@@ -25,8 +27,8 @@ export function SimulationControls({
   const blocked = reference?.status === 'blocked';
   const recovering = reference?.status === 'recovering';
   const status = error ?? (ready
-    ? (blocked && mode !== 'race' ? 'Pilote immobilisé' : playing ? recovering ? 'Retour vers l’axe' : 'En cours'
-      : finished ? mode === 'race' ? 'Course terminée' : 'Essai terminé' : mode ? 'En pause' : 'Prêt')
+    ? (finished ? mode === 'race' ? 'Course terminée' : mode === 'exercise' ? 'Exercice terminé' : 'Essai terminé'
+      : blocked && mode !== 'race' ? 'Pilote immobilisé' : playing ? recovering ? 'Retour vers l’axe' : 'En cours' : mode ? 'En pause' : 'Prêt')
     : 'Chargement du moteur');
   const speed = snapshot ? Math.hypot(snapshot.forward, snapshot.lateral) * 3.6 : undefined;
 
@@ -51,6 +53,7 @@ export function SimulationControls({
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => simulation.start('demo')}>
           Lancer l’essai
         </button>
+        {onExercise && <button type="button" disabled={!ready || playing || loadingModel} onClick={onExercise}>Obstacle en virage</button>}
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => { simulation.start('manual'); focusViewport(); }}>
           Conduire au clavier
         </button>
@@ -79,7 +82,7 @@ export function SimulationControls({
         </label>
         <button type="button" disabled={!ready || playing || loadingModel}
           onClick={() => void simulation.startNeural(profile)}>Pilote neuronal</button>
-        {loadingModel && <p role="status">Chargement du modèle ONNX…</p>}
+        {loadingModel && <p role="status">Préparation de la simulation…</p>}
         {modelError && <p role="alert">{modelError}</p>}
       </div>
       {mode === 'manual' && <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer</p>}
@@ -96,7 +99,7 @@ export function SimulationControls({
           <dt>Pas physique</dt><dd>{snapshot.tick.toLocaleString('fr-FR')}</dd>
         </dl>
       )}
-      {reference && (
+      {reference && mode !== 'exercise' && (
         <dl className="reference-readout" data-laps={reference.laps}>
           <dt>Progression du tour</dt>
           <dd>{format.format(100 * (reference.progress % simulation.trackLength) / simulation.trackLength)} %</dd>

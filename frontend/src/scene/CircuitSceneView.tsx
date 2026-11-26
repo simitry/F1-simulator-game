@@ -37,13 +37,14 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
   );
 }
 
-export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, focusOnReady, backToMap }: {
+export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, focusOnReady, backToMap }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
   diagnostics?: MapView['diagnostics'];
   race?: RaceView;
   weather?: WeatherSnapshot;
+  obstacle?: VehicleSnapshot;
   focusOnReady: boolean;
   backToMap: () => void;
 }) {
@@ -55,7 +56,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
     const scene = sceneRef.current;
     if (!scene) return;
     scene.canvas.setAttribute('aria-label', `${cameraLabels[camera]}, ${track.name}`);
-    scene.draw(vehicle, camera, diagnostics, race, weather);
+    scene.draw(vehicle, camera, diagnostics, race, weather, obstacle);
   });
   const focus = useEffectEvent(() => {
     if (focusOnReady) sceneRef.current?.canvas.focus({ preventScroll: true });
@@ -100,7 +101,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
     };
   }, [track]);
 
-  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather]);
+  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather, obstacle]);
   useEffect(() => { focus(); }, [camera, focusOnReady]);
 
   return (

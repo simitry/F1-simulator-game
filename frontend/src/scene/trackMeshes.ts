@@ -131,14 +131,25 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
   group.add(strip.mesh());
 
   const rails = new MeshStrip();
-  const railColor = new Color(night ? '#8a9bbb' : '#a9afa8');
+  const railColor = new Color(night ? '#667385' : '#a9afa8');
+  const reflector = new Color('#dcecff');
+  const seam = new Color('#394455');
   for (const boundary of [left, right]) {
-    const edge = offsetBoundary(centerline, boundary, night ? 2.2 : 4.3);
+    const edge = night ? boundary : offsetBoundary(centerline, boundary, 4.3);
     rails.ribbon(edge, edge, 0.04, (index) => {
       const [x, y] = edge[index];
+      if (night) return clearOf(pit, x, y, 5.6) ? Math.floor(stations_m[index] / 23) % 2 ? seam : railColor : undefined;
       return clearOf(centerline, x, y, track.geometry.width_m / 2 + 0.72) && clearOf(pit, x, y, 4.5)
         ? railColor : undefined;
-    }, night ? 1.35 : 0.78, roadElevation);
+    }, night ? 1.45 : 0.78, roadElevation);
+    if (night) {
+      const inner = offsetBoundary(centerline, boundary, -0.025);
+      const clear = (index: number) => clearOf(pit, edge[index][0], edge[index][1], 5.6);
+      rails.ribbon(inner, inner, 1.19, (index) => clear(index) && Math.floor(stations_m[index] / 8) % 3 === 0
+        ? reflector : undefined, 1.28);
+      rails.ribbon(edge, offsetBoundary(centerline, boundary, 0.24), 1.45,
+        (index) => clear(index) ? seam : undefined);
+    }
   }
   group.add(rails.mesh());
   return group;

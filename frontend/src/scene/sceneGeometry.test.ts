@@ -6,6 +6,7 @@ import type { SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
 import { buildTrackMeshes } from './trackMeshes';
 import { buildTerrain } from './terrain';
+import { buildScenery } from './scenery';
 import { roadHeight } from '../physics/roadProfile';
 
 test('construit les surfaces 3D depuis les mêmes bords sur les quatre tracés', async () => {
@@ -71,4 +72,16 @@ test('ajoute les dégagements du complexe de Silverstone sur le maillage partag�
   expect(detailedPositions.count).toBeGreaterThan(basePositions.count);
   const asphalt = (track.geometry.centerline.length - 1) * 18;
   expect(detailedPositions.array.slice(0, asphalt)).toEqual(basePositions.array.slice(0, asphalt));
+});
+
+test('ancre les murs de Jeddah sur les bords physiques et groupe les lampadaires', async () => {
+  const track = await loadCircuit('jeddah');
+  const [, walls] = buildTrackMeshes(track, true).children as Mesh[];
+  const positions = walls.geometry.getAttribute('position');
+  const edges = [...track.geometry.left_boundary, ...track.geometry.right_boundary];
+  const [x, , z] = [positions.getX(0), positions.getY(0), positions.getZ(0)];
+  expect(edges.some(([east, north]) => Math.hypot(east - x, north + z) < 0.001)).toBe(true);
+  expect(positions.getY(1)).toBeCloseTo(1.45);
+  const { lampPositions } = buildScenery(track, true);
+  expect(lampPositions.length).toBeGreaterThan(75);
 });

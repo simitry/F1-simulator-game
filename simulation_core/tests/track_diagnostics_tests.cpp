@@ -54,6 +54,30 @@ void collisions()
     require(car.snapshot().collision_count == 0 && car.snapshot().rays[5].hit, "Réinitialisation avec piste");
 }
 
+void corner_occlusion()
+{
+    const f1::TrackLimits bend({{-30, 6}, {24, 6}, {24, 45}}, {{-30, -6}, {36, -6}, {36, 45}}, false);
+    f1::SimulationEngine moving({}, {{2, 0}, std::atan2(18.0, 28.0)});
+    f1::SimulationEngine stalled({}, {{30, 18}, pi / 2});
+    moving.set_track(bend);
+    stalled.set_track(bend);
+    f1::SimulationEngine* cars[] = {&moving, &stalled};
+    const f1::DriverInput inputs[] = {{0, 1, 0}, {0, 1, 0}};
+    f1::SimulationEngine::step_group(cars, inputs, 2);
+    const auto hidden = moving.snapshot().rays[0];
+    require(hidden.hit && hidden.opponent == -1 && hidden.distance_m < 14, "La barrière masque la voiture derrière le virage.");
+    moving.reset({{30, 6}, pi / 2});
+    stalled.reset({{30, 18}, pi / 2});
+    f1::SimulationEngine::step_group(cars, inputs, 2);
+    const auto visible = moving.snapshot().rays[0];
+    require(visible.hit && visible.opponent == 1 && near(visible.distance_m, 9.45), "Le rayon détecte la voiture après le virage.");
+    moving.reset({{12, 0}, 0, 32});
+    for (int tick = 0; tick < 60 && !moving.snapshot().contact; ++tick) moving.step({});
+    const auto& crash = moving.snapshot();
+    require(crash.contact && crash.contact->opponent == -1 && near(crash.contact->point_m.x, 36.0)
+        && crash.state.position_m.x <= 33.5 && crash.state.forward_mps == 0, "La paroi extérieure arrête la voiture.");
+}
+
 } // namespace
 
 int main()
@@ -61,6 +85,7 @@ int main()
     try {
         sensors();
         collisions();
+        corner_occlusion();
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';
         return EXIT_FAILURE;

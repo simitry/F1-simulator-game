@@ -126,3 +126,7 @@ Le profil d’altitude le long de la piste fournit le gradient horizontal `G = (
 ## Diagnostic latéral de Silverstone
 
 Le diagnostic utilise `a_y / 9,80665` pour exprimer l’accélération latérale en g et `F_avant,x sin(δ) + F_avant,y cos(δ) + F_arrière,y` pour l’effort des pneus vers la gauche. Il échantillonne les pointes sur chaque pas physique, interpole les temps de franchissement et ignore les petites variations de signe sous 0,28 g. Le pilote de référence planifie son allure avec une cible de 6 m/s² dans les courbes. Ses résultats décrivent l’exercice du simulateur avec ces réglages.
+
+## Perception en virage à Jeddah
+
+Les rayons s’arrêtent à leur première intersection avec un bord ou une voiture. Quand l’obstacle apparaît sur un des cinq rayons avant, l’estimation du temps avant impact vaut `d / (v_longitudinale cos θ)` si la vitesse de rapprochement dépasse 0,5 m/s. La vitesse cible descend selon `√(2,2 × max(0, d − 5))`, plafonnée à 6,8 m/s pendant l’approche de l’obstacle. Le pilote engage un décalage latéral lorsque la vitesse et le rayon latéral le permettent. Le frein et le braquage restent appliqués par le moteur C++.

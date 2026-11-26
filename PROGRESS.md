@@ -229,4 +229,9 @@ Le tracé OSM 2024 se reconstruit à l’identique hors ligne. Il compte 1 421 s
 - Dans Chrome sur le build de production, le pilote autonome en pneus Medium a affiché 0,556 g vers la gauche, 0,568 g vers la droite, 4,450 kN et quatre inversions. Le passage en poursuite pendant la pause, le résultat après le tour et l’affichage à 390 px ont été vérifiés. La course de deux tours à Monza sous forte pluie a également enregistré un arrêt et une arrivée pour chacun des quatre pilotes.
 - `pytest -q` a réussi avec 15 tests. Les 14 tests C++, les 12 tests Vitest, le build Vite et la parité native/WebAssembly ont réussi. Les quatre modèles ONNX ont également terminé leur scénario de référence.
 
-La phase 15 portera sur Jeddah, les barrières et la perception sous éclairage nocturne.
+## Phase 15 · Jeddah de nuit
+
+L’axe 2024 se reconstruit à l’identique sur 6 169,449 m et 1 378 segments. Les barrières 3D suivent les bords estimés avec des raccordements visibles vers les stands. Les lampadaires sont instanciés et trois lumières locales éclairent la voiture suivie et la piste. [Origine de la géométrie](DATA_SOURCES.md#murs-et-éclairage-de-jeddah)
+
+- Dans l’exercice sec, le rayon avant a d’abord touché une barrière, jusqu’à 12,85 m. Le pilote a ensuite détecté la voiture à 18,65 m avec un temps de rapprochement estimé de 1,82 s, freiné à 46 % et terminé le passage à gauche sans contact. La seconde voiture est restée immobile. Chrome a vérifié la transition 2D/cockpit, les deux voitures, la pause et le pas individuel.
+- Le test C++ confirme l’occultation dans un angle et la détection après le virage. En WebAssembly, une commande volontairement rectiligne sur le même tracé a touché le mur au bout de 3,72 s et arrêté la monoplace. Les 14 tests C++, les 13 tests Vitest et la parité ont réussi.

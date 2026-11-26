@@ -80,14 +80,14 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
           </p>
         </div>
         <div className="diagnostic-card">
-          <h4>Capteurs de bord</h4>
+          <h4>Capteurs de piste et de trafic</h4>
           <table className="diagnostic-table">
             <thead><tr><th scope="col">Angle relatif</th><th scope="col">Distance</th></tr></thead>
             <tbody>
               {vehicle.rays.map((ray) => (
                 <tr key={ray.angle}>
                   <th scope="row">{Math.round(ray.angle * 180 / Math.PI)}°</th>
-                  <td>{ray.hit ? `${format(ray.distance)} m${ray.opponent === undefined ? '' : ' · voiture'}` : `Libre sur ${ray.distance} m`}</td>
+                  <td>{ray.hit ? `${format(ray.distance)} m${ray.opponent === undefined ? ' · bord' : ' · voiture'}` : `Libre sur ${ray.distance} m`}</td>
                 </tr>
               ))}
             </tbody>

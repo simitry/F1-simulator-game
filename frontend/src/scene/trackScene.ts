@@ -1,5 +1,5 @@
 import {
-  BackSide, Color, DirectionalLight, Fog, HemisphereLight, InstancedMesh, Line, Mesh, Scene,
+  BackSide, Color, DirectionalLight, Fog, HemisphereLight, InstancedMesh, Line, Mesh, PointLight, Scene,
   ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type BufferGeometry, type Material,
 } from 'three';
 import type { CircuitTrack, MapView } from '../circuitMap';
@@ -64,10 +64,12 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
   const camera = new CameraManager();
   const scene = new Scene();
   const night = track.id === 'jeddah';
-  const horizon = new Color(night ? '#465372' : '#d5e2d9');
+  const horizon = new Color(night ? '#192845' : '#d5e2d9');
   scene.fog = new Fog(horizon, night ? 85 : 125, night ? 370 : 690);
   const sky = skyDome(night, horizon);
   const car = buildCar();
+  const stoppedCar = night ? buildCar('#ffbc65') : undefined;
+  const lights = night ? Array.from({ length: 3 }, () => new PointLight('#dbe9ff', 0, 62, 2)) : [];
   const fleet = new Map<string, ReturnType<typeof buildCar>>();
   const wheels = new Map<ReturnType<typeof buildCar>, { tick: number; angle: number }>();
   const datum = track.elevation?.datum_m ?? 0;
@@ -99,12 +101,16 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
     canvas.remove();
   }
 
+  let lampPositions: Vector3[];
   try {
-    const sunlight = new DirectionalLight(night ? '#b8cdfd' : '#fff0cb', night ? 1.2 : 1.8);
+    const sunlight = new DirectionalLight(night ? '#9bbbf5' : '#fff0cb', night ? 0.55 : 1.8);
     sunlight.position.set(-140, 220, -335);
-    const ambient = new HemisphereLight(night ? '#9bafd7' : '#e3f4ff', night ? '#8c817f' : '#a19475', night ? 1.85 : 2.0);
-    scene.add(sky, car.root, debug.lines, sunlight, ambient);
-    scene.add(buildTrackMeshes(track, night), buildScenery(track, night));
+    const ambient = new HemisphereLight(night ? '#98aacc' : '#e3f4ff', night ? '#6f7791' : '#a19475', night ? 1.45 : 2.0);
+    scene.add(sky, car.root, debug.lines, sunlight, ambient, ...lights);
+    const scenery = buildScenery(track, night);
+    lampPositions = scenery.lampPositions;
+    scene.add(buildTrackMeshes(track, night), scenery.group);
+    if (stoppedCar) scene.add(stoppedCar.root);
   } catch (error) {
     dispose();
     throw error;
@@ -118,7 +124,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
       renderer.setSize(width, height, false);
       camera.resize(width, height);
     },
-    draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView, weather?: WeatherSnapshot) {
+    draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView,
+      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot) {
       let subject = car;
       car.root.visible = !race;
       for (const model of fleet.values()) model.root.visible = Boolean(race);
@@ -136,7 +143,21 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
       } else {
         present(car, snapshot);
       }
+      if (stoppedCar) {
+        stoppedCar.root.visible = Boolean(obstacle);
+        if (obstacle) present(stoppedCar, obstacle);
+      }
       camera.follow(mode, subject.root);
+      if (night) {
+        const nearby = lampPositions.map((point) => ({ point, distance: point.distanceToSquared(subject.root.position) }))
+          .sort((a, b) => a.distance - b.distance).slice(0, lights.length);
+        lights.forEach((light, index) => {
+          const fixture = nearby[index];
+          light.intensity = fixture ? 700 * Math.max(0, 1 - fixture.distance / 72 ** 2) : 0;
+          if (fixture) light.position.copy(fixture.point).setY(8.75);
+        });
+        canvas.dataset.nightLights = String(lights.length);
+      }
       sky.position.copy(camera.camera.position);
       if (scene.fog instanceof Fog) {
         const visibility = weather?.visibility ?? 1;
@@ -146,7 +167,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
       debug.draw(snapshot, diagnostics);
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);
-      canvas.dataset.cars = race ? String(race.entries.length) : '1';
+      canvas.dataset.cars = race ? String(race.entries.length) : obstacle ? '2' : '1';
       if (snapshot.road) canvas.dataset.elevation = String(snapshot.road.elevation);
     },
     dispose,

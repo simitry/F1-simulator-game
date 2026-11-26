@@ -8,6 +8,7 @@ import type { DriverInput, VehicleSnapshot } from './wasmTypes';
 import { WeatherSession } from './weatherSession';
 import { defaultWeather, type WeatherSnapshot } from './weatherTypes';
 import { CornerMonitor, type CornerPass } from './cornerMonitor';
+import type { JeddahExercise, PerceptionReading } from './jeddahExercise';
 
 const STEP_SECONDS = 1 / 60;
 const ACCELERATION_TICKS = 360;
@@ -15,7 +16,8 @@ const DEMO_TICKS = 600;
 const HISTORY_INTERVAL = 6;
 const HISTORY_LIMIT = 600;
 const arrows = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-type Mode = 'demo' | 'manual' | 'reference' | 'neural' | 'race';
+type Mode = 'demo' | 'manual' | 'reference' | 'neural' | 'race' | 'exercise';
+type SingleMode = Exclude<Mode, 'race' | 'exercise'>;
 type DirectMode = 'demo' | 'manual';
 
 function controls(mode: DirectMode, tick: number, keys: Set<string>): DriverInput {
@@ -38,11 +40,14 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const modelRequest = useRef(0);
   const driver = useRef<ReferenceDriver | null>(null);
   const race = useRef<RaceSession | null>(null);
+  const exercise = useRef<JeddahExercise | null>(null);
   const environment = useRef<WeatherSession | null>(null);
   const [engine, setEngine] = useState<WasmEngine>();
   const [snapshot, setSnapshot] = useState<VehicleSnapshot>();
   const [reference, setReference] = useState<ReferenceTelemetry>();
   const [raceView, setRaceView] = useState<RaceView>();
+  const [obstacle, setObstacle] = useState<VehicleSnapshot>();
+  const [perception, setPerception] = useState<PerceptionReading>();
   const [history, setHistory] = useState<VehicleSnapshot[]>([]);
   const [error, setError] = useState<string>();
   const [mode, setMode] = useState<Mode>();
@@ -86,6 +91,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       modelRequest.current += 1;
       race.current?.dispose();
       race.current = null;
+      exercise.current?.dispose();
+      exercise.current = null;
       environment.current?.dispose();
       environment.current = null;
       instance?.dispose();
@@ -94,6 +101,17 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
 
   function advance(engine: WasmEngine, mode: Mode, current: VehicleSnapshot, singleStep = false) {
     const pilot = driver.current;
+    if (mode === 'exercise') {
+      if (!exercise.current) throw new Error('L’exercice est indisponible.');
+      exercise.current.step();
+      const { frame, guide, parked, perception } = exercise.current.view;
+      setReference(guide);
+      setPerception(perception);
+      setObstacle(parked);
+      onStep?.(frame);
+      record(frame);
+      return frame;
+    }
     if (mode === 'race') {
       if (!race.current) throw new Error('La course est indisponible.');
       race.current.step(environment.current);
@@ -157,7 +175,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
           pending -= STEP_SECONDS;
           dirty = true;
           if ((activeMode === 'demo' && current.tick >= DEMO_TICKS) || driver.current?.telemetry.status === 'blocked'
-            || race.current?.finished) {
+            || race.current?.finished || exercise.current?.finished) {
             setSnapshot(current);
             running.current = false;
             setPlaying(false);
@@ -191,6 +209,10 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       engine.reset(pose);
       race.current?.dispose();
       race.current = null;
+      exercise.current?.dispose();
+      exercise.current = null;
+      setObstacle(undefined);
+      setPerception(undefined);
       setRaceView(undefined);
       cornerMonitors.clear();
       setCornerPass(undefined);
@@ -226,9 +248,9 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     }
   }
 
-  function start(next: Exclude<Mode, 'neural' | 'race'>): void;
+  function start(next: Exclude<SingleMode, 'neural'>): void;
   function start(next: 'neural', route: NeuralRoute): void;
-  function start(next: Exclude<Mode, 'race'>, route?: NeuralRoute) {
+  function start(next: SingleMode, route?: NeuralRoute) {
     if (!engine || !reset() || !prepareWeather(engine)) return;
     if (next === 'reference' || next === 'neural') {
       const pilot = new ReferenceDriver(track, route);
@@ -239,6 +261,38 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     setMode(next);
     running.current = true;
     setPlaying(true);
+  }
+
+  async function startExercise() {
+    if (!engine || running.current || loadingModel || track.id !== 'jeddah') return false;
+    const request = ++modelRequest.current;
+    setLoadingModel(true);
+    setModelError(undefined);
+    try {
+      const { JeddahExercise } = await import('./jeddahExercise');
+      const session = await JeddahExercise.create(track);
+      if (modelRequest.current !== request || !reset()) {
+        session.dispose();
+        return false;
+      }
+      exercise.current = session;
+      const { frame, guide, parked, perception } = session.view;
+      setMode('exercise');
+      setSnapshot(frame);
+      setReference(guide);
+      setHistory([frame]);
+      setObstacle(parked);
+      setPerception(perception);
+      running.current = true;
+      setPlaying(true);
+      return true;
+    } catch {
+      if (modelRequest.current === request) {
+        setModelError('L’exercice de perception n’a pas pu démarrer.');
+        setLoadingModel(false);
+      }
+      return false;
+    }
   }
 
   async function startRace() {
@@ -287,8 +341,9 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   return {
     snapshot, history, reference, trackLength: track.length_m, ready: Boolean(engine), mode, playing, error, reset, start,
     loadingModel, modelError, startNeural, startRace, race: raceView, raceLaps, setRaceLaps,
-    weather, weatherSetup, setWeatherSetup, cornerPass,
-    finished: mode === 'race' ? raceView?.finished === true : mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
+    weather, weatherSetup, setWeatherSetup, cornerPass, startExercise, obstacle, perception,
+    finished: mode === 'race' ? raceView?.finished === true : mode === 'exercise' ? exercise.current?.finished === true
+      : mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
     selectDriver(code: DriverCode) {
       const session = race.current;
       if (!session) return;

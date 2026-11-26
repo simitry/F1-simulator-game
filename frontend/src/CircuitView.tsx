@@ -9,6 +9,7 @@ import { NeuralInspector } from './physics/NeuralInspector';
 import { RaceStandings } from './physics/RaceStandings';
 import { StrategyPanel } from './physics/StrategyPanel';
 import { SimulationControls } from './physics/SimulationControls';
+import { PerceptionPanel } from './physics/PerceptionPanel';
 import { useSimulation } from './physics/useSimulation';
 import { WeatherControls, WeatherDiagnostics } from './physics/WeatherPanel';
 import type { CircuitCamera } from './scene/cameraViews';
@@ -34,7 +35,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
   const [vectorScale, setVectorScale] = useState(1);
   const simulation = useSimulation(track, audio.observe);
-  const { snapshot, history, reference, race, weather } = simulation;
+  const { snapshot, history, reference, race, weather, obstacle, perception } = simulation;
   const mapVisible = camera === 'map' || camera === 'follow';
   const focusOnReady = simulation.mode === 'manual' && simulation.playing;
   const diagnostics = showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined;
@@ -61,7 +62,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
-      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather,
+      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle,
     });
   });
 
@@ -75,7 +76,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
 
   useEffect(() => {
     renderMap();
-  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics, race, weather]);
+  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics, race, weather, obstacle]);
 
   useEffect(() => {
     if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
@@ -139,7 +140,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
               onLostPointerCapture={() => { drag.current = null; }}
             />
           ) : snapshot && (
-            <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather}
+            <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather} obstacle={obstacle}
               focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <figcaption>
@@ -152,7 +153,15 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
         <div className="lap-results circuit-info">
           <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup}
             locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />
-          <SimulationControls simulation={simulation} focusViewport={focusViewport} />
+          <SimulationControls simulation={simulation} focusViewport={focusViewport} onExercise={track.id === 'jeddah' ? () => {
+            void simulation.startExercise().then((started) => {
+              if (started) {
+                if (camera === 'map') selectCamera('follow');
+                setShowDiagnostics(true);
+              }
+            });
+          } : undefined} />
+          {perception && <PerceptionPanel reading={perception} />}
           {race && <RaceStandings race={race} onFocus={(code) => {
             if (code !== race.selected) resetAudio();
             simulation.selectDriver(code);
@@ -182,7 +191,8 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
           </fieldset>}
           <p className="dataset-totals">
             Les bords et les repères de chronométrage sont estimés.
-            {!mapVisible && (track.elevation ? ' Le terrain utilise un modèle altimétrique à 30 m.' : ' La scène 3D représente un décor stylisé sur un sol plan.')}
+            {!mapVisible && (track.elevation ? ' Le terrain utilise un modèle altimétrique à 30 m.'
+              : track.id === 'jeddah' ? ' Les lampes et barrières sont stylisées.' : ' La scène 3D représente un décor stylisé sur un sol plan.')}
             {track.elevation && <> <span>{track.elevation.attribution}</span></>}
             {track.source.references?.timing_marker_spread_m && (
               <> Écart maximal entre les quatre tours utilisés pour placer les repères{' '}

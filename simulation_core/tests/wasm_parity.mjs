@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import createModule from '../../frontend/src/physics/generated/f1_engine.mjs';
+import { gridPose } from '../../frontend/src/physics/referenceDriver.ts';
 
 const executable = process.argv[2];
 assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exécutable natif>');
@@ -75,6 +76,19 @@ try {
   assert.equal(snapshot(car)[79], 412);
   assert.equal(snapshot(car)[80], -0.17);
   assert.ok(snapshot(car)[82] > 1000);
+  const track = JSON.parse(await readFile(new URL('../../data/circuits/jeddah/2024/circuit.json', import.meta.url), 'utf8'));
+  const { left_boundary, right_boundary } = track.geometry;
+  const limits = engine._f1_track_buffer(otherCar, left_boundary.length, right_boundary.length) / Float64Array.BYTES_PER_ELEMENT;
+  engine.HEAPF64.set([...left_boundary, ...right_boundary].flat(), limits);
+  assert.equal(engine._f1_set_track(otherCar, 0), 1);
+  const start = gridPose(track, 386, 0);
+  assert.equal(engine._f1_reset(otherCar, start.x, start.y, start.heading), 1);
+  for (let tick = 0; tick < 250 && snapshot(otherCar)[28] === 0; tick++) assert.equal(engine._f1_step(otherCar, 1, 0, 0), 1);
+  const corner = snapshot(otherCar);
+  assert.equal(corner[28], 1);
+  assert.equal(corner[61], -1);
+  assert.equal(corner[5], 0);
+  console.log(`Collision simulée au premier enchaînement de Jeddah après ${corner[1].toFixed(2)} s.`);
 } finally {
   engine._f1_destroy(otherCar);
   engine._f1_destroy(car);

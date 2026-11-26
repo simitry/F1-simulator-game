@@ -47,6 +47,8 @@ Ouvre **Météo et pneus** avant de partir pour choisir le scénario et le compo
 
 À Silverstone, la carte surligne Maggotts–Becketts–Chapel. **Diagnostic** conserve les pointes d’accélération latérale, les efforts des pneus et la durée du dernier passage de la voiture suivie.
 
+À Jeddah, **Obstacle en virage** démarre un exercice dans le premier enchaînement, avec une monoplace arrêtée. Le suivi 2D affiche les rayons et le panneau mesure le moment de la détection, le freinage et l’évitement. **Cockpit** permet d’observer le même exercice avec les murs et l’éclairage nocturne.
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.

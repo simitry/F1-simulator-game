@@ -156,7 +156,7 @@ function lamps(track: CircuitTrack, stands: Group) {
     tops.setMatrixAt(index, dummy.matrix);
   });
   group.add(poles, tops);
-  return group;
+  return { group, positions };
 }
 
 export function buildScenery(track: CircuitTrack, night: boolean) {
@@ -164,6 +164,7 @@ export function buildScenery(track: CircuitTrack, night: boolean) {
   const terrain = buildTerrain(track);
   const height = terrain?.height ?? (() => 0);
   const stands = grandstands(track, night, height);
-  group.add(terrain?.mesh ?? ground(track, night), stands, night ? lamps(track, stands) : trees(track, stands, height));
-  return group;
+  const lighting = night ? lamps(track, stands) : undefined;
+  group.add(terrain?.mesh ?? ground(track, night), stands, lighting?.group ?? trees(track, stands, height));
+  return { group, lampPositions: lighting?.positions ?? [] };
 }
