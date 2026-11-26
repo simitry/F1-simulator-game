@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
-import type { SceneCamera } from './CameraManager';
+import type { SceneCamera } from './cameraViews';
 import type { createTrackScene } from './trackScene';
 import { estimatedTransmission } from './vehiclePresentation';
 
@@ -11,11 +11,11 @@ const cameraLabels: Record<SceneCamera, string> = {
   aerial: 'Vue aérienne',
 };
 
-const rpmFormat = new Intl.NumberFormat('fr-FR');
+const rpmFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
 function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boolean }) {
   const speed = Math.round(Math.hypot(vehicle.forward, vehicle.lateral) * 3.6);
-  const { gear, rpm } = estimatedTransmission(vehicle.forward);
+  const { gear, rpm } = estimatedTransmission(vehicle.forward, vehicle.throttle);
   return (
     <div className="scene-hud" aria-label="Télémétrie de la monoplace">
       <div className="scene-speed"><strong>{speed}</strong> <span>km/h</span></div>

@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 9.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 10.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -20,6 +20,8 @@ La phase 7 fournit quatre modèles entraînés sur les qualifications 2024. L’
 
 La phase 8 propose la carte 2D, le suivi 2D de dessus et trois caméras 3D sur les quatre circuits. Les cinq vues partagent le moteur, le chronométrage et le pilote actif.
 
+La phase 9 ajoute les profils sonores V8 et V10, les changements de rapport, les pneus, le vent et les impacts. Les volumes se règlent par catégorie et le diagnostic affiche les signaux du synthétiseur.
+
 | Phase | Livrable | Critère de passage |
 | --- | --- | --- |
 | **0 · Initialisation** | Git, React/TypeScript, CMake/C++17, Python, documentation et tests initiaux | Vérifier chaque environnement ou documenter son blocage. Effectuer l’essai FastF1 Monza si les prérequis le permettent. |
@@ -31,7 +33,7 @@ La phase 8 propose la carte 2D, le suivi 2D de dessus et trois caméras 3D sur l
 | **6 · Pilote de référence** | Pure Pursuit, PID, freinage anticipé, récupération et chronométrage | Trois tours consécutifs sans contact à Monza et récupération d’un départ décalé. |
 | **7 · Premier réseau** | Profils, clonage comportemental, export, inférence et inspecteur | Modèles évalués sur une séance tenue à l’écart. Décisions et tours vérifiés en simulation. Premier MVP. |
 | **8 · Cockpit 3D** | Pistes et monoplace low poly, cockpit, poursuite et vue aérienne | Continuité du pas, de la vitesse et du pilotage lors des changements de vue. |
-| 9 · Audio | Moteur V8, rapports, pneus et impacts | Vérifier la réponse aux valeurs et événements du moteur. |
+| **9 · Audio** | Moteurs V8 et V10, rapports, frottements, pneus, impacts et mixage | Signal et événements vérifiés avec Web Audio et le moteur de simulation. |
 | 10 · Plusieurs agents | Quatre agents, collisions et dépassements | Terminer une course avec des agents qui interagissent. Deuxième MVP. |
 | 11 · Météo et pneus | Humidité, adhérence et usure | Mesurer l’effet des conditions météo sur la conduite. |
 | 12 · Stratégie | Voie des stands, arrêts, pneus et diagnostic | Vérifier l’adaptation aux conditions et à l’usure. |

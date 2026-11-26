@@ -173,4 +173,15 @@ La piste 3D utilise les mêmes bords et voies de stands que la carte. Les vibreu
 - Chrome a ouvert les quatre circuits et les trois caméras 3D en développement et en production. L’essai de Monza a atteint le pas 600 à l’arrêt après des passages entre 2D et 3D. Les instantanés 3D correspondent au compteur moteur, y compris en pause et après un pas individuel.
 - La conduite au clavier fonctionne dans le cockpit. En production, le profil Verstappen a continué pendant les transitions 3D–2D–3D avec son inspecteur actif. Le test a vérifié le retour accessible à la carte quand WebGL 2 est indisponible et l’absence de débordement horizontal à 390 px.
 
-La phase 9 ajoutera les sons du moteur, de la transmission et des contacts.
+## Phase 9 · Audio dynamique
+
+Les profils atmosphériques V8 et V10 sont synthétisés par Web Audio. Les harmoniques évoluent avec le régime estimé et la charge. Les montées de rapport et les rétrogradages modifient brièvement le régime sonore et déclenchent un bruit mécanique. Le roulement, le vent et les crissements utilisent la vitesse, les angles de dérive estimés et l’effort de freinage. Les chocs et le frottement au contact suivent les impulsions du moteur C++.
+
+L’activation est volontaire. Le mixage permet le réglage général et l’isolement du moteur, des pneus, des contacts ou du vent. Le cockpit filtre les aigus et les vues externes atténuent le son avec la distance. Le profil et les volumes survivent à un changement de vue ou de circuit. Le son est coupé pendant la pause. [Modèle des signaux](PHYSICS.md)
+
+- `npm.cmd --prefix frontend test` a réussi avec sept tests, dont trois pour la synthèse et les événements audio. `npm.cmd --prefix frontend run build` a réussi.
+- Chrome a mesuré en développement et en production un signal moteur après le clic utilisateur, des changements de rapport pendant l’essai et un impact lors d’une conduite au clavier. Le volume zéro et la fin de l’essai coupent le signal. Le même contexte audio est utilisé après un passage entre carte et cockpit et un changement de circuit.
+- Le rendu Web Audio hors ligne a produit 206,7 Hz au ralenti, puis 629,2 Hz en V8 et 786,5 Hz en V10 à 22 m/s. Le crissement est plus marqué que le roulement seul. Un choc placé à droite donne une amplitude RMS 3,7 fois plus élevée à droite qu’à gauche. La rafale de test a conservé quatre sons courts, avec un pic inférieur à 0,20 pour des échantillons bornés à ±1.
+- `node simulation_core/tests/reference_driver.mjs` a reproduit les chronos de référence des quatre circuits.
+
+La phase 10 ajoutera les courses à plusieurs monoplaces.

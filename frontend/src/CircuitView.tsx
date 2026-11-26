@@ -1,22 +1,23 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { AudioControls, type RaceAudio } from './audio/AudioControls';
+import { AudioDiagnostics } from './audio/AudioDiagnostics';
 import { drawCircuit, type CircuitTrack } from './circuitMap';
 import { initialLayers } from './physics/diagnosticVectors';
 import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
 import { NeuralInspector } from './physics/NeuralInspector';
 import { SimulationControls } from './physics/SimulationControls';
 import { useSimulation } from './physics/useSimulation';
-import type { SceneCamera } from './scene/CameraManager';
+import type { CircuitCamera } from './scene/cameraViews';
 import { CircuitSceneView } from './scene/CircuitSceneView';
 
 const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 5;
 const LENGTH = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
-type CircuitCamera = 'map' | 'follow' | SceneCamera;
 const cameras: [CircuitCamera, string][] = [
   ['map', 'Carte 2D'], ['follow', 'Suivi 2D'], ['cockpit', 'Cockpit'], ['chase', 'Poursuite'], ['aerial', 'Aérienne'],
 ];
 
-export function CircuitView({ track }: { track: CircuitTrack }) {
+export function CircuitView({ track, audio }: { track: CircuitTrack; audio: RaceAudio }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<HTMLElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; pan: [number, number] }>(null);
@@ -28,11 +29,17 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
   const [vectorScale, setVectorScale] = useState(1);
-  const simulation = useSimulation(track);
+  const simulation = useSimulation(track, audio.observe);
   const { snapshot, history, reference } = simulation;
   const mapVisible = camera === 'map' || camera === 'follow';
   const focusOnReady = simulation.mode === 'manual' && simulation.playing;
   const diagnostics = showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined;
+  const { sync: syncAudio, reset: resetAudio } = audio;
+
+  useEffect(() => () => resetAudio(), [resetAudio]);
+  useEffect(() => {
+    syncAudio(snapshot, simulation.playing, camera);
+  }, [snapshot, simulation.playing, camera, syncAudio, audio.status]);
 
   function focusViewport() {
     viewportRef.current?.querySelector('canvas')?.focus({ preventScroll: true });
@@ -93,6 +100,9 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
             )}
             <button type="button" disabled={!snapshot} aria-pressed={showDiagnostics}
               onClick={() => setShowDiagnostics(!showDiagnostics)}>Diagnostic</button>
+            <button type="button" aria-pressed={audio.status === 'on'} onClick={audio.toggle}>
+              {audio.status === 'on' ? 'Couper le son' : audio.status === 'starting' ? 'Activation du son…' : 'Activer le son'}
+            </button>
           </div>
         </div>
       </div>
@@ -136,6 +146,7 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
         </figure>
         <div className="lap-results circuit-info">
           <SimulationControls simulation={simulation} focusViewport={focusViewport} />
+          <AudioControls audio={audio} />
           {showDiagnostics && <a className="diagnostic-jump" href="#diagnostics">Voir les mesures et les graphiques</a>}
           <h3>{track.name}</h3>
           <dl>
@@ -169,8 +180,11 @@ export function CircuitView({ track }: { track: CircuitTrack }) {
         </div>
       </div>
       {showDiagnostics && snapshot && (
-        <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers} reference={reference}
-          setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} perspective={!mapVisible} />
+        <>
+          <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers} reference={reference}
+            setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} perspective={!mapVisible} />
+          <AudioDiagnostics audio={audio} frame={snapshot} camera={camera} playing={simulation.playing} />
+        </>
       )}
       {snapshot && reference?.neural && (
         <NeuralInspector key={reference.neural.inference.driver} neural={reference.neural}

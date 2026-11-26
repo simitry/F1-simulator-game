@@ -30,7 +30,13 @@ Le frontend calcule les mêmes huit observations de courbure sur une grille de s
 
 `CircuitView` possède une seule instance de la simulation et choisit son rendu. Le suivi 2D centre la carte en aval de la monoplace à partir de son cap. La scène Three.js transforme les coordonnées est et nord en `(est, 0, −nord)`. Ses rubans de piste reprennent les deux anneaux de bord. Les caméras du cockpit, de poursuite et aérienne se positionnent dans le repère de la même monoplace.
 
-La scène 3D charge uniquement le circuit sélectionné. Elle dessine à chaque instantané ou changement de caméra et libère les ressources WebGL au retour à la carte. Les overlays consomment les rayons, les forces, les contacts et l’historique du moteur. Le volant et les roues avant suivent le braquage. La vitesse et les pédales proviennent de l’instantané. Le régime et le rapport affichés sont calculés à partir de la vitesse longitudinale, d’un rayon de roue de 0,345 m et de huit rapports fixes pour la présentation.
+La scène 3D charge uniquement le circuit sélectionné. Elle dessine à chaque instantané ou changement de caméra et libère les ressources WebGL au retour à la carte. Les overlays consomment les rayons, les forces, les contacts et l’historique du moteur. Le volant et les roues avant suivent le braquage. La vitesse et les pédales proviennent de l’instantané. Le cockpit et l’audio partagent une estimation du régime et du rapport fondée sur la vitesse longitudinale, l’accélérateur, un rayon de roue de 0,345 m et huit rapports fixes.
+
+## Audio
+
+L’explorateur crée un contexte Web Audio après activation volontaire. Le graphe conserve ses réglages lorsque la caméra ou la piste change. Il utilise trois oscillateurs et une source de bruit continue, avec jusqu’à quatre sons courts de rapport ou d’impact simultanés. Les automations lissent les paramètres du moteur et des frottements. Des gains par catégorie et un compresseur contrôlent le mixage. [Spécification Web Audio](https://www.w3.org/TR/webaudio-1.0/)
+
+Le rendu audio continu lit le dernier instantané publié. Les changements de rapport et les impacts sont observés à chaque pas physique, y compris lorsqu’une image couvre plusieurs pas. Les impacts utilisent le point de contact pour la stéréo, et le mixage reprend la distance de la caméra 3D à la voiture. Les vues 2D utilisent une distance d’écoute virtuelle. Le cockpit applique un filtre plus feutré, et la pause coupe le signal avec un fondu court.
 
 | Composant prévu | Responsabilité |
 | --- | --- |

@@ -1,7 +1,8 @@
 import { Mesh, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { circuitNames, loadCircuit, type CircuitId } from '../circuits';
-import { CameraManager, type SceneCamera } from './CameraManager';
+import { CameraManager } from './CameraManager';
+import type { SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
 import { buildTrackMeshes } from './trackMeshes';
 

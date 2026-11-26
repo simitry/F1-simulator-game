@@ -656,6 +656,59 @@ h2 {
   color: #8fdcff;
 }
 
+.audio-controls {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+}
+
+.audio-controls summary {
+  color: #8fdcff;
+  cursor: pointer;
+}
+
+.audio-selects {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.7rem 0;
+}
+
+.audio-selects select {
+  min-width: 0;
+  width: 100%;
+}
+
+.audio-level {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 1.25fr) minmax(0, 1fr) 3.15rem;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.45rem 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.audio-level input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: #8fdcff;
+}
+
+.audio-level span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-message {
+  color: #ffb2a4;
+}
+
+.audio-diagnostics {
+  margin-top: 0.75rem;
+}
+
 .neural-measures,
 .neural-network,
 .neural-profile {

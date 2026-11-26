@@ -83,6 +83,12 @@ Le réseau estime la vitesse historique `v`, la fraction d’accélérateur `a` 
 
 En suivi normal, le contrôleur peut limiter cette allure à l’intervalle de 70 % à 100 % de la vitesse calculée par les règles de référence. En récupération ou en cas d’arrêt, il reprend sa cible propre. Le réseau agit sur l’allure. Pure Pursuit assure le braquage et le moteur C++ calcule la dynamique. L’inspecteur affiche chaque correction.
 
+## Signaux de synthèse sonore
+
+Le régime estimé dérive de la vitesse longitudinale, du rayon de roue et du rapport sélectionné. Un ralenti dépendant de l’accélérateur évite une fréquence nulle à faible vitesse. Pour un moteur quatre temps, les impulsions sont modélisées à `RPM × cylindres / 120`. Les profils V8 et V10 modulent leurs harmoniques avec le régime et la charge estimée à partir de l’accélérateur et de l’effort de traction.
+
+Le bruit de roulement et le vent croissent avec la vitesse. Le crissement utilise les angles de dérive avant et arrière du modèle bicycle et l’effort de freinage publié. Les bruits de contact utilisent la norme de l’impulsion pour le choc et sa composante tangentielle pour le frottement. La surface sonore correspond à l’asphalte du modèle actuel. Ces estimations sont des paramètres du rendu, comme le régime et le rapport affichés dans le cockpit.
+
 ## Périmètre et essai Monza
 
 La géométrie de Monza fixe la pose initiale de l’essai natif. Le cap suit la corde formée par la position de départ et celle située 100 m en aval. Les commandes enchaînent six secondes d’accélération et quatre secondes de freinage. La comparaison géométrique est calculée après la simulation sur le centre de la voiture.

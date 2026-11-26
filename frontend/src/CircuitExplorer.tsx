@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useRaceAudio } from './audio/useRaceAudio';
 import { CircuitView } from './CircuitView';
 import { circuitNames, loadCircuit, type CircuitId } from './circuits';
 import type { CircuitTrack } from './circuitMap';
@@ -8,6 +9,7 @@ export function CircuitExplorer({ initial }: { initial: CircuitTrack }) {
   const [selected, setSelected] = useState(initial.id);
   const [error, setError] = useState(false);
   const request = useRef(0);
+  const audio = useRaceAudio();
 
   async function select(id: CircuitId) {
     const current = ++request.current;
@@ -35,7 +37,7 @@ export function CircuitExplorer({ initial }: { initial: CircuitTrack }) {
         </select>
       </label>
       {error && <p role="alert">Le tracé demandé est indisponible.</p>}
-      <CircuitView key={track.id} track={track} />
+      <CircuitView key={track.id} track={track} audio={audio} />
     </>
   );
 }

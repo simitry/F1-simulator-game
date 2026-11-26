@@ -4,7 +4,8 @@ import {
 } from 'three';
 import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
-import { CameraManager, type SceneCamera } from './CameraManager';
+import { CameraManager } from './CameraManager';
+import type { SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
 import { buildSceneDiagnostics } from './sceneDiagnostics';
 import { buildScenery } from './scenery';

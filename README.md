@@ -37,6 +37,8 @@ Choisir un **Profil de télémétrie**, puis cliquer sur **Pilote neuronal** pou
 
 **Carte 2D** affiche le circuit entier et **Suivi 2D** cadre la monoplace de dessus. **Cockpit**, **Poursuite** et **Aérienne** ouvrent les vues 3D. Le passage d’une vue à l’autre conserve la conduite et le chrono. Les flèches fonctionnent dans toutes les vues. Les pédales du cockpit reflètent les commandes appliquées et son rapport et son régime sont des estimations d’affichage. La 3D se charge à la demande dans un navigateur compatible WebGL 2. [Three.js WebGLRenderer](https://threejs.org/docs/pages/WebGLRenderer.html)
 
+Clique sur **Activer le son**, puis lance un essai ou démarre le pilotage. **Réglages audio** permet de choisir le V8 ou le V10, d’ajuster les volumes et d’isoler le moteur, les pneus, les contacts ou le vent. Le **Diagnostic** indique les changements de rapport, les impacts détectés et la fréquence utilisée par le synthétiseur.
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.

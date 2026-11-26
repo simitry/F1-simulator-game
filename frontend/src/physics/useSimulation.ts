@@ -27,7 +27,7 @@ function controls(mode: DirectMode, tick: number, keys: Set<string>): DriverInpu
   };
 }
 
-export function useSimulation(track: CircuitTrack) {
+export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnapshot) => void) {
   const pose = useMemo(() => startingPose(track), [track]);
   const keys = useRef(new Set<string>());
   const running = useRef(false);
@@ -77,6 +77,7 @@ export function useSimulation(track: CircuitTrack) {
     }
     engine.step(input);
     const next = engine.snapshot();
+    onStep?.(next);
     if (pilot) {
       pilot.drive(next);
       setReference(pilot.telemetry);
@@ -122,7 +123,7 @@ export function useSimulation(track: CircuitTrack) {
     }
     frameId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(frameId);
-  }, [engine, mode, playing]);
+  }, [engine, mode, playing, onStep]);
 
   function reset() {
     if (!engine) return false;
