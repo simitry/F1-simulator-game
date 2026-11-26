@@ -9,8 +9,8 @@ const LATERAL_ACCELERATION = 6;
 const PLANNED_BRAKING = 5;
 const TWO_PI = 2 * Math.PI;
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const wrap = (value: number, length: number) => (value % length + length) % length;
+export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+export const wrap = (value: number, length: number) => (value % length + length) % length;
 const angleDelta = (angle: number) => wrap(angle + Math.PI, TWO_PI) - Math.PI;
 const lerp = (a: number, b: number, weight: number) => a + (b - a) * weight;
 
@@ -145,6 +145,16 @@ export interface DriveOptions {
   limit: number;
 }
 
+export function pursuitSteering(state: VehicleSnapshot, target: Point, speed: number) {
+  const cosine = Math.cos(state.heading);
+  const sine = Math.sin(state.heading);
+  const rx = target[0] - state.x + state.rearAxle * cosine;
+  const ry = target[1] - state.y + state.rearAxle * sine;
+  const curvature = 2 * (-rx * sine + ry * cosine) / Math.max(1, rx * rx + ry * ry);
+  const wheelbase = state.frontAxle + state.rearAxle + 0.00068 * speed ** 2;
+  return clamp(Math.atan(wheelbase * curvature), -0.42, 0.42);
+}
+
 export class ReferenceDriver {
   private readonly track: CircuitTrack;
   private readonly neural?: NeuralRoute;
@@ -175,12 +185,41 @@ export class ReferenceDriver {
     };
   }
 
+  get completedTime() { return this.lapStarted; }
+
   private targetSpeed(station: number) {
     const distance = wrap(station, this.track.length_m);
     const stations = this.track.geometry.stations_m;
     const index = indexAt(stations, distance);
     const ratio = (distance - stations[index]) / (stations[index + 1] - stations[index]);
     return Math.sqrt(lerp(this.squaredSpeed[index], this.squaredSpeed[index + 1], ratio));
+  }
+
+  private clock(state: VehicleSnapshot, station: number) {
+    const { length_m: length } = this.track;
+    const increment = wrap(station - this.previousStation + length / 2, length) - length / 2;
+    this.progress += increment;
+    this.previousStation = station;
+    const { laps, lastLap, bestLap } = this.telemetry;
+    const crossed = this.progress >= (laps + 1) * length;
+    const lapTime = crossed
+      ? state.time - DECISION_SECONDS * (this.progress - (laps + 1) * length) / increment - this.lapStarted
+      : lastLap;
+    if (crossed && lapTime !== undefined) this.lapStarted += lapTime;
+    return { increment, laps: laps + Number(crossed), lastLap: lapTime,
+      bestLap: lapTime === undefined ? bestLap : Math.min(bestLap ?? Infinity, lapTime) };
+  }
+
+  observePit(state: VehicleSnapshot, station: number, target: Point, projection: Point, targetSpeed: number) {
+    if (state.tick % DECISION_TICKS !== 0 || state.tick === this.lastDecisionTick) return;
+    this.lastDecisionTick = state.tick;
+    const { laps, lastLap, bestLap } = this.clock(state, station);
+    this.stalledTime = 0;
+    this.integral = 0;
+    this.previousSpeed = Math.hypot(state.forward, state.lateral);
+    this.acceleration = 0;
+    this.telemetry = { station, laps, lastLap, bestLap, target, projection, targetSpeed,
+      progress: Math.max(0, this.progress), raceDistance: this.progress, lateralError: 0, headingError: 0, status: 'tracking' };
   }
 
   drive(state: VehicleSnapshot, options?: DriveOptions): DriverInput {
@@ -190,16 +229,7 @@ export class ReferenceDriver {
     this.lastDecisionTick = state.tick;
 
     const projected = projectPosition(this.track, state.x, state.y, this.previousStation);
-    const length = this.track.length_m;
-    const increment = wrap(projected.station - this.previousStation + length / 2, length) - length / 2;
-    this.progress += increment;
-    this.previousStation = projected.station;
-    const { laps, lastLap, bestLap } = this.telemetry;
-    const crossed = this.progress >= (laps + 1) * length;
-    const lapTime = crossed
-      ? state.time - DECISION_SECONDS * (this.progress - (laps + 1) * length) / increment - this.lapStarted
-      : lastLap;
-    if (crossed && lapTime !== undefined) this.lapStarted += lapTime;
+    const { increment, laps, lastLap, bestLap } = this.clock(state, projected.station);
 
     const speed = Math.hypot(state.forward, state.lateral);
     const headingError = angleDelta(state.heading - projected.heading);
@@ -219,13 +249,7 @@ export class ReferenceDriver {
       const angle = Math.atan2(ahead[1] - drawn[1], ahead[0] - drawn[0]);
       target = [drawn[0] - lane * Math.sin(angle), drawn[1] + lane * Math.cos(angle)];
     }
-    const cosine = Math.cos(state.heading);
-    const sine = Math.sin(state.heading);
-    const rx = target[0] - state.x + state.rearAxle * cosine;
-    const ry = target[1] - state.y + state.rearAxle * sine;
-    const curvature = 2 * (-rx * sine + ry * cosine) / Math.max(1, rx * rx + ry * ry);
-    const wheelbase = state.frontAxle + state.rearAxle + 0.00068 * speed ** 2;
-    const steering = clamp(Math.atan(wheelbase * curvature), -0.42, 0.42);
+    const steering = pursuitSteering(state, target, speed);
 
     const planned = this.targetSpeed(projected.station + 3 + speed * 0.16);
     let neural: NeuralTelemetry | undefined;
@@ -266,8 +290,7 @@ export class ReferenceDriver {
     };
     this.telemetry = {
       station: projected.station, progress: Math.max(0, this.progress), raceDistance: options ? this.progress : undefined,
-      laps: laps + Number(crossed),
-      lastLap: lapTime, bestLap: lapTime === undefined ? bestLap : Math.min(bestLap ?? Infinity, lapTime),
+      laps, lastLap, bestLap,
       targetSpeed, target, projection: projected.point, lateralError: projected.lateralError, headingError, status, neural,
     };
     return this.action;

@@ -6,6 +6,7 @@ import { initialLayers } from './physics/diagnosticVectors';
 import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
 import { NeuralInspector } from './physics/NeuralInspector';
 import { RaceStandings } from './physics/RaceStandings';
+import { StrategyPanel } from './physics/StrategyPanel';
 import { SimulationControls } from './physics/SimulationControls';
 import { useSimulation } from './physics/useSimulation';
 import { WeatherControls, WeatherDiagnostics } from './physics/WeatherPanel';
@@ -193,6 +194,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
             setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} perspective={!mapVisible} />
           <AudioDiagnostics audio={audio} frame={snapshot} camera={camera} playing={simulation.playing} />
           {weather && <WeatherDiagnostics weather={weather} tyres={snapshot.tyres} />}
+          {race && <StrategyPanel race={race} />}
         </>
       )}
       {snapshot && reference?.neural && (

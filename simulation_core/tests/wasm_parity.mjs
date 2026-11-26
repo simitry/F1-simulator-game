@@ -8,7 +8,7 @@ assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exéc
 
 const wasmBinary = await readFile(new URL('../../frontend/src/physics/generated/f1_engine.wasm', import.meta.url));
 const engine = await createModule({ wasmBinary });
-assert.equal(engine._f1_abi_version(), 4);
+assert.equal(engine._f1_abi_version(), 5);
 assert.equal(engine._f1_snapshot_size(), 79);
 assert.equal(engine._f1_create(NaN, 0, 0), 0);
 

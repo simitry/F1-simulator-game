@@ -8,7 +8,7 @@ L’API native de `SimulationEngine` reçoit la configuration initiale et une co
 
 `f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
 
-`f1_snapshot` écrit 79 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 4. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact, les rayons, ainsi que l’état de la gomme et de la surface sous la voiture. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois.
+`f1_snapshot` écrit 79 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 5. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact, les rayons, ainsi que l’état de la gomme et de la surface sous la voiture. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois.
 
 Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
 
@@ -29,6 +29,8 @@ Le frontend calcule les mêmes huit observations de courbure sur une grille de s
 ## Course
 
 `RaceSession` charge les quatre profils et leur attribue une place sur la grille simulée. Un appel WebAssembly avance les quatre monoplaces ensemble à chaque pas. Le C++ résout les contacts et attribue les intersections de rayons. Les règles de course limitent la vitesse de suivi et autorisent un changement de ligne lorsqu’un espace est libre. Le classement suit la distance projetée, puis le temps de passage à l’arrivée. Le changement de pilote suivi sélectionne l’instantané à afficher et à sonoriser.
+
+Chaque pilote de course possède un `StrategyAgent` évalué à 1 Hz. Il demande au C++ l’adhérence prévisionnelle du train actuel et des cinq gommes neuves. Une fois un arrêt décidé, `PitLane` pilote les raccordements et le passage aux stands à partir de la position physique. Le moteur reçoit les bords ouverts de la branche durant ce passage et retrouve les bords de la piste à la sortie. Le chronomètre reporte la position dans la voie sur l’anneau principal, avec un repère de passage au droit de la ligne. Les commandes de pédales et le remplacement de la gomme sont appliqués dans le moteur.
 
 ## Météo et pneumatiques
 

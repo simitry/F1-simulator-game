@@ -32,7 +32,7 @@ public:
     static constexpr int ray_count = 8;
 
     TrackLimits() = default;
-    TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right);
+    TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed = true);
 
     std::array<TrackRay, ray_count> sense(Vec2 position, double heading_rad) const;
     std::optional<TrackContact> contact(Vec2 from, Vec2 to, double radius_m) const;

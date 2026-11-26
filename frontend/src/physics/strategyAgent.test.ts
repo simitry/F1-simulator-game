@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { StrategyAgent } from './strategyAgent';
+import type { WeatherSnapshot } from './weatherTypes';
+
+function evaluate(water: number, wear: number, remaining: number, grip: number[]) {
+  const weather: WeatherSnapshot = { time: 200, air: 18, track: 24, humidity: 0.8, wind: 3,
+    rain: water, water, visibility: 1, zones: [] };
+  return new StrategyAgent().evaluate({ time: weather.time, weather, water, wear, slip: 0.04,
+    nextEntry: 0.04, remaining, lapEstimate: 220, pitLoss: 22, trafficLoss: 1.5,
+    preview: () => Float64Array.from(grip) });
+}
+
+describe('stratégie de pneus', () => {
+  it('garde les gommes récentes sur le sec, puis change une gomme usée', () => {
+    expect(evaluate(0, 0.05, 2, [0.95, 1.02, 0.96, 0.91, 0.93, 0.87]).choice.action).not.toBe('pit');
+    expect(evaluate(0, 0.8, 2, [0.62, 1.02, 0.96, 0.91, 0.93, 0.87]).choice.compound).toBe(0);
+  });
+
+  it('évalue les changements selon l’adhérence prévue et le temps restant', () => {
+    const grip = [0.41, 0.47, 0.45, 0.44, 0.75, 0.83];
+    expect(evaluate(0.8, 0.21, 1.6, grip).choice.compound).toBe(4);
+    expect(evaluate(0.42, 0.24, 2, [0.57, 0.73, 0.71, 0.70, 0.87, 0.84]).choice.compound).toBe(3);
+    expect(evaluate(0.8, 0.21, 0.10, grip).options.every(({ action }) => action !== 'pit')).toBe(true);
+  });
+});

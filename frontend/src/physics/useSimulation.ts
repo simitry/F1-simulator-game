@@ -50,6 +50,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const [modelError, setModelError] = useState<string>();
   const [weatherSetup, setWeatherSetup] = useState(defaultWeather);
   const [weather, setWeather] = useState<WeatherSnapshot>();
+  const [raceLaps, setRaceLaps] = useState(1);
 
   useEffect(() => {
     let cancelled = false;
@@ -224,7 +225,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     setModelError(undefined);
     try {
       const { RaceSession } = await import('./raceSession');
-      const session = await RaceSession.create(track);
+      const session = await RaceSession.create(track, raceLaps);
       if (modelRequest.current !== request || !reset() || !prepareWeather(engine, session)) {
         session.dispose();
         return;
@@ -262,7 +263,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
 
   return {
     snapshot, history, reference, trackLength: track.length_m, ready: Boolean(engine), mode, playing, error, reset, start,
-    loadingModel, modelError, startNeural, startRace, race: raceView,
+    loadingModel, modelError, startNeural, startRace, race: raceView, raceLaps, setRaceLaps,
     weather, weatherSetup, setWeatherSetup,
     finished: mode === 'race' ? raceView?.finished === true : mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
     selectDriver(code: DriverCode) {

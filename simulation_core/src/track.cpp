@@ -20,12 +20,13 @@ Vec2 advance(Vec2 start, Vec2 direction, double distance)
 
 } // namespace
 
-TrackLimits::TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right)
+TrackLimits::TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed)
 {
     edges_.reserve(left.size() + right.size());
     for (const auto* loop : {&left, &right}) {
-        if (loop->size() < 4 || loop->front().x != loop->back().x || loop->front().y != loop->back().y) {
-            throw std::invalid_argument("Un bord doit former un anneau fermé.");
+        if (loop->size() < (closed ? 4u : 2u)
+            || (closed && (loop->front().x != loop->back().x || loop->front().y != loop->back().y))) {
+            throw std::invalid_argument("Bord de piste invalide.");
         }
         for (std::size_t index = 1; index < loop->size(); ++index) {
             const Vec2 a = (*loop)[index - 1];

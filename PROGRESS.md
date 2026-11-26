@@ -206,4 +206,9 @@ Le modèle C++ équipe chaque voiture de son composé, avec température, usure,
 - Avec une pluie personnalisée et la gomme Pluie à Monza, Chrome a enregistré quatre arrivées et six dépassements en développement et sur le build de production. Norris a gagné en 229,1 s simulées. L’eau moyenne est passée d’environ 45 % à 82 %. La pause, le diagnostic, la pluie en 3D, le rejeu de Spa et l’affichage à 390 px ont été vérifiés.
 - En conditions sèches avec la gomme Medium, les quatre pilotes ont terminé sur chacun des quatre circuits dans Chrome. Les courses ont compté six dépassements à Monza, huit à Spa-Francorchamps, six à Silverstone et six à Jeddah.
 
-La phase 12 portera sur les stands et les stratégies.
+## Phase 12 · Stratégie et arrêts aux stands
+
+La course conserve la grille de quatre pilotes et propose 1, 2, 3 ou 5 tours. Chaque pilote évalue son rythme et cinq changements de composé à partir de l’adhérence prévue, de l’usure, du trafic et du temps restant. La voie des stands est pilotée avec les pédales et le braquage, sous les collisions du moteur. Le panneau Stratégie affiche les hypothèses, les coûts et les événements datés.
+
+- Sous une pluie personnalisée à 82 %, tous les pilotes sont partis en Medium, ont pris un train Pluie et ont terminé deux tours sur chacun des quatre circuits. Chaque service a duré 2,8 s simulées. Les vingt événements par course couvrent la décision, l’entrée, l’immobilisation, la remise en mouvement et la jonction.
+- Les tests frontend couvrent la préférence pour les Intermédiaires sur une piste moins mouillée, les Pluie en forte averse, le renouvellement d’une gomme usée sur le sec et la prise en compte du temps restant. Les tests C++ et la parité WebAssembly couvrent le moteur physique.

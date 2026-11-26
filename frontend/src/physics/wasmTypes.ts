@@ -10,7 +10,7 @@ export interface PhysicsModule {
   _f1_step(handle: number, throttle: number, brake: number, steering: number): number;
   _f1_snapshot(handle: number): number;
   _f1_track_buffer(handle: number, leftCount: number, rightCount: number): number;
-  _f1_set_track(handle: number): number;
+  _f1_set_track(handle: number, open: number): number;
   _f1_group_commands(first: number): number;
   _f1_group_step(first: number, second: number, third: number, fourth: number): number;
   _f1_weather_create(cells: number, mode: number, seed: number, rain: number): number;
@@ -21,6 +21,7 @@ export interface PhysicsModule {
   _f1_weather_apply(weather: number, car: number, zone: number): number;
   _f1_weather_snapshot(weather: number): number;
   _f1_tyre_set(car: number, compound: number): number;
+  _f1_tyre_grips(car: number, water: number, speed: number): number;
 }
 
 export interface VehiclePose {

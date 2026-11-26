@@ -1,6 +1,7 @@
 import { driverNames, type DriverCode } from './neuralRoute';
 import type { RaceView } from './raceSession';
 import { raceGrid } from './raceTactics';
+import { compounds } from './weatherTypes';
 
 const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 
@@ -12,9 +13,9 @@ export function RaceStandings({ race, onFocus }: { race: RaceView; onFocus: (cod
   const closing = focus && opponent ? focus.frame.forward - opponent.frame.forward : 0;
   return (
     <section className="race-standings" aria-labelledby="race-heading">
-      <h3 id="race-heading">Course simulée · 1 tour</h3>
+      <h3 id="race-heading">Course simulée · {race.laps} tour{race.laps > 1 && 's'}</h3>
       <table>
-        <thead><tr><th scope="col">Pos.</th><th scope="col">Pilote suivi</th><th scope="col">Écart / temps</th></tr></thead>
+        <thead><tr><th scope="col">Pos.</th><th scope="col">Pilote suivi</th><th scope="col">Arrêts</th><th scope="col">Écart / temps</th></tr></thead>
         <tbody>
           {race.entries.map((car) => (
             <tr key={car.code} data-driver={car.code} data-tick={car.frame.tick}>
@@ -25,7 +26,8 @@ export function RaceStandings({ race, onFocus }: { race: RaceView; onFocus: (cod
                   <span aria-hidden="true" style={{ backgroundColor: car.color }} />{car.code}
                 </button>
               </th>
-              <td>{car.finish === undefined ? car.rank === 1 ? 'En tête' : `+${numbers.format(car.gap)} m`
+              <td data-stops={car.stops} title={car.frame.tyres ? compounds[car.frame.tyres.compound] : undefined}>{car.stops}</td>
+              <td>{car.retired ? 'Abandon' : car.finish === undefined ? car.rank === 1 ? 'En tête' : `+${numbers.format(car.gap)} m`
                 : `${numbers.format(car.finish)} s`}</td>
             </tr>
           ))}
@@ -33,7 +35,7 @@ export function RaceStandings({ race, onFocus }: { race: RaceView; onFocus: (cod
       </table>
       <p className="simulation-hint">
         {race.overtakes} dépassement{race.overtakes !== 1 && 's'}
-        {' · '}{focus?.action}
+        {' · '}{focus?.pit ?? focus?.action}
       </p>
       {ahead && opponent && (
         <p className="simulation-hint">

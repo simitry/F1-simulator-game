@@ -90,6 +90,7 @@ public:
     void set_track(TrackLimits limits);
     void set_surface(std::optional<SurfaceReading> conditions);
     void set_compound(Compound compound);
+    std::array<double, 6> preview_grip(double water, double speed_mps) const;
     void step(DriverInput input);
     static void step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count);
 

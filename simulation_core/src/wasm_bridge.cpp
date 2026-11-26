@@ -10,7 +10,7 @@
 
 namespace {
 
-constexpr int abi_version = 4;
+constexpr int abi_version = 5;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
@@ -27,6 +27,7 @@ struct Context {
     std::vector<double> track_points;
     std::size_t left_count = 0;
     std::array<double, 12> commands{};
+    std::array<double, 6> grip_preview{};
 };
 
 struct WeatherContext {
@@ -65,7 +66,7 @@ double* f1_track_buffer(Context* context, unsigned int left, unsigned int right)
     }
 }
 
-int f1_set_track(Context* context)
+int f1_set_track(Context* context, int open)
 {
     if (!context || context->track_points.empty()) return 0;
     try {
@@ -78,12 +79,19 @@ int f1_set_track(Context* context)
             auto& border = index < context->left_count ? left : right;
             border.push_back({context->track_points[2 * index], context->track_points[2 * index + 1]});
         }
-        context->engine.set_track(f1::TrackLimits(left, right));
+        context->engine.set_track(f1::TrackLimits(left, right, !open));
         std::vector<double>().swap(context->track_points);
         return 1;
     } catch (...) {
         return 0;
     }
+}
+
+const double* f1_tyre_grips(Context* car, double water, double speed)
+{
+    if (!car || !std::isfinite(water) || !std::isfinite(speed)) return nullptr;
+    car->grip_preview = car->engine.preview_grip(water, speed);
+    return car->grip_preview.data();
 }
 
 int f1_reset(Context* context, double x, double y, double heading)

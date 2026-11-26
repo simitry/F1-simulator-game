@@ -39,7 +39,7 @@ Choisir un **Profil de télémétrie**, puis cliquer sur **Pilote neuronal** pou
 
 Clique sur **Activer le son**, puis lance un essai ou démarre le pilotage. **Réglages audio** permet de choisir le V8 ou le V10, d’ajuster les volumes et d’isoler le moteur, les pneus, les contacts ou le vent. Le **Diagnostic** indique les changements de rapport, les impacts détectés et la fréquence utilisée par le synthétiseur.
 
-**Course à 4** lance un tour avec les profils Verstappen, Hamilton, Leclerc et Norris. Le classement affiche les écarts puis les temps d’arrivée. Clique sur un pilote du classement pour le suivre dans la carte ou depuis son cockpit.
+Choisis **Durée de course**, puis lance **Course à 4** avec les profils Verstappen, Hamilton, Leclerc et Norris. Le classement affiche les écarts, les arrêts et les temps d’arrivée. Clique sur un pilote pour le suivre dans la carte ou depuis son cockpit. Avec météo et pneus actifs, les pilotes décident de leur rythme et de leurs changements de gomme. **Diagnostic** détaille les coûts et affiche le journal des stands.
 
 Ouvre **Météo et pneus** avant de partir pour choisir le scénario et le composé. Le réglage couvre le sec, la piste humide, la pluie évolutive, la pluie personnalisée et le rejeu OpenF1. **Diagnostic** affiche l’eau par portion, la température, l’adhérence, la dérive et l’usure. Le scénario **Référence · adhérence fixe** permet de rejouer les essais des phases précédentes.
 

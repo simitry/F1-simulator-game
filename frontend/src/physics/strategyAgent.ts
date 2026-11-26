@@ -1,0 +1,71 @@
+import { clamp } from './referenceDriver';
+import type { WeatherSnapshot } from './weatherTypes';
+
+export interface StrategyOption {
+  action: 'continue' | 'manage' | 'push' | 'pit';
+  compound?: number;
+  cost: number;
+}
+
+export interface StrategyDecision {
+  time: number;
+  options: StrategyOption[];
+  choice: StrategyOption;
+  water: number;
+  forecast: number;
+  wear: number;
+  remaining: number;
+  lapEstimate: number;
+  pitLoss: number;
+  trafficLoss: number;
+}
+
+interface StrategyInput {
+  time: number;
+  weather: WeatherSnapshot;
+  water: number;
+  wear: number;
+  slip: number;
+  nextEntry: number;
+  remaining: number;
+  lapEstimate: number;
+  pitLoss: number;
+  trafficLoss: number;
+  preview: (water: number, speed: number) => Float64Array;
+}
+
+export class StrategyAgent {
+  private sample?: { time: number; water: number; trend: number };
+
+  evaluate(input: StrategyInput): StrategyDecision {
+    const { time, weather, wear, slip, nextEntry, remaining, lapEstimate, pitLoss, trafficLoss } = input;
+    const water = 0.74 * weather.water + 0.26 * input.water;
+    const previous = this.sample;
+    const trend = previous && time > previous.time
+      ? 0.83 * previous.trend + 0.17 * (water - previous.water) / (time - previous.time) : 0;
+    this.sample = { time, water, trend };
+    const forecast = clamp(water + clamp(25 * trend, -0.14, 0.14), 0, 1);
+    const grip = input.preview(forecast, 42);
+    const horizon = Math.min(2, remaining);
+    const beforeEntry = Math.min(nextEntry, horizon);
+    const afterEntry = horizon - beforeEntry;
+    const loss = (value: number) => lapEstimate * (1 / Math.sqrt(value) - 1) * 0.68;
+    const baseline = horizon * lapEstimate;
+    const degradation = horizon * lapEstimate * (0.07 * wear ** 2 + 0.05 * Math.max(0, slip - 0.07));
+    const normal = baseline + horizon * loss(grip[0]) + degradation;
+    const options: StrategyOption[] = [
+      { action: 'continue', cost: normal },
+      { action: 'manage', cost: normal + horizon * lapEstimate * (0.035 - 0.067 * wear - 0.084 * Math.max(0, forecast - 0.35)) },
+      { action: 'push', cost: normal + horizon * lapEstimate * (-0.018 + 0.058 * wear + 0.16 * forecast) + trafficLoss },
+    ];
+    if (afterEntry > 0.12) {
+      for (let compound = 0; compound < 5; compound++) {
+        const longevity = [1.5, 0.6, 0.1, 0.9, 1.2][compound] * afterEntry ** 2;
+        options.push({ action: 'pit', compound, cost: baseline + pitLoss + trafficLoss + 2.5
+          + beforeEntry * loss(grip[0]) + afterEntry * loss(grip[compound + 1]) + longevity });
+      }
+    }
+    const choice = options.reduce((best, option) => option.cost < best.cost ? option : best);
+    return { time, options, choice, water, forecast, wear, remaining, lapEstimate, pitLoss, trafficLoss };
+  }
+}

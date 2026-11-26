@@ -268,6 +268,20 @@ void SimulationEngine::set_compound(Compound compound)
     tyre_.reset(compound);
 }
 
+std::array<double, 6> SimulationEngine::preview_grip(double water, double speed_mps) const
+{
+    SurfaceReading reading;
+    reading.water = std::clamp(water, 0.0, 1.0);
+    std::array<double, 6> result{};
+    result[0] = tyre_.grip(reading, speed_mps);
+    for (std::size_t i = 1; i < result.size(); ++i) {
+        TyreModel fresh;
+        fresh.reset(static_cast<Compound>(i - 1));
+        result[i] = fresh.grip(reading, speed_mps);
+    }
+    return result;
+}
+
 void SimulationEngine::step(DriverInput input)
 {
     auto* engine = this;

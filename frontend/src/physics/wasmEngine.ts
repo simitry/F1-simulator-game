@@ -12,7 +12,7 @@ let runtime: Promise<PhysicsModule> | undefined;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 4 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 5 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -43,7 +43,7 @@ export class WasmEngine {
     }
   }
 
-  private loadTrack({ left_boundary, right_boundary }: CircuitTrack['geometry']) {
+  loadTrack({ left_boundary, right_boundary }: Pick<CircuitTrack['geometry'], 'left_boundary' | 'right_boundary'>, open = false) {
     const buffer = this.module._f1_track_buffer(this.handle, left_boundary.length, right_boundary.length);
     if (!buffer) throw new Error('Les limites de piste n’ont pas pu être chargées.');
     const heap = this.module.HEAPF64;
@@ -54,7 +54,7 @@ export class WasmEngine {
         heap[index++] = y;
       }
     }
-    if (!this.module._f1_set_track(this.handle)) throw new Error('Géométrie des limites invalide.');
+    if (!this.module._f1_set_track(this.handle, Number(open))) throw new Error('Géométrie des limites invalide.');
   }
 
   dispose() {
@@ -97,6 +97,13 @@ export class WasmEngine {
 
   setTyres(compound: number) {
     if (!this.module._f1_tyre_set(this.handle, compound)) throw new Error('Composé indisponible.');
+  }
+
+  previewGrip(water: number, speed: number) {
+    const pointer = this.module._f1_tyre_grips(this.handle, water, speed);
+    if (!pointer) throw new Error('Prévision d’adhérence indisponible.');
+    const index = pointer / Float64Array.BYTES_PER_ELEMENT;
+    return this.module.HEAPF64.slice(index, index + 6);
   }
 
   setWeather(weather: WasmWeather | null, zone: number) {

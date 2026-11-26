@@ -33,13 +33,13 @@ export class WeatherSession {
     for (const car of cars) car.setTyres(this.compound);
   }
 
-  step(cars: readonly WasmEngine[], frames: readonly VehicleSnapshot[]) {
+  step(cars: readonly WasmEngine[], frames: readonly VehicleSnapshot[], pitStations?: (number | undefined)[]) {
     const seed = (this.track.start_line ?? this.track.control_line).s_m;
     const zones = cars.map((car, i) => {
       const frame = frames[i];
-      const point = projectPosition(this.track, frame.x, frame.y, this.stations.get(car) ?? seed);
-      this.stations.set(car, point.station);
-      return Math.min(this.model.zones - 1, Math.floor(point.station / this.track.length_m * this.model.zones));
+      const station = pitStations?.[i] ?? projectPosition(this.track, frame.x, frame.y, this.stations.get(car) ?? seed).station;
+      this.stations.set(car, station);
+      return Math.min(this.model.zones - 1, Math.floor(station / this.track.length_m * this.model.zones));
     });
     this.model.step(zones);
     cars.forEach((car, i) => car.setWeather(this.model, zones[i]));

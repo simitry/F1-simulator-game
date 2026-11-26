@@ -469,6 +469,9 @@ h2 {
 }
 
 .race-standings h3 { margin: 0; }
+.race-length { margin: 0.5rem 0 0.65rem; }
+.strategy-panel { margin-top: 0.75rem; }
+.strategy-panel summary { cursor: pointer; color: #8fdcff; margin-top: 0.65rem; }
 
 .race-standings button {
   display: inline-flex;
