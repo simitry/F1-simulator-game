@@ -92,6 +92,35 @@ interface Projection {
   point: Point;
 }
 
+export function projectPosition(track: CircuitTrack, x: number, y: number, stationHint: number): Projection {
+  const { centerline, stations_m: stations } = track.geometry;
+  const segmentHint = indexAt(stations, wrap(stationHint, track.length_m));
+  const count = centerline.length - 1;
+  let nearest: Projection | undefined;
+  let nearestDistance = Infinity;
+  for (let offset = -12; offset <= 12; offset++) {
+    const segment = (segmentHint + offset + count) % count;
+    const [ax, ay] = centerline[segment];
+    const [bx, by] = centerline[segment + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSquared = dx * dx + dy * dy;
+    const weight = clamp(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0, 1);
+    const px = ax + weight * dx;
+    const py = ay + weight * dy;
+    const distance = (x - px) ** 2 + (y - py) ** 2;
+    if (distance >= nearestDistance) continue;
+    nearestDistance = distance;
+    nearest = {
+      segment, station: lerp(stations[segment], stations[segment + 1], weight),
+      heading: Math.atan2(dy, dx), lateralError: (dx * (y - py) - dy * (x - px)) / Math.sqrt(lengthSquared),
+      point: [px, py],
+    };
+  }
+  if (!nearest) throw new Error('La position n’a pas pu être projetée sur le tracé.');
+  return nearest;
+}
+
 export type DriverStatus = 'tracking' | 'recovering' | 'blocked';
 
 export interface ReferenceTelemetry {
@@ -121,7 +150,6 @@ export class ReferenceDriver {
   private readonly neural?: NeuralRoute;
   private readonly start: number;
   private readonly squaredSpeed: number[];
-  private segment: number;
   private previousStation: number;
   private lastDecisionTick = -1;
   private progress = 0;
@@ -138,7 +166,6 @@ export class ReferenceDriver {
     this.neural = neural;
     this.start = (track.start_line ?? track.control_line).s_m;
     this.previousStation = wrap(this.start + (gridDistance ?? 0), track.length_m);
-    this.segment = indexAt(track.geometry.stations_m, this.previousStation);
     this.progress = gridDistance ?? 0;
     this.squaredSpeed = speedProfile(track);
     const point = pointAt(track, this.start);
@@ -146,35 +173,6 @@ export class ReferenceDriver {
       station: this.previousStation, progress: 0, raceDistance: gridDistance, laps: 0, targetSpeed: 0, target: point, projection: point,
       lateralError: 0, headingError: 0, status: 'tracking',
     };
-  }
-
-  private project(x: number, y: number): Projection {
-    const { centerline, stations_m: stations } = this.track.geometry;
-    const count = centerline.length - 1;
-    let nearest: Projection | undefined;
-    let nearestDistance = Infinity;
-    // Rester sur la branche suivie aux chicanes et lorsque deux portions se côtoient.
-    for (let offset = -12; offset <= 12; offset++) {
-      const segment = (this.segment + offset + count) % count;
-      const [ax, ay] = centerline[segment];
-      const [bx, by] = centerline[segment + 1];
-      const dx = bx - ax;
-      const dy = by - ay;
-      const lengthSquared = dx * dx + dy * dy;
-      const weight = clamp(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0, 1);
-      const px = ax + weight * dx;
-      const py = ay + weight * dy;
-      const distance = (x - px) ** 2 + (y - py) ** 2;
-      if (distance >= nearestDistance) continue;
-      nearestDistance = distance;
-      nearest = {
-        segment, station: lerp(stations[segment], stations[segment + 1], weight),
-        heading: Math.atan2(dy, dx), lateralError: (dx * (y - py) - dy * (x - px)) / Math.sqrt(lengthSquared),
-        point: [px, py],
-      };
-    }
-    if (!nearest) throw new Error('La position n’a pas pu être projetée sur le tracé.');
-    return nearest;
   }
 
   private targetSpeed(station: number) {
@@ -191,9 +189,8 @@ export class ReferenceDriver {
     }
     this.lastDecisionTick = state.tick;
 
-    const projected = this.project(state.x, state.y);
+    const projected = projectPosition(this.track, state.x, state.y, this.previousStation);
     const length = this.track.length_m;
-    this.segment = projected.segment;
     const increment = wrap(projected.station - this.previousStation + length / 2, length) - length / 2;
     this.progress += increment;
     this.previousStation = projected.station;
@@ -251,6 +248,10 @@ export class ReferenceDriver {
       const capped = Math.min(targetSpeed * options.pace, options.limit);
       if (neural && capped < targetSpeed - 0.01) neural.correction = 'race';
       targetSpeed = capped;
+    }
+    if (state.tyres && state.tyres.grip < 1 && status !== 'blocked') {
+      targetSpeed *= Math.sqrt(state.tyres.grip);
+      if (neural && status === 'tracking') neural.correction = 'grip';
     }
     const error = targetSpeed - speed;
     this.integral = Math.abs(error) > 10 ? 0 : clamp(this.integral + error * DECISION_SECONDS, -8, 8);

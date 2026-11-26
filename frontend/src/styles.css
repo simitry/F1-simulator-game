@@ -486,6 +486,45 @@ h2 {
 .race-standings button[aria-pressed='true'] { border-color: #8fdcff; color: #8fdcff; }
 .race-standings button span { width: 0.46rem; height: 0.46rem; border-radius: 50%; }
 
+.weather-controls {
+  margin: 0 0 0.85rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+}
+
+.weather-controls summary { color: #8fdcff; cursor: pointer; }
+.weather-options { display: grid; gap: 0.45rem; margin-top: 0.6rem; }
+.weather-options select, .weather-options input { min-width: 0; width: 100%; box-sizing: border-box; }
+.weather-options input { accent-color: #8fdcff; }
+.weather-options input[type='number'] {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: inherit;
+}
+
+.weather-controls p { margin: 0.45rem 0 0; }
+.weather-diagnostics { margin-top: 0.75rem; }
+.weather-measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.6rem 1.3rem; }
+
+.weather-zone-list { display: flex; gap: 0.12rem; }
+.weather-zone-list span { flex: 1; min-width: 0; height: 0.55rem; border-radius: 0.14rem; }
+
+.scene-rain {
+  position: absolute;
+  inset: -40px 0 0;
+  background-image: repeating-linear-gradient(105deg, transparent 0 32px, #a3d9fa9c 33px, transparent 35px 56px);
+  background-size: 102px 43px;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-rain { animation: rain-fall 650ms linear infinite; }
+  @keyframes rain-fall { to { background-position: -102px 86px; } }
+}
+
 .diagnostics {
   margin-top: 1.2rem;
   padding: clamp(0.75rem, 2vw, 1.25rem);

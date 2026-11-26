@@ -1,3 +1,5 @@
+import type { TyreSnapshot } from './weatherTypes';
+
 export interface PhysicsModule {
   HEAPF64: Float64Array;
   _f1_abi_version(): number;
@@ -11,6 +13,14 @@ export interface PhysicsModule {
   _f1_set_track(handle: number): number;
   _f1_group_commands(first: number): number;
   _f1_group_step(first: number, second: number, third: number, fourth: number): number;
+  _f1_weather_create(cells: number, mode: number, seed: number, rain: number): number;
+  _f1_weather_destroy(weather: number): void;
+  _f1_weather_records(weather: number, count: number): number;
+  _f1_weather_use_records(weather: number): number;
+  _f1_weather_step(weather: number, a: number, b: number, c: number, d: number): void;
+  _f1_weather_apply(weather: number, car: number, zone: number): number;
+  _f1_weather_snapshot(weather: number): number;
+  _f1_tyre_set(car: number, compound: number): number;
 }
 
 export interface VehiclePose {
@@ -68,6 +78,7 @@ export interface VehicleSnapshot extends VehiclePose, DriverInput {
   collisionRadius: number;
   collisionCount: number;
   vehicleContactCount: number;
+  tyres?: TyreSnapshot;
   contact?: TrackContact;
   rays: TrackRay[];
 }

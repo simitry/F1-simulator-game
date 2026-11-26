@@ -3,6 +3,7 @@ import type { DiagnosticLayers } from './physics/diagnosticVectors';
 import type { ReferenceTelemetry } from './physics/referenceDriver';
 import type { RaceView } from './physics/raceSession';
 import type { VehicleSnapshot } from './physics/wasmTypes';
+import type { WeatherSnapshot } from './physics/weatherTypes';
 
 export type Point = readonly number[];
 
@@ -52,6 +53,7 @@ export interface MapView {
   vehicle?: VehicleSnapshot;
   follow?: boolean;
   race?: RaceView;
+  weather?: WeatherSnapshot;
   diagnostics?: { layers: DiagnosticLayers; history: VehicleSnapshot[]; scale: number; reference?: ReferenceTelemetry };
 }
 
@@ -121,6 +123,20 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   const showColliders = view.diagnostics?.layers.boundaries;
   line(geometry.left_boundary, showColliders ? '#ffd08a' : '#cbe5de', showColliders ? 1.5 : 1);
   line(geometry.right_boundary, showColliders ? '#ffd08a' : '#cbe5de', showColliders ? 1.5 : 1);
+  const zones = view.weather?.zones;
+  if (zones?.some((zone) => zone.water >= 0.02)) {
+    let first = 0;
+    for (const [i, zone] of zones.entries()) {
+      const last = track.length_m * (i + 1) / zones.length;
+      let end = first;
+      while (end < geometry.centerline.length - 1 && geometry.stations_m[end] < last) end++;
+      if (end > first && zone.water >= 0.02) {
+        line(geometry.centerline.slice(first, end + 1), `rgb(112 181 255 / ${0.22 + zone.water * 0.67})`,
+          Math.max(2, Math.min(7, 0.6 * geometry.width_m * scale)));
+      }
+      first = end;
+    }
+  }
   if (view.showCenter) line(geometry.centerline, '#71dbc2', 1.4, [5, 4]);
   if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
 

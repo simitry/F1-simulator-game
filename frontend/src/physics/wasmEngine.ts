@@ -2,8 +2,9 @@ import createModule from './generated/f1_engine.mjs';
 import wasmUrl from './generated/f1_engine.wasm?url';
 import type { CircuitTrack } from '../circuitMap';
 import type { DriverInput, PhysicsModule, VehiclePose, VehicleSnapshot } from './wasmTypes';
+import type { WeatherSnapshot } from './weatherTypes';
 
-const SNAPSHOT_SIZE = 71;
+const SNAPSHOT_SIZE = 79;
 const RAY_OFFSET = 37;
 const RACE_OFFSET = 61;
 let runtime: Promise<PhysicsModule> | undefined;
@@ -11,7 +12,7 @@ let runtime: Promise<PhysicsModule> | undefined;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 3 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 4 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -90,6 +91,18 @@ export class WasmEngine {
     }
   }
 
+  createWeather(zones: number, mode: number, seed: number, rain: number) {
+    return new WasmWeather(this.module, zones, mode, seed, rain);
+  }
+
+  setTyres(compound: number) {
+    if (!this.module._f1_tyre_set(this.handle, compound)) throw new Error('Composé indisponible.');
+  }
+
+  setWeather(weather: WasmWeather | null, zone: number) {
+    if (!this.module._f1_weather_apply(weather?.handle ?? 0, this.handle, zone)) throw new Error('Surface indisponible.');
+  }
+
   snapshot(): VehicleSnapshot {
     const ptr = this.module._f1_snapshot(this.handle);
     if (!ptr) throw new Error('Instantané WebAssembly indisponible.');
@@ -106,11 +119,48 @@ export class WasmEngine {
         opponent: opponent < 0 ? undefined : opponent });
     }
     const [contactOpponent, vehicleContactCount] = values.subarray(RACE_OFFSET);
+    const [surface, water, compound, temperature, wear, age, grip, slip] = values.subarray(71);
+    const tyres = surface ? { water, compound, temperature, wear, age, grip, slip } : undefined;
     const contact = hit ? { x: contactX, y: contactY, normalX, normalY, penetration, impulseX, impulseY,
       opponent: contactOpponent < 0 ? undefined : contactOpponent } : undefined;
     return { tick, time, x, y, heading, forward, lateral, yawRate, throttle, brake, steering,
       driveForce, brakeForce, drag, rolling, downforce, forceX, forceY, accelerationX, accelerationY,
       dragY, rollingY, frontTyreX, frontTyreY, rearTyreY, frontAxle, rearAxle, collisionRadius, collisionCount,
-      vehicleContactCount, contact, rays };
+      vehicleContactCount, contact, rays, tyres };
+  }
+}
+
+export class WasmWeather {
+  readonly handle: number;
+
+  constructor(private readonly module: PhysicsModule, readonly zones: number, mode: number, seed: number, rain: number) {
+    this.handle = module._f1_weather_create(zones, mode, seed, rain);
+    if (!this.handle) throw new Error('Météo indisponible.');
+  }
+
+  dispose() {
+    this.module._f1_weather_destroy(this.handle);
+  }
+
+  load(records: number[][]) {
+    const buffer = this.module._f1_weather_records(this.handle, records.length);
+    if (!buffer) throw new Error('Relevé météo indisponible.');
+    this.module.HEAPF64.set(records.flat(), buffer / Float64Array.BYTES_PER_ELEMENT);
+    if (!this.module._f1_weather_use_records(this.handle)) throw new Error('Relevé météo invalide.');
+  }
+
+  step(cells: number[]) {
+    this.module._f1_weather_step(this.handle, cells[0] ?? -1, cells[1] ?? -1, cells[2] ?? -1, cells[3] ?? -1);
+  }
+
+  snapshot(): WeatherSnapshot {
+    const ptr = this.module._f1_weather_snapshot(this.handle);
+    if (!ptr) throw new Error('Relevé météo indisponible.');
+    const start = ptr / Float64Array.BYTES_PER_ELEMENT;
+    const [time, air, track, humidity, wind, rain, water, visibility] = this.module.HEAPF64.subarray(start, start + 8);
+    const zones = Array.from({ length: this.zones }, (_, i) => ({
+      water: this.module.HEAPF64[start + 8 + 2 * i], rain: this.module.HEAPF64[start + 9 + 2 * i],
+    }));
+    return { time, air, track, humidity, wind, rain, water, visibility, zones };
   }
 }

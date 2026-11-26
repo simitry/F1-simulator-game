@@ -1,6 +1,7 @@
 #pragma once
 
 #include "f1/track.hpp"
+#include "f1/weather.hpp"
 
 #include <cstdint>
 #include <cstddef>
@@ -70,6 +71,9 @@ struct SimulationSnapshot {
     std::optional<TrackContact> contact;
     std::uint64_t collision_count = 0;
     std::uint64_t vehicle_contact_count = 0;
+    std::optional<SurfaceReading> surface;
+    TyreState tyre;
+    double grip_ratio = 1;
 };
 
 class SimulationEngine {
@@ -84,6 +88,8 @@ public:
 
     void reset(VehicleState initial_state = {});
     void set_track(TrackLimits limits);
+    void set_surface(std::optional<SurfaceReading> conditions);
+    void set_compound(Compound compound);
     void step(DriverInput input);
     static void step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count);
 
@@ -91,6 +97,8 @@ private:
     VehicleConfig config_;
     SimulationSnapshot snapshot_;
     TrackLimits limits_;
+    std::optional<SurfaceReading> surface_;
+    TyreModel tyre_;
 };
 
 } // namespace f1

@@ -8,6 +8,7 @@ import { NeuralInspector } from './physics/NeuralInspector';
 import { RaceStandings } from './physics/RaceStandings';
 import { SimulationControls } from './physics/SimulationControls';
 import { useSimulation } from './physics/useSimulation';
+import { WeatherControls, WeatherDiagnostics } from './physics/WeatherPanel';
 import type { CircuitCamera } from './scene/cameraViews';
 import { CircuitSceneView } from './scene/CircuitSceneView';
 
@@ -31,7 +32,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
   const [vectorScale, setVectorScale] = useState(1);
   const simulation = useSimulation(track, audio.observe);
-  const { snapshot, history, reference, race } = simulation;
+  const { snapshot, history, reference, race, weather } = simulation;
   const mapVisible = camera === 'map' || camera === 'follow';
   const focusOnReady = simulation.mode === 'manual' && simulation.playing;
   const diagnostics = showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined;
@@ -58,7 +59,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
-      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race,
+      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather,
     });
   });
 
@@ -72,7 +73,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
 
   useEffect(() => {
     renderMap();
-  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics, race]);
+  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics, race, weather]);
 
   useEffect(() => {
     if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
@@ -136,7 +137,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
               onLostPointerCapture={() => { drag.current = null; }}
             />
           ) : snapshot && (
-            <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race}
+            <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather}
               focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <figcaption>
@@ -146,6 +147,8 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
           </figcaption>
         </figure>
         <div className="lap-results circuit-info">
+          <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup}
+            locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />
           <SimulationControls simulation={simulation} focusViewport={focusViewport} />
           {race && <RaceStandings race={race} onFocus={(code) => {
             if (code !== race.selected) resetAudio();
@@ -189,6 +192,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
           <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers} reference={reference}
             setLayers={setDiagnosticLayers} scale={vectorScale} setScale={setVectorScale} perspective={!mapVisible} />
           <AudioDiagnostics audio={audio} frame={snapshot} camera={camera} playing={simulation.playing} />
+          {weather && <WeatherDiagnostics weather={weather} tyres={snapshot.tyres} />}
         </>
       )}
       {snapshot && reference?.neural && (

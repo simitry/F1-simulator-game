@@ -83,7 +83,7 @@ export class NeuralRoute {
   }
 }
 
-export type PaceCorrection = 'none' | 'reference-limit' | 'minimum-pace' | 'recovering' | 'blocked' | 'race';
+export type PaceCorrection = 'none' | 'reference-limit' | 'minimum-pace' | 'recovering' | 'blocked' | 'race' | 'grip';
 
 export interface NeuralTelemetry {
   inference: NeuralRoute;

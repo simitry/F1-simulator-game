@@ -5,6 +5,7 @@ import {
 import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
 import type { RaceView } from '../physics/raceSession';
+import type { WeatherSnapshot } from '../physics/weatherTypes';
 import { CameraManager } from './CameraManager';
 import type { SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
@@ -116,7 +117,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
       renderer.setSize(width, height, false);
       camera.resize(width, height);
     },
-    draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView) {
+    draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView, weather?: WeatherSnapshot) {
       let subject = car;
       car.root.visible = !race;
       for (const model of fleet.values()) model.root.visible = Boolean(race);
@@ -136,6 +137,11 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
       }
       camera.follow(mode, subject.root);
       sky.position.copy(camera.camera.position);
+      if (scene.fog instanceof Fog) {
+        const visibility = weather?.visibility ?? 1;
+        scene.fog.near = (night ? 85 : 125) * visibility;
+        scene.fog.far = (night ? 370 : 690) * visibility;
+      }
       debug.draw(snapshot, diagnostics);
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);

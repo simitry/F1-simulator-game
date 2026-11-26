@@ -52,7 +52,8 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
     const maxLane = gridLane(track) * (straight ? 1 : 0.84);
     const lane = target.lane + Math.max(-0.095, Math.min(0.095, side * maxLane - target.lane));
     let limit = Infinity;
-    if (ownLane) limit = Math.max(0, ownLane.speed + (ownLane.length - 8.0) * 0.36);
+    const gap = 8 + 4 * (frame.tyres?.water ?? 0);
+    if (ownLane) limit = Math.max(0, ownLane.speed + (ownLane.length - gap) * 0.36);
     const front = frame.rays[0];
     if (front.opponent !== undefined && front.distance < 17) {
       const speed = cars[front.opponent].frame.forward;

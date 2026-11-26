@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 11.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 12.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -35,7 +35,7 @@ La phase 9 ajoute les profils sonores V8 et V10, les changements de rapport, les
 | **8 · Cockpit 3D** | Pistes et monoplace low poly, cockpit, poursuite et vue aérienne | Continuité du pas, de la vitesse et du pilotage lors des changements de vue. |
 | **9 · Audio** | Moteurs V8 et V10, rapports, frottements, pneus, impacts et mixage | Signal et événements vérifiés avec Web Audio et le moteur de simulation. |
 | **10 · Plusieurs agents** | Course à quatre pilotes, capteurs, contacts, dépassements et défense | Course complète vérifiée à Monza. Deuxième MVP. |
-| 11 · Météo et pneus | Humidité, adhérence et usure | Mesurer l’effet des conditions météo sur la conduite. |
+| **11 · Météo et pneus** | Météo par zone, cinq composés, adhérence, température, usure et diagnostic | Distance de freinage mesurée sur sec et humide. Comportement vérifié en course sous la pluie. |
 | 12 · Stratégie | Voie des stands, arrêts, pneus et diagnostic | Vérifier l’adaptation aux conditions et à l’usure. |
 | 13 · Spa-Francorchamps | Tracé, dénivelé et mesh | Vérifier la géométrie et les scénarios météo. |
 | 14 · Silverstone | Tracé et mesh | Vérifier la géométrie et les enchaînements à forte accélération latérale. |

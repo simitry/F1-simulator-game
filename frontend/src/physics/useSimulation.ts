@@ -5,6 +5,8 @@ import { ReferenceDriver, startingPose, type ReferenceTelemetry } from './refere
 import type { RaceSession, RaceView } from './raceSession';
 import { WasmEngine } from './wasmEngine';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
+import { WeatherSession } from './weatherSession';
+import { defaultWeather, type WeatherSnapshot } from './weatherTypes';
 
 const STEP_SECONDS = 1 / 60;
 const ACCELERATION_TICKS = 360;
@@ -35,6 +37,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const modelRequest = useRef(0);
   const driver = useRef<ReferenceDriver | null>(null);
   const race = useRef<RaceSession | null>(null);
+  const environment = useRef<WeatherSession | null>(null);
   const [engine, setEngine] = useState<WasmEngine>();
   const [snapshot, setSnapshot] = useState<VehicleSnapshot>();
   const [reference, setReference] = useState<ReferenceTelemetry>();
@@ -45,6 +48,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const [playing, setPlaying] = useState(false);
   const [loadingModel, setLoadingModel] = useState(false);
   const [modelError, setModelError] = useState<string>();
+  const [weatherSetup, setWeatherSetup] = useState(defaultWeather);
+  const [weather, setWeather] = useState<WeatherSnapshot>();
 
   useEffect(() => {
     let cancelled = false;
@@ -67,6 +72,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       modelRequest.current += 1;
       race.current?.dispose();
       race.current = null;
+      environment.current?.dispose();
+      environment.current = null;
       instance?.dispose();
     };
   }, [pose, track.geometry]);
@@ -75,7 +82,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     const pilot = driver.current;
     if (mode === 'race') {
       if (!race.current) throw new Error('La course est indisponible.');
-      race.current.step();
+      race.current.step(environment.current);
       const { frame, guide } = race.current.focus;
       setReference(guide);
       setRaceView(race.current.view());
@@ -90,6 +97,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     } else {
       input = mode === 'manual' && singleStep ? current : controls(mode, current.tick, keys.current);
     }
+    environment.current?.step([engine], [current]);
     engine.step(input);
     const next = engine.snapshot();
     onStep?.(next);
@@ -102,6 +110,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   }
 
   function record(frame: VehicleSnapshot) {
+    if (environment.current && frame.tick % HISTORY_INTERVAL === 0) setWeather(environment.current.snapshot());
     if (frame.tick % HISTORY_INTERVAL === 0) {
       setHistory((samples) => [...samples.slice(1 - HISTORY_LIMIT), frame]);
     }
@@ -153,6 +162,10 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     setLoadingModel(false);
     setModelError(undefined);
     try {
+      environment.current?.dispose();
+      environment.current = null;
+      setWeather(undefined);
+      engine.setWeather(null, 0);
       engine.reset(pose);
       race.current?.dispose();
       race.current = null;
@@ -172,10 +185,27 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     }
   }
 
+  function prepareWeather(engine: WasmEngine, session?: RaceSession) {
+    if (weatherSetup.mode === 'reference') return true;
+    let next: WeatherSession | undefined;
+    try {
+      next = new WeatherSession(track, engine, weatherSetup);
+      if (session) session.prepareWeather(next);
+      else next.prepare([engine]);
+      setWeather(next.snapshot());
+      environment.current = next;
+      return true;
+    } catch {
+      next?.dispose();
+      setError('Ce scénario météo n’a pas pu démarrer.');
+      return false;
+    }
+  }
+
   function start(next: Exclude<Mode, 'neural' | 'race'>): void;
   function start(next: 'neural', route: NeuralRoute): void;
   function start(next: Exclude<Mode, 'race'>, route?: NeuralRoute) {
-    if (!engine || !reset()) return;
+    if (!engine || !reset() || !prepareWeather(engine)) return;
     if (next === 'reference' || next === 'neural') {
       const pilot = new ReferenceDriver(track, route);
       driver.current = pilot;
@@ -195,7 +225,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     try {
       const { RaceSession } = await import('./raceSession');
       const session = await RaceSession.create(track);
-      if (modelRequest.current !== request || !reset()) {
+      if (modelRequest.current !== request || !reset() || !prepareWeather(engine, session)) {
         session.dispose();
         return;
       }
@@ -233,6 +263,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   return {
     snapshot, history, reference, trackLength: track.length_m, ready: Boolean(engine), mode, playing, error, reset, start,
     loadingModel, modelError, startNeural, startRace, race: raceView,
+    weather, weatherSetup, setWeatherSetup,
     finished: mode === 'race' ? raceView?.finished === true : mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
     selectDriver(code: DriverCode) {
       const session = race.current;

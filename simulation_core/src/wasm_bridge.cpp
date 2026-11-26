@@ -1,15 +1,20 @@
 #include "f1/simulation.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace {
 
-constexpr int abi_version = 3;
+constexpr int abi_version = 4;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
-constexpr std::size_t snapshot_size = race_offset + 2 + f1::TrackLimits::ray_count;
+constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
+constexpr std::size_t snapshot_size = tyre_offset + 8;
 
 f1::VehicleState pose(double x, double y, double heading)
 {
@@ -22,6 +27,12 @@ struct Context {
     std::vector<double> track_points;
     std::size_t left_count = 0;
     std::array<double, 12> commands{};
+};
+
+struct WeatherContext {
+    f1::WeatherAgent agent;
+    std::vector<double> snapshot;
+    std::vector<double> records;
 };
 
 } // namespace
@@ -115,6 +126,94 @@ int f1_group_step(Context* first, Context* second, Context* third, Context* four
     }
 }
 
+WeatherContext* f1_weather_create(int cells, int mode, std::uint32_t seed, double rain)
+{
+    try {
+        return new WeatherContext{f1::WeatherAgent(cells, static_cast<f1::WeatherMode>(mode), seed, rain),
+                                  std::vector<double>(8 + 2 * static_cast<std::size_t>(cells)), {}};
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+void f1_weather_destroy(WeatherContext* weather) { delete weather; }
+
+double* f1_weather_records(WeatherContext* weather, int count)
+{
+    if (!weather || count < 1 || count > 5000) return nullptr;
+    try {
+        weather->records.resize(static_cast<std::size_t>(count) * 6);
+        return weather->records.data();
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+int f1_weather_use_records(WeatherContext* weather)
+{
+    if (!weather) return 0;
+    try {
+        const auto& raw = weather->records;
+        std::vector<f1::WeatherRecord> records;
+        for (std::size_t i = 0; i < raw.size(); i += 6) {
+            records.push_back({raw[i], {raw[i + 1], raw[i + 2], raw[i + 3], raw[i + 4], raw[i + 5], 0}});
+        }
+        weather->agent.set_history(std::move(records));
+        std::vector<double>().swap(weather->records);
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
+void f1_weather_step(WeatherContext* weather, int a, int b, int c, int d)
+{
+    if (weather) weather->agent.step({a, b, c, d});
+}
+
+int f1_weather_apply(WeatherContext* weather, Context* car, int cell)
+{
+    if (!car) return 0;
+    try {
+        car->engine.set_surface(weather ? std::optional<f1::SurfaceReading>(weather->agent.at(cell)) : std::nullopt);
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int f1_tyre_set(Context* car, int compound)
+{
+    if (!car) return 0;
+    try {
+        car->engine.set_compound(static_cast<f1::Compound>(compound));
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
+const double* f1_weather_snapshot(WeatherContext* weather)
+{
+    if (!weather) return nullptr;
+    const auto mean = weather->agent.mean();
+    auto& values = weather->snapshot;
+    values[0] = weather->agent.time_s();
+    values[1] = mean.air_c;
+    values[2] = mean.track_c;
+    values[3] = mean.humidity;
+    values[4] = mean.wind_mps;
+    values[5] = mean.rain;
+    values[6] = mean.water;
+    values[7] = 1 - 0.60 * mean.rain;
+    for (int i = 0; i < weather->agent.cells(); ++i) {
+        const auto local = weather->agent.at(i);
+        values[8 + 2 * i] = local.water;
+        values[9 + 2 * i] = local.rain;
+    }
+    return values.data();
+}
+
 const double* f1_snapshot(Context* context)
 {
     if (!context) return nullptr;
@@ -145,6 +244,14 @@ const double* f1_snapshot(Context* context)
     context->values[offset++] = contact.opponent;
     context->values[offset++] = static_cast<double>(sample.vehicle_contact_count);
     for (const auto& ray : sample.rays) context->values[offset++] = ray.opponent;
+    context->values[offset++] = static_cast<double>(sample.surface.has_value());
+    context->values[offset++] = sample.surface ? sample.surface->water : 0;
+    context->values[offset++] = static_cast<double>(sample.tyre.compound);
+    context->values[offset++] = sample.tyre.temperature_c;
+    context->values[offset++] = sample.tyre.wear;
+    context->values[offset++] = sample.tyre.age_s;
+    context->values[offset++] = sample.grip_ratio;
+    context->values[offset] = std::max(std::abs(forces.front.slip_angle_rad), std::abs(forces.rear.slip_angle_rad));
     return context->values.data();
 }
 

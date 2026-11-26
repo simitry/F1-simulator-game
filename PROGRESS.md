@@ -191,3 +191,19 @@ Le moteur C++ avance les quatre profils ONNX en un seul pas groupé. Les capteur
 - À Monza, quatre pilotes ont franchi l’arrivée en Chrome avec huit dépassements. Norris a terminé en 201,3 s, devant Leclerc (205,8 s), Hamilton (214,9 s) et Verstappen (227,0 s).
 - La caméra a suivi Norris dans la carte 2D et dans le cockpit. Le pas individuel a avancé les quatre compteurs ensemble.
 - Les douze tests C++ ont réussi. Le nouveau scénario vérifie les rayons, l’impulsion entre voitures et la synchronisation. Les tests Vitest, la compilation Vite, les quatre profils neuronaux et la parité native/WebAssembly ont réussi.
+
+## Phase 11 · Météo et pneus
+
+Le modèle C++ équipe chaque voiture de son composé, avec température, usure, facteur d’adhérence et dérive. Une même simulation météo couvre cinq scénarios et calcule l’eau par portion. Le réglage dynamique utilise une graine. Le rejeu embarque les quatre relevés OpenF1 2024 et estime l’intensité à partir du signal binaire de pluie. Le panneau distingue les conditions moyennes de l’eau sous le véhicule suivi. [Données et limites du rejeu](DATA_SOURCES.md)
+
+| Freinage C++ à 162 km/h | Distance simulée |
+| --- | ---: |
+| Sec · Medium | 51,0 m |
+| Humide · Medium | 91,6 m |
+| Humide · Pluie | 59,9 m |
+
+- Les treize tests C++ couvrent le freinage, la répétabilité du scénario météo, l’eau locale, l’interpolation du relevé et l’évolution des pneus. La parité native/WebAssembly conserve un écart absolu maximal de 5,09 × 10⁻¹¹ dans le scénario de référence. Les sept tests Vitest et le build Vite ont réussi.
+- Avec une pluie personnalisée et la gomme Pluie à Monza, Chrome a enregistré quatre arrivées et six dépassements en développement et sur le build de production. Norris a gagné en 229,1 s simulées. L’eau moyenne est passée d’environ 45 % à 82 %. La pause, le diagnostic, la pluie en 3D, le rejeu de Spa et l’affichage à 390 px ont été vérifiés.
+- En conditions sèches avec la gomme Medium, les quatre pilotes ont terminé sur chacun des quatre circuits dans Chrome. Les courses ont compté six dépassements à Monza, huit à Spa-Francorchamps, six à Silverstone et six à Jeddah.
+
+La phase 12 portera sur les stands et les stratégies.

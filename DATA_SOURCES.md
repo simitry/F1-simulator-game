@@ -59,6 +59,10 @@ Pour chaque pilote et séance, les tours situés à moins de 4,5 % de son meille
 
 La normalisation et les poids sont appris sur Monza et Silverstone. Spa sert au choix du point de sauvegarde et du seuil de freinage. Jeddah sert au test de généralisation. Les chronos et commandes affichés dans le simulateur sont des valeurs simulées. [Manifeste des modèles](frontend/src/physics/models/manifest.json)
 
+## Rejeu météo
+
+Le rejeu utilise les relevés OpenF1 du dataset `v1-bcda6921b388` dès la première mesure après le début prévu de chaque qualification. Les températures, l’humidité et la vitesse du vent proviennent du relevé. Le booléen de pluie est converti en indice d’intensité estimé de 0 ou 0,55. Les valeurs intermédiaires sont interpolées dans le temps. Le dépôt contient l’export compact et `python -m experiments.export_weather --dataset data/processed/qualifying-2024/v1-bcda6921b388` le régénère. [Relevés météo versionnés](frontend/src/physics/weather-history.json)
+
 ## Géométrie Monza 2024
 
 L’instantané OpenStreetMap, l’axe et la voie des stands sont versionnés avec leur attribution. La FIA fournit la longueur de référence et les repères de secteurs. La plage de largeur publiée par l’autodrome sert à calculer les bords estimés. [Provenance, licence et vérifications de la géométrie](data/circuits/monza/2024/README.md)

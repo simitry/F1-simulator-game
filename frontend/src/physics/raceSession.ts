@@ -4,6 +4,7 @@ import { gridLane, raceGrid, raceTargets, type DriverTarget, type RaceAction } f
 import { gridPose, ReferenceDriver, type ReferenceTelemetry } from './referenceDriver';
 import { WasmEngine } from './wasmEngine';
 import type { VehicleSnapshot } from './wasmTypes';
+import type { WeatherSession } from './weatherSession';
 
 export interface RaceEntry {
   code: DriverCode;
@@ -80,7 +81,11 @@ export class RaceSession {
     return this.drivers[index].telemetry.raceDistance ?? raceGrid[index].distance;
   }
 
-  step() {
+  prepareWeather(weather: WeatherSession) {
+    weather.prepare(this.cars);
+  }
+
+  step(weather?: WeatherSession | null) {
     if (this.frames[0].tick % 3 === 0) {
       this.targets = raceTargets(this.track, this.frames.map((frame, i) => ({ frame, guide: this.drivers[i].telemetry })), this.targets);
     }
@@ -89,6 +94,7 @@ export class RaceSession {
       if (this.finishes[i] === undefined && driver.telemetry.laps) this.finishes[i] = driver.telemetry.lastLap;
       return action;
     });
+    weather?.step(this.cars, this.frames);
     WasmEngine.stepRace(this.cars, commands);
     this.frames = this.cars.map((car) => car.snapshot());
     for (let i = 0; i < 4; i++) {

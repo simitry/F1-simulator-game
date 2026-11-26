@@ -93,6 +93,20 @@ Le régime estimé dérive de la vitesse longitudinale, du rayon de roue et du r
 
 Le bruit de roulement et le vent croissent avec la vitesse. Le crissement utilise les angles de dérive avant et arrière du modèle bicycle et l’effort de freinage publié. Les bruits de contact utilisent la norme de l’impulsion pour le choc et sa composante tangentielle pour le frottement. La surface sonore correspond à l’asphalte du modèle actuel. Ces estimations sont des paramètres du rendu, comme le régime et le rapport affichés dans le cockpit.
 
+## Piste humide et pneumatiques
+
+Chaque zone couvre au plus 220 m le long de l’axe. Son indice d’eau `w` progresse selon `dw/dt = 0,022 × pluie_locale × (1 − w) − drainage × w`. Le drainage dépend de l’humidité de l’air et du passage des voitures. En mode dynamique, la pluie visée évolue par transitions pseudo-aléatoires toutes les 42 s, puis la pluie effective évolue progressivement. Les scénarios à averses comportent un front mobile entre zones.
+
+Le facteur d’adhérence multiplie la friction de référence par le composé, la température, l’humidité et l’usure. La perte sous l’eau est approximée par `w × (perte_gomme + aquaplanage_gomme × clamp((v − 28) / 42, 0, 1))`, avec `v` en m/s. Dans le calcul des forces, un facteur de charge atténue aussi le gain à fort appui. L’échauffement dépend de la vitesse, du glissement et des pédales. La piste humide accélère le refroidissement. L’usure croît avec la distance et le travail des pneus. Les pilotes utilisent la racine carrée du facteur d’adhérence pour modérer leur allure.
+
+| Composé | Adhérence nominale relative | Température optimale | Perte liée à l’eau avant l’effet de la vitesse |
+| --- | ---: | ---: | ---: |
+| Tendre | 1,06 | 96 °C | 0,60 |
+| Medium | 1,00 | 90 °C | 0,57 |
+| Dur | 0,95 | 88 °C | 0,55 |
+| Intermédiaire | 0,97 | 72 °C | 0,24 |
+| Pluie | 0,91 | 65 °C | 0,09 |
+
 ## Périmètre et essai Monza
 
 La géométrie de Monza fixe la pose initiale de l’essai natif. Le cap suit la corde formée par la position de départ et celle située 100 m en aval. Les commandes enchaînent six secondes d’accélération et quatre secondes de freinage. La comparaison géométrique est calculée après la simulation sur le centre de la voiture.

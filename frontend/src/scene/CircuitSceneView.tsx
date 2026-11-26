@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
 import type { RaceView } from '../physics/raceSession';
+import type { WeatherSnapshot } from '../physics/weatherTypes';
 import type { SceneCamera } from './cameraViews';
 import type { createTrackScene } from './trackScene';
 import { estimatedTransmission } from './vehiclePresentation';
@@ -36,12 +37,13 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
   );
 }
 
-export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, focusOnReady, backToMap }: {
+export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, focusOnReady, backToMap }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
   diagnostics?: MapView['diagnostics'];
   race?: RaceView;
+  weather?: WeatherSnapshot;
   focusOnReady: boolean;
   backToMap: () => void;
 }) {
@@ -53,7 +55,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, fo
     const scene = sceneRef.current;
     if (!scene) return;
     scene.canvas.setAttribute('aria-label', `${cameraLabels[camera]}, ${track.name}`);
-    scene.draw(vehicle, camera, diagnostics, race);
+    scene.draw(vehicle, camera, diagnostics, race, weather);
   });
   const focus = useEffectEvent(() => {
     if (focusOnReady) sceneRef.current?.canvas.focus({ preventScroll: true });
@@ -98,7 +100,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, fo
     };
   }, [track]);
 
-  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race]);
+  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather]);
   useEffect(() => { focus(); }, [camera, focusOnReady]);
 
   return (
@@ -113,6 +115,9 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, fo
       )}
       {status === 'ready' && (
         <>
+          {weather && weather.rain >= 0.02 && (
+            <div className="scene-rain" style={{ opacity: weather.rain * 0.46 }} aria-hidden="true" />
+          )}
           <div key={camera} className="scene-transition" aria-hidden="true" />
           <SceneHud vehicle={vehicle} cockpit={camera === 'cockpit'} />
         </>
