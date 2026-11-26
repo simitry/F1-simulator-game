@@ -70,8 +70,9 @@ export function drawDiagnostics(
       const end = project([
         vehicle.x + ray.distance * Math.cos(bearing), vehicle.y + ray.distance * Math.sin(bearing),
       ]);
-      segment(origin, end, ray.hit ? '#8fdcff' : '#597181');
-      if (ray.hit) dot(end, 2, '#8fdcff');
+      const color = ray.opponent !== undefined ? '#ffbc70' : '#8fdcff';
+      segment(origin, end, ray.hit ? color : '#597181');
+      if (ray.hit) dot(end, 2, color);
     }
   }
 

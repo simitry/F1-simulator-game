@@ -15,6 +15,7 @@ struct TrackRay {
     double angle_rad = 0.0;
     double distance_m = 0.0;
     bool hit = false;
+    int opponent = -1;
 };
 
 struct TrackContact {
@@ -22,6 +23,7 @@ struct TrackContact {
     Vec2 normal;
     double penetration_m = 0.0;
     Vec2 impulse_ns;
+    int opponent = -1;
 };
 
 class TrackLimits {

@@ -84,7 +84,7 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
               {vehicle.rays.map((ray) => (
                 <tr key={ray.angle}>
                   <th scope="row">{Math.round(ray.angle * 180 / Math.PI)}°</th>
-                  <td>{ray.hit ? `${format(ray.distance)} m` : `Libre sur ${ray.distance} m`}</td>
+                  <td>{ray.hit ? `${format(ray.distance)} m${ray.opponent === undefined ? '' : ' · voiture'}` : `Libre sur ${ray.distance} m`}</td>
                 </tr>
               ))}
             </tbody>
@@ -96,6 +96,7 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
           <dl className="diagnostic-contact">
             <dt>Rayon du collider</dt><dd>{format(vehicle.collisionRadius)} m</dd>
             <dt>Pas avec contact</dt><dd>{format(vehicle.collisionCount)}</dd>
+            <dt>Contacts entre voitures</dt><dd>{format(vehicle.vehicleContactCount)}</dd>
             <dt>Contact à ce pas</dt><dd data-contact={Boolean(vehicle.contact)}>{vehicle.contact ? 'Actif' : 'Aucun'}</dd>
             {vehicle.contact && (
               <>

@@ -37,9 +37,9 @@ function hull(profiles: Profile[], material: MeshLambertMaterial) {
   return new Mesh(faceted, material);
 }
 
-export function buildCar() {
+export function buildCar(paint = '#dd543e') {
   const root = new Group();
-  const livery = new MeshLambertMaterial({ color: '#dd543e', side: DoubleSide });
+  const livery = new MeshLambertMaterial({ color: paint, side: DoubleSide });
   const trim = new MeshLambertMaterial({ color: '#f7a46a', side: DoubleSide });
   const carbon = new MeshLambertMaterial({ color: '#242830', side: DoubleSide });
   const rubber = new MeshLambertMaterial({ color: '#15181c' });

@@ -41,7 +41,7 @@ export function buildSceneDiagnostics() {
       for (const ray of vehicle.rays) {
         const angle = vehicle.heading + ray.angle;
         line(origin, [origin[0] + ray.distance * Math.cos(angle), origin[1] + ray.distance * Math.sin(angle)],
-          ray.hit ? '#bae6fa' : '#7a9ca8', 0.16);
+          ray.opponent !== undefined ? '#ffbc70' : ray.hit ? '#bae6fa' : '#7a9ca8', 0.16);
       }
     }
     if (layers.boundaries) {

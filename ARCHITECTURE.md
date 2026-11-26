@@ -8,7 +8,7 @@ L’API native de `SimulationEngine` reçoit la configuration initiale et une co
 
 `f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
 
-`f1_snapshot` écrit 61 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 2. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact éventuel et les huit triples angle, distance et intersection. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois.
+`f1_snapshot` écrit 71 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 3. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact et les huit rayons, avec l’identifiant de la voiture touchée lorsque pertinent. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois.
 
 Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
 
@@ -25,6 +25,10 @@ Le même contrôleur et le même binaire servent au navigateur et à l’essai a
 `ai_training/neural/` calibre le repère des positions OpenF1 sur l’axe OSM de chaque séance, puis entraîne quatre MLP PyTorch. Le manifeste versionne la normalisation, les partitions, les métriques et les empreintes des quatre exports. Chaque séance complète appartient à une seule partition. Les sorties ONNX couvrent les prédictions et les activations intermédiaires.
 
 Le frontend calcule les mêmes huit observations de courbure sur une grille de stations espacées d’au plus 5 m. ONNX Runtime Web calcule les prédictions en un lot lors du premier chargement de chaque couple circuit et profil. À 20 Hz, le contrôleur utilise la sortie à la station la plus proche. Il transforme la prédiction en allure, applique ses limites et transmet les pédales et le braquage au moteur à 60 Hz. L’inspecteur distingue la demande du réseau, la correction éventuelle et la commande lue dans l’instantané physique. Si le chargement échoue, le mode neuronal affiche l’erreur et le mode à règles reste accessible.
+
+## Course
+
+`RaceSession` charge les quatre profils et leur attribue une place sur la grille simulée. Un appel WebAssembly avance les quatre monoplaces ensemble à chaque pas. Le C++ résout les contacts et attribue les intersections de rayons. Les règles de course limitent la vitesse de suivi et autorisent un changement de ligne lorsqu’un espace est libre. Le classement suit la distance projetée, puis le temps de passage à l’arrivée. Le changement de pilote suivi sélectionne l’instantané à afficher et à sonoriser.
 
 ## Vues 2D et 3D
 

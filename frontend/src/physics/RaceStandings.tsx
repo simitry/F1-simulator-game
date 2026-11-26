@@ -1,0 +1,46 @@
+import { driverNames, type DriverCode } from './neuralRoute';
+import type { RaceView } from './raceSession';
+import { raceGrid } from './raceTactics';
+
+const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+
+export function RaceStandings({ race, onFocus }: { race: RaceView; onFocus: (code: DriverCode) => void }) {
+  const focus = race.entries.find((car) => car.code === race.selected);
+  const ahead = focus?.frame.rays[0];
+  const aheadCode = ahead?.opponent === undefined ? undefined : raceGrid[ahead.opponent]?.code;
+  const opponent = race.entries.find((entry) => entry.code === aheadCode);
+  const closing = focus && opponent ? focus.frame.forward - opponent.frame.forward : 0;
+  return (
+    <section className="race-standings" aria-labelledby="race-heading">
+      <h3 id="race-heading">Course simulée · 1 tour</h3>
+      <table>
+        <thead><tr><th scope="col">Pos.</th><th scope="col">Pilote suivi</th><th scope="col">Écart / temps</th></tr></thead>
+        <tbody>
+          {race.entries.map((car) => (
+            <tr key={car.code} data-driver={car.code} data-tick={car.frame.tick}>
+              <td>{car.rank}</td>
+              <th scope="row">
+                <button type="button" aria-pressed={race.selected === car.code} title={driverNames[car.code]}
+                  onClick={() => onFocus(car.code)}>
+                  <span aria-hidden="true" style={{ backgroundColor: car.color }} />{car.code}
+                </button>
+              </th>
+              <td>{car.finish === undefined ? car.rank === 1 ? 'En tête' : `+${numbers.format(car.gap)} m`
+                : `${numbers.format(car.finish)} s`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="simulation-hint">
+        {race.overtakes} dépassement{race.overtakes !== 1 && 's'}
+        {' · '}{focus?.action}
+      </p>
+      {ahead && opponent && (
+        <p className="simulation-hint">
+          Capteur avant · {opponent.code} à {numbers.format(ahead.distance)} m
+          {closing > 0.1 && ` · rapprochement ${numbers.format(ahead.distance / closing)} s`}
+        </p>
+      )}
+    </section>
+  );
+}

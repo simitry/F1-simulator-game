@@ -5,6 +5,7 @@ import { drawCircuit, type CircuitTrack } from './circuitMap';
 import { initialLayers } from './physics/diagnosticVectors';
 import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
 import { NeuralInspector } from './physics/NeuralInspector';
+import { RaceStandings } from './physics/RaceStandings';
 import { SimulationControls } from './physics/SimulationControls';
 import { useSimulation } from './physics/useSimulation';
 import type { CircuitCamera } from './scene/cameraViews';
@@ -30,7 +31,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
   const [vectorScale, setVectorScale] = useState(1);
   const simulation = useSimulation(track, audio.observe);
-  const { snapshot, history, reference } = simulation;
+  const { snapshot, history, reference, race } = simulation;
   const mapVisible = camera === 'map' || camera === 'follow';
   const focusOnReady = simulation.mode === 'manual' && simulation.playing;
   const diagnostics = showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined;
@@ -57,7 +58,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
-      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics,
+      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race,
     });
   });
 
@@ -71,7 +72,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
 
   useEffect(() => {
     renderMap();
-  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics]);
+  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics, race]);
 
   useEffect(() => {
     if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
@@ -135,7 +136,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
               onLostPointerCapture={() => { drag.current = null; }}
             />
           ) : snapshot && (
-            <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics}
+            <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race}
               focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <figcaption>
@@ -146,6 +147,10 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
         </figure>
         <div className="lap-results circuit-info">
           <SimulationControls simulation={simulation} focusViewport={focusViewport} />
+          {race && <RaceStandings race={race} onFocus={(code) => {
+            if (code !== race.selected) resetAudio();
+            simulation.selectDriver(code);
+          }} />}
           <AudioControls audio={audio} />
           {showDiagnostics && <a className="diagnostic-jump" href="#diagnostics">Voir les mesures et les graphiques</a>}
           <h3>{track.name}</h3>

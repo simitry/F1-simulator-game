@@ -1,6 +1,7 @@
 import { drawDiagnostics } from './physics/drawDiagnostics';
 import type { DiagnosticLayers } from './physics/diagnosticVectors';
 import type { ReferenceTelemetry } from './physics/referenceDriver';
+import type { RaceView } from './physics/raceSession';
 import type { VehicleSnapshot } from './physics/wasmTypes';
 
 export type Point = readonly number[];
@@ -50,6 +51,7 @@ export interface MapView {
   showPit: boolean;
   vehicle?: VehicleSnapshot;
   follow?: boolean;
+  race?: RaceView;
   diagnostics?: { layers: DiagnosticLayers; history: VehicleSnapshot[]; scale: number; reference?: ReferenceTelemetry };
 }
 
@@ -143,16 +145,12 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   marker(track.control_line, 'Contrôle', '#f1f6f9');
   if (track.start_line) marker(track.start_line, 'Départ', '#f1f6f9');
   for (const sector of track.sector_markers) marker(sector, `S${sector.number}`, '#82c7ff');
-  if (view.vehicle) {
-    const vehicle = view.vehicle;
-    const diagnostics = view.diagnostics;
-    if (diagnostics) {
-      drawDiagnostics(context, project, scale, vehicle, diagnostics);
-    }
+  function car(vehicle: VehicleSnapshot, color: string, code?: string) {
+    const origin = project([vehicle.x, vehicle.y]);
     context.save();
-    context.translate(...project([vehicle.x, vehicle.y]));
+    context.translate(...origin);
     context.rotate(-vehicle.heading);
-    context.fillStyle = '#ff8d79';
+    context.fillStyle = color;
     context.strokeStyle = '#11171b';
     context.lineWidth = 1.5;
     context.beginPath();
@@ -163,6 +161,31 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     context.fill();
     context.stroke();
     context.restore();
+    if (code) {
+      context.font = '700 11px system-ui';
+      context.textAlign = 'left';
+      context.lineWidth = 3;
+      context.strokeText(code, origin[0] + 8, origin[1] + 14);
+      context.fillStyle = color;
+      context.fillText(code, origin[0] + 8, origin[1] + 14);
+    }
+  }
+
+  if (view.vehicle) {
+    const vehicle = view.vehicle;
+    const diagnostics = view.diagnostics;
+    if (diagnostics) {
+      drawDiagnostics(context, project, scale, vehicle, diagnostics);
+    }
+    if (view.race) {
+      for (const entry of view.race.entries) {
+        if (entry.code !== view.race.selected) car(entry.frame, entry.color, entry.code);
+      }
+      const focus = view.race.entries.find((entry) => entry.code === view.race?.selected);
+      if (focus) car(focus.frame, focus.color, focus.code);
+    } else {
+      car(vehicle, '#ff8d79');
+    }
   }
 
   const scaleMeters = [500, 200, 100, 50, 20, 10, 5, 2, 1].find((meters) => meters * scale <= 94) ?? 1;

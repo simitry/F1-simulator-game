@@ -9,6 +9,7 @@ const corrections: Record<PaceCorrection, string> = {
   'minimum-pace': 'Seuil de vitesse du pilote à règles',
   'recovering': 'Récupération à règles',
   'blocked': 'Arrêt du pilote à règles',
+  'race': 'Allure adaptée à la course',
 };
 const layerNames = ['Couche cachée 1', 'Couche cachée 2', 'Sortie'];
 const outputNames = ['Vitesse', 'Accélérateur', 'Frein actif'];

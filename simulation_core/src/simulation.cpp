@@ -147,8 +147,75 @@ SimulationSnapshot sample(
         throw std::overflow_error("État ou forces hors de la plage numérique du modèle.");
     }
     return {
-        tick, static_cast<double>(tick) * SimulationEngine::step_s, state, input, forces, acceleration, {}, {}, 0,
+        tick, static_cast<double>(tick) * SimulationEngine::step_s, state, input, forces, acceleration, {}, {}, 0, 0,
     };
+}
+
+constexpr double car_half_length = 1.48;
+constexpr double car_disc_radius = 1.07;
+
+Vec2 add(Vec2 a, Vec2 b) { return {a.x + b.x, a.y + b.y}; }
+Vec2 scaled(Vec2 v, double factor) { return {v.x * factor, v.y * factor}; }
+double dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
+Vec2 velocity(const VehicleState& state) { return rotate({state.forward_mps, state.lateral_mps}, state.heading_rad); }
+Vec2 disc(const VehicleState& state, double end)
+{
+    return add(state.position_m, rotate({end * car_half_length, 0}, state.heading_rad));
+}
+
+struct PairContact {
+    Vec2 point;
+    Vec2 normal;
+    double penetration = 0;
+};
+
+PairContact car_contact(const VehicleState& a, const VehicleState& b)
+{
+    const auto delta = add(a.position_m, scaled(b.position_m, -1));
+    constexpr double diameter = 2 * car_disc_radius;
+    constexpr double span = 2 * car_half_length + diameter;
+    if (dot(delta, delta) >= span * span) return {};
+    PairContact contact;
+    for (double front : {-1.0, 1.0}) {
+        const auto pa = disc(a, front);
+        for (double other_front : {-1.0, 1.0}) {
+            const auto pb = disc(b, other_front);
+            const auto separation = add(pa, scaled(pb, -1));
+            const double distance = std::hypot(separation.x, separation.y);
+            const double overlap = diameter - distance;
+            if (overlap <= contact.penetration) continue;
+            const Vec2 normal = distance > 1e-8 ? scaled(separation, 1 / distance) : rotate({0, 1}, a.heading_rad);
+            contact = {scaled(add(pa, pb), 0.5), normal, overlap};
+        }
+    }
+    return contact;
+}
+
+void apply_impulse(VehicleState& state, Vec2 world_impulse, const VehicleConfig& config)
+{
+    const auto shift = rotate(scaled(world_impulse, 1 / config.mass_kg), -state.heading_rad);
+    state.forward_mps = std::max(0.0, state.forward_mps + shift.x);
+    state.lateral_mps += shift.y;
+}
+
+void sense_cars(SimulationSnapshot& sample, const VehicleState& target, int opponent)
+{
+    const auto origin = sample.state.position_m;
+    for (auto& ray : sample.rays) {
+        const auto direction = rotate({1, 0}, ray.angle_rad + sample.state.heading_rad);
+        for (double end : {-1.0, 1.0}) {
+            const auto relative = add(disc(target, end), scaled(origin, -1));
+            const double along = dot(relative, direction);
+            if (along < 0 || along > ray.distance_m + car_disc_radius) continue;
+            const double half_chord_squared = car_disc_radius * car_disc_radius - dot(relative, relative) + along * along;
+            if (half_chord_squared < 0) continue;
+            const double range = std::max(0.0, along - std::sqrt(half_chord_squared));
+            if (range >= ray.distance_m) continue;
+            ray.distance_m = range;
+            ray.hit = true;
+            ray.opponent = opponent;
+        }
+    }
 }
 
 } // namespace
@@ -181,28 +248,89 @@ void SimulationEngine::set_track(TrackLimits limits)
 
 void SimulationEngine::step(DriverInput input)
 {
-    input = normalize_input(input, config_.max_steering_rad);
-    if (snapshot_.tick == std::numeric_limits<std::uint64_t>::max()) {
+    auto* engine = this;
+    step_group(&engine, &input, 1);
+}
+
+void SimulationEngine::step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count)
+{
+    if (count == 0 || count > 4 || !engines[0]) throw std::invalid_argument("Grille de course invalide.");
+    const auto tick = engines[0]->snapshot_.tick;
+    if (tick == std::numeric_limits<std::uint64_t>::max()) {
         throw std::overflow_error("Compteur de pas épuisé.");
     }
-    auto state = snapshot_.state;
-    std::optional<TrackContact> contact;
+    std::array<VehicleState, 4> states{};
+    std::array<DriverInput, 4> inputs{};
+    std::array<std::optional<TrackContact>, 4> contacts{};
+    std::array<bool, 4> wall{};
+    std::array<bool, 4> touched_car{};
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!engines[i] || engines[i]->snapshot_.tick != tick || std::find(engines, engines + i, engines[i]) != engines + i) {
+            throw std::invalid_argument("Monoplaces désynchronisées.");
+        }
+        states[i] = engines[i]->snapshot_.state;
+        inputs[i] = normalize_input(commands[i], engines[i]->config_.max_steering_rad);
+    }
     for (int index = 0; index < substeps; ++index) {
-        const auto previous = state;
-        integrate(state, evaluate(config_, state, input), config_);
-        contact = limits_.contact(previous.position_m, state.position_m, collision_radius_m);
-        if (contact) {
-            const auto velocity = rotate({state.forward_mps, state.lateral_mps}, state.heading_rad);
-            contact->impulse_ns = {-config_.mass_kg * velocity.x, -config_.mass_kg * velocity.y};
-            state = {previous.position_m, previous.heading_rad, 0.0, 0.0, 0.0};
-            break;
+        for (std::size_t i = 0; i < count; ++i) {
+            auto& engine = *engines[i];
+            auto& state = states[i];
+            if (wall[i]) continue;
+            const auto previous = state;
+            integrate(state, evaluate(engine.config_, state, inputs[i]), engine.config_);
+            auto hit = engine.limits_.contact(previous.position_m, state.position_m, collision_radius_m);
+            if (hit) {
+                hit->impulse_ns = scaled(velocity(state), -engine.config_.mass_kg);
+                state = {previous.position_m, previous.heading_rad, 0.0, 0.0, 0.0};
+                contacts[i] = hit;
+                wall[i] = true;
+            }
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            for (std::size_t j = i + 1; j < count; ++j) {
+                auto& a = states[i];
+                auto& b = states[j];
+                const auto hit = car_contact(a, b);
+                if (hit.penetration <= 0) continue;
+                const double inv_a = wall[i] ? 0.0 : 1 / engines[i]->config_.mass_kg;
+                const double inv_b = wall[j] ? 0.0 : 1 / engines[j]->config_.mass_kg;
+                if (inv_a + inv_b == 0) continue;
+                const double closing = dot(add(velocity(a), scaled(velocity(b), -1)), hit.normal);
+                const double impulse = std::max(0.0, -1.1 * closing / (inv_a + inv_b));
+                for (const auto car : {i, j}) {
+                    touched_car[car] = true;
+                    const bool first = car == i;
+                    auto& state = states[car];
+                    auto& engine = *engines[car];
+                    const double inverse = first ? inv_a : inv_b;
+                    const auto normal = scaled(hit.normal, first ? 1 : -1);
+                    const auto kick = scaled(normal, impulse);
+                    if (!wall[car]) {
+                        const auto next = add(state.position_m, scaled(normal, hit.penetration * inverse / (inv_a + inv_b)));
+                        if (!engine.limits_.contact(state.position_m, next, collision_radius_m)) state.position_m = next;
+                        apply_impulse(state, kick, engine.config_);
+                    }
+                    if (!contacts[car] || std::hypot(contacts[car]->impulse_ns.x, contacts[car]->impulse_ns.y) < impulse) {
+                        contacts[car] = TrackContact{hit.point, normal, hit.penetration, kick, static_cast<int>(first ? j : i)};
+                    }
+                }
+            }
         }
     }
-    auto next = sample(snapshot_.tick + 1, state, input, config_);
-    next.rays = limits_.sense(state.position_m, state.heading_rad);
-    next.contact = contact;
-    next.collision_count = snapshot_.collision_count + static_cast<unsigned int>(contact.has_value());
-    snapshot_ = next;
+    std::array<SimulationSnapshot, 4> next{};
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& engine = *engines[i];
+        const auto& state = states[i];
+        next[i] = sample(tick + 1, state, inputs[i], engine.config_);
+        next[i].rays = engine.limits_.sense(state.position_m, state.heading_rad);
+        for (std::size_t j = 0; j < count; ++j) {
+            if (i != j) sense_cars(next[i], states[j], static_cast<int>(j));
+        }
+        next[i].contact = contacts[i];
+        next[i].collision_count = engine.snapshot_.collision_count + static_cast<unsigned int>(contacts[i].has_value());
+        next[i].vehicle_contact_count = engine.snapshot_.vehicle_contact_count + static_cast<unsigned int>(touched_car[i]);
+    }
+    for (std::size_t i = 0; i < count; ++i) engines[i]->snapshot_ = next[i];
 }
 
 } // namespace f1

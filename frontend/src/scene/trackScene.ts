@@ -4,6 +4,7 @@ import {
 } from 'three';
 import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
+import type { RaceView } from '../physics/raceSession';
 import { CameraManager } from './CameraManager';
 import type { SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
@@ -66,9 +67,16 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
   scene.fog = new Fog(horizon, night ? 85 : 125, night ? 370 : 690);
   const sky = skyDome(night, horizon);
   const car = buildCar();
+  const fleet = new Map<string, ReturnType<typeof buildCar>>();
+  const wheels = new Map<ReturnType<typeof buildCar>, { tick: number; angle: number }>();
   const debug = buildSceneDiagnostics();
-  let lastTick: number | undefined;
-  let wheelSpin = 0;
+  function present(model: ReturnType<typeof buildCar>, frame: VehicleSnapshot) {
+    const previous = wheels.get(model);
+    const elapsed = previous ? (frame.tick - previous.tick) / 60 : 0;
+    const angle = elapsed < 0 ? 0 : ((previous?.angle ?? 0) - elapsed * frame.forward / WHEEL_RADIUS_M) % (2 * Math.PI);
+    wheels.set(model, { tick: frame.tick, angle });
+    poseCar(model, frame, angle);
+  }
 
   function dispose() {
     canvas.removeEventListener('webglcontextlost', contextLost);
@@ -108,16 +116,30 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
       renderer.setSize(width, height, false);
       camera.resize(width, height);
     },
-    draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics']) {
-      const elapsed = lastTick === undefined ? 0 : (snapshot.tick - lastTick) / 60;
-      wheelSpin = elapsed < 0 ? 0 : (wheelSpin - elapsed * snapshot.forward / WHEEL_RADIUS_M) % (2 * Math.PI);
-      lastTick = snapshot.tick;
-      poseCar(car, snapshot, wheelSpin);
-      camera.follow(mode, car.root);
+    draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView) {
+      let subject = car;
+      car.root.visible = !race;
+      for (const model of fleet.values()) model.root.visible = Boolean(race);
+      if (race) {
+        for (const entry of race.entries) {
+          let model = fleet.get(entry.code);
+          if (!model) {
+            model = buildCar(entry.color);
+            fleet.set(entry.code, model);
+            scene.add(model.root);
+          }
+          present(model, entry.frame);
+          if (entry.code === race.selected) subject = model;
+        }
+      } else {
+        present(car, snapshot);
+      }
+      camera.follow(mode, subject.root);
       sky.position.copy(camera.camera.position);
       debug.draw(snapshot, diagnostics);
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);
+      canvas.dataset.cars = race ? String(race.entries.length) : '1';
     },
     dispose,
   };

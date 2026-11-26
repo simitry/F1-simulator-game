@@ -462,6 +462,30 @@ h2 {
   color: #8fdcff;
 }
 
+.race-standings {
+  padding: 0.6rem 0 0.8rem;
+  margin-bottom: 0.8rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.race-standings h3 { margin: 0; }
+
+.race-standings button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.34rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  color: inherit;
+  background: #1d2328;
+  font: inherit;
+  cursor: pointer;
+}
+
+.race-standings button[aria-pressed='true'] { border-color: #8fdcff; color: #8fdcff; }
+.race-standings button span { width: 0.46rem; height: 0.46rem; border-radius: 50%; }
+
 .diagnostics {
   margin-top: 1.2rem;
   padding: clamp(0.75rem, 2vw, 1.25rem);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CircuitTrack } from '../circuitMap';
 import type { DriverCode, NeuralRoute } from './neuralRoute';
 import { ReferenceDriver, startingPose, type ReferenceTelemetry } from './referenceDriver';
+import type { RaceSession, RaceView } from './raceSession';
 import { WasmEngine } from './wasmEngine';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
 
@@ -11,7 +12,7 @@ const DEMO_TICKS = 600;
 const HISTORY_INTERVAL = 6;
 const HISTORY_LIMIT = 600;
 const arrows = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-type Mode = 'demo' | 'manual' | 'reference' | 'neural';
+type Mode = 'demo' | 'manual' | 'reference' | 'neural' | 'race';
 type DirectMode = 'demo' | 'manual';
 
 function controls(mode: DirectMode, tick: number, keys: Set<string>): DriverInput {
@@ -33,9 +34,11 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const running = useRef(false);
   const modelRequest = useRef(0);
   const driver = useRef<ReferenceDriver | null>(null);
+  const race = useRef<RaceSession | null>(null);
   const [engine, setEngine] = useState<WasmEngine>();
   const [snapshot, setSnapshot] = useState<VehicleSnapshot>();
   const [reference, setReference] = useState<ReferenceTelemetry>();
+  const [raceView, setRaceView] = useState<RaceView>();
   const [history, setHistory] = useState<VehicleSnapshot[]>([]);
   const [error, setError] = useState<string>();
   const [mode, setMode] = useState<Mode>();
@@ -62,12 +65,24 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     return () => {
       cancelled = true;
       modelRequest.current += 1;
+      race.current?.dispose();
+      race.current = null;
       instance?.dispose();
     };
   }, [pose, track.geometry]);
 
   function advance(engine: WasmEngine, mode: Mode, current: VehicleSnapshot, singleStep = false) {
     const pilot = driver.current;
+    if (mode === 'race') {
+      if (!race.current) throw new Error('La course est indisponible.');
+      race.current.step();
+      const { frame, guide } = race.current.focus;
+      setReference(guide);
+      setRaceView(race.current.view());
+      onStep?.(frame);
+      record(frame);
+      return frame;
+    }
     let input: DriverInput;
     if (mode === 'reference' || mode === 'neural') {
       if (!pilot) throw new Error('Le pilote de référence est indisponible.');
@@ -82,10 +97,14 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       pilot.drive(next);
       setReference(pilot.telemetry);
     }
-    if (next.tick % HISTORY_INTERVAL === 0) {
-      setHistory((samples) => [...samples.slice(1 - HISTORY_LIMIT), next]);
-    }
+    record(next);
     return next;
+  }
+
+  function record(frame: VehicleSnapshot) {
+    if (frame.tick % HISTORY_INTERVAL === 0) {
+      setHistory((samples) => [...samples.slice(1 - HISTORY_LIMIT), frame]);
+    }
   }
 
   useEffect(() => {
@@ -106,7 +125,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
           current = advance(activeEngine, activeMode, current);
           pending -= STEP_SECONDS;
           dirty = true;
-          if ((activeMode === 'demo' && current.tick >= DEMO_TICKS) || driver.current?.telemetry.status === 'blocked') {
+          if ((activeMode === 'demo' && current.tick >= DEMO_TICKS) || driver.current?.telemetry.status === 'blocked'
+            || race.current?.finished) {
             setSnapshot(current);
             running.current = false;
             setPlaying(false);
@@ -134,6 +154,9 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     setModelError(undefined);
     try {
       engine.reset(pose);
+      race.current?.dispose();
+      race.current = null;
+      setRaceView(undefined);
       const initial = engine.snapshot();
       setHistory([initial]);
       setSnapshot(initial);
@@ -149,9 +172,9 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     }
   }
 
-  function start(next: Exclude<Mode, 'neural'>): void;
+  function start(next: Exclude<Mode, 'neural' | 'race'>): void;
   function start(next: 'neural', route: NeuralRoute): void;
-  function start(next: Mode, route?: NeuralRoute) {
+  function start(next: Exclude<Mode, 'race'>, route?: NeuralRoute) {
     if (!engine || !reset()) return;
     if (next === 'reference' || next === 'neural') {
       const pilot = new ReferenceDriver(track, route);
@@ -162,6 +185,33 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     setMode(next);
     running.current = true;
     setPlaying(true);
+  }
+
+  async function startRace() {
+    if (!engine || running.current || loadingModel) return;
+    const request = ++modelRequest.current;
+    setLoadingModel(true);
+    setModelError(undefined);
+    try {
+      const { RaceSession } = await import('./raceSession');
+      const session = await RaceSession.create(track);
+      if (modelRequest.current !== request || !reset()) {
+        session.dispose();
+        return;
+      }
+      race.current = session;
+      setMode('race');
+      setRaceView(session.view());
+      setSnapshot(session.focus.frame);
+      setReference(session.focus.guide);
+      setHistory([session.focus.frame]);
+      running.current = true;
+      setPlaying(true);
+    } catch {
+      if (modelRequest.current !== request) return;
+      setModelError('La course requiert les quatre profils ONNX. Réessaie son chargement.');
+      setLoadingModel(false);
+    }
   }
 
   async function startNeural(code: DriverCode) {
@@ -182,8 +232,18 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
 
   return {
     snapshot, history, reference, trackLength: track.length_m, ready: Boolean(engine), mode, playing, error, reset, start,
-    loadingModel, modelError, startNeural,
-    finished: mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
+    loadingModel, modelError, startNeural, startRace, race: raceView,
+    finished: mode === 'race' ? raceView?.finished === true : mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
+    selectDriver(code: DriverCode) {
+      const session = race.current;
+      if (!session) return;
+      session.select(code);
+      const { frame, guide } = session.focus;
+      setSnapshot(frame);
+      setReference(guide);
+      setHistory([frame]);
+      setRaceView(session.view());
+    },
     pause() {
       keys.current.clear();
       running.current = false;

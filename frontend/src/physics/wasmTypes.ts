@@ -9,6 +9,8 @@ export interface PhysicsModule {
   _f1_snapshot(handle: number): number;
   _f1_track_buffer(handle: number, leftCount: number, rightCount: number): number;
   _f1_set_track(handle: number): number;
+  _f1_group_commands(first: number): number;
+  _f1_group_step(first: number, second: number, third: number, fourth: number): number;
 }
 
 export interface VehiclePose {
@@ -27,6 +29,7 @@ export interface TrackRay {
   angle: number;
   distance: number;
   hit: boolean;
+  opponent?: number;
 }
 
 export interface TrackContact {
@@ -37,6 +40,7 @@ export interface TrackContact {
   penetration: number;
   impulseX: number;
   impulseY: number;
+  opponent?: number;
 }
 
 export interface VehicleSnapshot extends VehiclePose, DriverInput {
@@ -63,6 +67,7 @@ export interface VehicleSnapshot extends VehiclePose, DriverInput {
   rearAxle: number;
   collisionRadius: number;
   collisionCount: number;
+  vehicleContactCount: number;
   contact?: TrackContact;
   rays: TrackRay[];
 }

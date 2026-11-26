@@ -25,7 +25,7 @@ function indexAt(stations: number[], station: number) {
   return lo;
 }
 
-function pointAt(track: CircuitTrack, station: number): readonly [number, number] {
+export function pointAt(track: CircuitTrack, station: number): readonly [number, number] {
   const { centerline, stations_m: stations } = track.geometry;
   const distance = wrap(station, track.length_m);
   const i = indexAt(stations, distance);
@@ -40,6 +40,14 @@ export function startingPose(track: CircuitTrack): VehiclePose {
   const [x, y] = pointAt(track, station);
   const [aheadX, aheadY] = pointAt(track, station + 100);
   return { x, y, heading: Math.atan2(aheadY - y, aheadX - x) };
+}
+
+export function gridPose(track: CircuitTrack, distance: number, lane: number): VehiclePose {
+  const station = (track.start_line ?? track.control_line).s_m + distance;
+  const [x, y] = pointAt(track, station);
+  const [aheadX, aheadY] = pointAt(track, station + 8);
+  const heading = Math.atan2(aheadY - y, aheadX - x);
+  return { x: x - lane * Math.sin(heading), y: y + lane * Math.cos(heading), heading };
 }
 
 export function geometryObservations(track: CircuitTrack, offsets: number[], smoothing: number[]) {
@@ -89,6 +97,7 @@ export type DriverStatus = 'tracking' | 'recovering' | 'blocked';
 export interface ReferenceTelemetry {
   station: number;
   progress: number;
+  raceDistance?: number;
   laps: number;
   lastLap?: number;
   bestLap?: number;
@@ -99,6 +108,12 @@ export interface ReferenceTelemetry {
   headingError: number;
   status: DriverStatus;
   neural?: NeuralTelemetry;
+}
+
+export interface DriveOptions {
+  lane: number;
+  pace: number;
+  limit: number;
 }
 
 export class ReferenceDriver {
@@ -118,16 +133,17 @@ export class ReferenceDriver {
   private action: DriverInput = { throttle: 0, brake: 0, steering: 0 };
   telemetry: ReferenceTelemetry;
 
-  constructor(track: CircuitTrack, neural?: NeuralRoute) {
+  constructor(track: CircuitTrack, neural?: NeuralRoute, gridDistance?: number) {
     this.track = track;
     this.neural = neural;
     this.start = (track.start_line ?? track.control_line).s_m;
-    this.segment = indexAt(track.geometry.stations_m, this.start);
-    this.previousStation = this.start;
+    this.previousStation = wrap(this.start + (gridDistance ?? 0), track.length_m);
+    this.segment = indexAt(track.geometry.stations_m, this.previousStation);
+    this.progress = gridDistance ?? 0;
     this.squaredSpeed = speedProfile(track);
     const point = pointAt(track, this.start);
     this.telemetry = {
-      station: this.start, progress: 0, laps: 0, targetSpeed: 0, target: point, projection: point,
+      station: this.previousStation, progress: 0, raceDistance: gridDistance, laps: 0, targetSpeed: 0, target: point, projection: point,
       lateralError: 0, headingError: 0, status: 'tracking',
     };
   }
@@ -169,7 +185,7 @@ export class ReferenceDriver {
     return Math.sqrt(lerp(this.squaredSpeed[index], this.squaredSpeed[index + 1], ratio));
   }
 
-  drive(state: VehicleSnapshot): DriverInput {
+  drive(state: VehicleSnapshot, options?: DriveOptions): DriverInput {
     if (state.tick % DECISION_TICKS !== 0 || state.tick === this.lastDecisionTick || this.telemetry.status === 'blocked') {
       return this.action;
     }
@@ -190,12 +206,22 @@ export class ReferenceDriver {
 
     const speed = Math.hypot(state.forward, state.lateral);
     const headingError = angleDelta(state.heading - projected.heading);
-    const recovering = Math.abs(projected.lateralError) > 1.65 || Math.abs(headingError) > 0.55 || Boolean(state.contact);
-    this.stalledTime = speed < 0.4 && increment < 0.02 ? this.stalledTime + DECISION_SECONDS : 0;
+    const lane = options?.lane ?? 0;
+    const recovering = Math.abs(projected.lateralError - lane) > (options ? 2.5 : 1.65)
+      || Math.abs(headingError) > 0.55 || Boolean(state.contact);
+    this.stalledTime = speed < 0.4 && increment < 0.02 && (options?.limit ?? Infinity) > 2
+      ? this.stalledTime + DECISION_SECONDS : 0;
     const status: DriverStatus = this.stalledTime >= 2.5 ? 'blocked' : recovering ? 'recovering' : 'tracking';
 
     const lookahead = recovering ? 6.2 : clamp(4.5 + 0.19 * speed, 6.2, 16.5);
-    const target = pointAt(this.track, projected.station + lookahead);
+    const targetStation = projected.station + lookahead;
+    const drawn = pointAt(this.track, targetStation);
+    let target = drawn;
+    if (lane !== 0) {
+      const ahead = pointAt(this.track, targetStation + 2);
+      const angle = Math.atan2(ahead[1] - drawn[1], ahead[0] - drawn[0]);
+      target = [drawn[0] - lane * Math.sin(angle), drawn[1] + lane * Math.cos(angle)];
+    }
     const cosine = Math.cos(state.heading);
     const sine = Math.sin(state.heading);
     const rx = target[0] - state.x + state.rearAxle * cosine;
@@ -221,6 +247,11 @@ export class ReferenceDriver {
       }
       neural = { inference: this.neural, prediction, requestedSpeed, correction };
     }
+    if (options && status !== 'blocked') {
+      const capped = Math.min(targetSpeed * options.pace, options.limit);
+      if (neural && capped < targetSpeed - 0.01) neural.correction = 'race';
+      targetSpeed = capped;
+    }
     const error = targetSpeed - speed;
     this.integral = Math.abs(error) > 10 ? 0 : clamp(this.integral + error * DECISION_SECONDS, -8, 8);
     this.acceleration = lerp(this.acceleration, (speed - this.previousSpeed) / DECISION_SECONDS, 0.25);
@@ -233,7 +264,8 @@ export class ReferenceDriver {
       steering,
     };
     this.telemetry = {
-      station: projected.station, progress: Math.max(0, this.progress), laps: laps + Number(crossed),
+      station: projected.station, progress: Math.max(0, this.progress), raceDistance: options ? this.progress : undefined,
+      laps: laps + Number(crossed),
       lastLap: lapTime, bestLap: lapTime === undefined ? bestLap : Math.min(bestLap ?? Infinity, lapTime),
       targetSpeed, target, projection: projected.point, lateralError: projected.lateralError, headingError, status, neural,
     };

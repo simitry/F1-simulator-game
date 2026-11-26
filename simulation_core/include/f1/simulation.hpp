@@ -3,6 +3,7 @@
 #include "f1/track.hpp"
 
 #include <cstdint>
+#include <cstddef>
 
 namespace f1 {
 
@@ -68,6 +69,7 @@ struct SimulationSnapshot {
     std::array<TrackRay, TrackLimits::ray_count> rays{};
     std::optional<TrackContact> contact;
     std::uint64_t collision_count = 0;
+    std::uint64_t vehicle_contact_count = 0;
 };
 
 class SimulationEngine {
@@ -83,6 +85,7 @@ public:
     void reset(VehicleState initial_state = {});
     void set_track(TrackLimits limits);
     void step(DriverInput input);
+    static void step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count);
 
 private:
     VehicleConfig config_;

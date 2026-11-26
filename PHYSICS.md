@@ -69,6 +69,10 @@ Au premier contact dans le pas, le véhicule revient à la pose précédant ce s
 
 Huit rayons partent du centre à `0°, ±15°, ±45°, ±90°, 180°` par rapport au cap. Leur distance est celle de la première intersection avec un bord à 120 m ou moins. Quand un rayon atteint sa portée sans rencontrer de bord, l’instantané indique une distance de 120 m et un état libre.
 
+## Contacts en course
+
+Le contact entre deux monoplaces utilise deux disques de rayon 1,07 m par voiture, décalés de 1,48 m vers l’avant et l’arrière. Le moteur retient la pénétration la plus profonde, sépare les voitures dans la limite des bords et applique une impulsion normale avec une restitution de 0,10. La réponse modifie les vitesses issues du sous-pas. Les rayons sélectionnent la première intersection avec un bord ou un disque adverse.
+
 ## Pilotage autonome de référence
 
 Le pilote de référence suit l’axe du circuit à 20 Hz. Le point visé est échantillonné entre 6,2 et 16,5 m en aval de la projection sur l’axe, selon la vitesse. Exprimé dans le repère centré sur l’essieu arrière, ce point a pour coordonnées `(x, y)`. Pure Pursuit commande la courbure `2y / (x² + y²)`. Le modèle transforme cette courbure en angle par `atan(L_eff · courbure)`, avec `L_eff = empattement + 0,00068 · vitesse²` pour compenser le sous-virage nominal. [Rapport Pure Pursuit de R. Craig Coulter, Carnegie Mellon](https://publications.ri.cmu.edu/implementation-of-the-pure-pursuit-path-tracking-algorithm)

@@ -184,4 +184,10 @@ L’activation est volontaire. Le mixage permet le réglage général et l’iso
 - Le rendu Web Audio hors ligne a produit 206,7 Hz au ralenti, puis 629,2 Hz en V8 et 786,5 Hz en V10 à 22 m/s. Le crissement est plus marqué que le roulement seul. Un choc placé à droite donne une amplitude RMS 3,7 fois plus élevée à droite qu’à gauche. La rafale de test a conservé quatre sons courts, avec un pic inférieur à 0,20 pour des échantillons bornés à ±1.
 - `node simulation_core/tests/reference_driver.mjs` a reproduit les chronos de référence des quatre circuits.
 
-La phase 10 ajoutera les courses à plusieurs monoplaces.
+## Phase 10 · Course à quatre
+
+Le moteur C++ avance les quatre profils ONNX en un seul pas groupé. Les capteurs distinguent les autres monoplaces des bords. Le suiveur tient compte de la distance et de la vitesse de l’adversaire, peut changer de ligne lorsque l’espace le permet et garde sa ligne en défense. Les vitesses de course utilisent des écarts de rythme simulés configurés pour cette grille.
+
+- À Monza, quatre pilotes ont franchi l’arrivée en Chrome avec huit dépassements. Norris a terminé en 201,3 s, devant Leclerc (205,8 s), Hamilton (214,9 s) et Verstappen (227,0 s).
+- La caméra a suivi Norris dans la carte 2D et dans le cockpit. Le pas individuel a avancé les quatre compteurs ensemble.
+- Les douze tests C++ ont réussi. Le nouveau scénario vérifie les rayons, l’impulsion entre voitures et la synchronisation. Les tests Vitest, la compilation Vite, les quatre profils neuronaux et la parité native/WebAssembly ont réussi.

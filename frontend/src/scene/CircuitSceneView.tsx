@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
+import type { RaceView } from '../physics/raceSession';
 import type { SceneCamera } from './cameraViews';
 import type { createTrackScene } from './trackScene';
 import { estimatedTransmission } from './vehiclePresentation';
@@ -35,11 +36,12 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
   );
 }
 
-export function CircuitSceneView({ track, vehicle, camera, diagnostics, focusOnReady, backToMap }: {
+export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, focusOnReady, backToMap }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
   diagnostics?: MapView['diagnostics'];
+  race?: RaceView;
   focusOnReady: boolean;
   backToMap: () => void;
 }) {
@@ -51,7 +53,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, focusOnR
     const scene = sceneRef.current;
     if (!scene) return;
     scene.canvas.setAttribute('aria-label', `${cameraLabels[camera]}, ${track.name}`);
-    scene.draw(vehicle, camera, diagnostics);
+    scene.draw(vehicle, camera, diagnostics, race);
   });
   const focus = useEffectEvent(() => {
     if (focusOnReady) sceneRef.current?.canvas.focus({ preventScroll: true });
@@ -96,7 +98,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, focusOnR
     };
   }, [track]);
 
-  useEffect(() => { draw(); }, [vehicle, camera, diagnostics]);
+  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race]);
   useEffect(() => { focus(); }, [camera, focusOnReady]);
 
   return (

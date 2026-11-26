@@ -3,14 +3,15 @@ import wasmUrl from './generated/f1_engine.wasm?url';
 import type { CircuitTrack } from '../circuitMap';
 import type { DriverInput, PhysicsModule, VehiclePose, VehicleSnapshot } from './wasmTypes';
 
-const SNAPSHOT_SIZE = 61;
+const SNAPSHOT_SIZE = 71;
 const RAY_OFFSET = 37;
+const RACE_OFFSET = 61;
 let runtime: Promise<PhysicsModule> | undefined;
 
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 2 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 3 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -72,6 +73,23 @@ export class WasmEngine {
     }
   }
 
+  static stepRace(grid: readonly WasmEngine[], actions: readonly DriverInput[]) {
+    if (grid.length !== 4 || actions.length !== 4) throw new Error('Grille de course invalide.');
+    const [first, second, third, fourth] = grid;
+    const module = first.module;
+    const ptr = module._f1_group_commands(first.handle);
+    if (!ptr) throw new Error('Commandes de course indisponibles.');
+    let index = ptr / Float64Array.BYTES_PER_ELEMENT;
+    for (const command of actions) {
+      module.HEAPF64[index++] = command.throttle;
+      module.HEAPF64[index++] = command.brake;
+      module.HEAPF64[index++] = command.steering;
+    }
+    if (!module._f1_group_step(first.handle, second.handle, third.handle, fourth.handle)) {
+      throw new Error('Le moteur a rejeté le pas groupé.');
+    }
+  }
+
   snapshot(): VehicleSnapshot {
     const ptr = this.module._f1_snapshot(this.handle);
     if (!ptr) throw new Error('Instantané WebAssembly indisponible.');
@@ -82,12 +100,17 @@ export class WasmEngine {
       dragY, rollingY, frontTyreX, frontTyreY, rearTyreY, frontAxle, rearAxle, collisionRadius,
       hit, contactX, contactY, normalX, normalY, penetration, impulseX, impulseY, collisionCount] = values;
     const rays = [];
-    for (let index = RAY_OFFSET; index < SNAPSHOT_SIZE; index += 3) {
-      rays.push({ angle: values[index], distance: values[index + 1], hit: Boolean(values[index + 2]) });
+    for (let index = RAY_OFFSET; index < RACE_OFFSET; index += 3) {
+      const opponent = values[RACE_OFFSET + 2 + (index - RAY_OFFSET) / 3];
+      rays.push({ angle: values[index], distance: values[index + 1], hit: Boolean(values[index + 2]),
+        opponent: opponent < 0 ? undefined : opponent });
     }
-    const contact = hit ? { x: contactX, y: contactY, normalX, normalY, penetration, impulseX, impulseY } : undefined;
+    const [contactOpponent, vehicleContactCount] = values.subarray(RACE_OFFSET);
+    const contact = hit ? { x: contactX, y: contactY, normalX, normalY, penetration, impulseX, impulseY,
+      opponent: contactOpponent < 0 ? undefined : contactOpponent } : undefined;
     return { tick, time, x, y, heading, forward, lateral, yawRate, throttle, brake, steering,
       driveForce, brakeForce, drag, rolling, downforce, forceX, forceY, accelerationX, accelerationY,
-      dragY, rollingY, frontTyreX, frontTyreY, rearTyreY, frontAxle, rearAxle, collisionRadius, collisionCount, contact, rays };
+      dragY, rollingY, frontTyreX, frontTyreY, rearTyreY, frontAxle, rearAxle, collisionRadius, collisionCount,
+      vehicleContactCount, contact, rays };
   }
 }

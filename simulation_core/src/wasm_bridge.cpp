@@ -6,9 +6,10 @@
 
 namespace {
 
-constexpr int abi_version = 2;
+constexpr int abi_version = 3;
 constexpr std::size_t ray_offset = 37;
-constexpr std::size_t snapshot_size = ray_offset + 3 * f1::TrackLimits::ray_count;
+constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
+constexpr std::size_t snapshot_size = race_offset + 2 + f1::TrackLimits::ray_count;
 
 f1::VehicleState pose(double x, double y, double heading)
 {
@@ -20,6 +21,7 @@ struct Context {
     std::array<double, snapshot_size> values{};
     std::vector<double> track_points;
     std::size_t left_count = 0;
+    std::array<double, 12> commands{};
 };
 
 } // namespace
@@ -95,6 +97,24 @@ int f1_step(Context* context, double throttle, double brake, double steering)
     }
 }
 
+double* f1_group_commands(Context* first) { return first ? first->commands.data() : nullptr; }
+
+int f1_group_step(Context* first, Context* second, Context* third, Context* fourth)
+{
+    if (!first || !second || !third || !fourth) return 0;
+    try {
+        f1::SimulationEngine* engines[] = {&first->engine, &second->engine, &third->engine, &fourth->engine};
+        std::array<f1::DriverInput, 4> inputs{};
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            inputs[i] = {first->commands[3 * i], first->commands[3 * i + 1], first->commands[3 * i + 2]};
+        }
+        f1::SimulationEngine::step_group(engines, inputs.data(), inputs.size());
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
 const double* f1_snapshot(Context* context)
 {
     if (!context) return nullptr;
@@ -122,6 +142,9 @@ const double* f1_snapshot(Context* context)
         context->values[offset++] = ray.distance_m;
         context->values[offset++] = static_cast<double>(ray.hit);
     }
+    context->values[offset++] = contact.opponent;
+    context->values[offset++] = static_cast<double>(sample.vehicle_contact_count);
+    for (const auto& ray : sample.rays) context->values[offset++] = ray.opponent;
     return context->values.data();
 }
 

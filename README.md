@@ -39,6 +39,8 @@ Choisir un **Profil de télémétrie**, puis cliquer sur **Pilote neuronal** pou
 
 Clique sur **Activer le son**, puis lance un essai ou démarre le pilotage. **Réglages audio** permet de choisir le V8 ou le V10, d’ajuster les volumes et d’isoler le moteur, les pneus, les contacts ou le vent. Le **Diagnostic** indique les changements de rapport, les impacts détectés et la fréquence utilisée par le synthétiseur.
 
+**Course à 4** lance un tour avec les profils Verstappen, Hamilton, Leclerc et Norris. Le classement affiche les écarts puis les temps d’arrivée. Clique sur un pilote du classement pour le suivre dans la carte ou depuis son cockpit.
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.

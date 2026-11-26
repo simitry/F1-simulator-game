@@ -25,8 +25,8 @@ export function SimulationControls({
   const blocked = reference?.status === 'blocked';
   const recovering = reference?.status === 'recovering';
   const status = error ?? (ready
-    ? (blocked ? 'Pilote immobilisé' : playing ? recovering ? 'Retour vers l’axe' : 'En cours'
-      : finished ? 'Essai terminé' : mode ? 'En pause' : 'Prêt')
+    ? (blocked && mode !== 'race' ? 'Pilote immobilisé' : playing ? recovering ? 'Retour vers l’axe' : 'En cours'
+      : finished ? mode === 'race' ? 'Course terminée' : 'Essai terminé' : mode ? 'En pause' : 'Prêt')
     : 'Chargement du moteur');
   const speed = snapshot ? Math.hypot(snapshot.forward, snapshot.lateral) * 3.6 : undefined;
 
@@ -35,6 +35,9 @@ export function SimulationControls({
       <h3 id="simulation-heading">Monoplace WebAssembly</h3>
       <p role={error ? 'alert' : 'status'} className="simulation-status">{status}</p>
       <div className="simulation-actions">
+        <button type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace()}>
+          Course à 4
+        </button>
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => simulation.start('reference')}>
           Pilote autonome
         </button>
@@ -44,7 +47,7 @@ export function SimulationControls({
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => { simulation.start('manual'); focusViewport(); }}>
           Conduire au clavier
         </button>
-        <button type="button" disabled={!mode || finished || blocked || loadingModel || Boolean(error)} onClick={() => {
+        <button type="button" disabled={!mode || finished || (blocked && mode !== 'race') || loadingModel || Boolean(error)} onClick={() => {
           if (playing) simulation.pause();
           else {
             simulation.resume();
@@ -53,7 +56,7 @@ export function SimulationControls({
         }}>
           {playing ? 'Mettre en pause' : 'Reprendre'}
         </button>
-        <button type="button" disabled={!mode || playing || finished || blocked || loadingModel || Boolean(error)}
+        <button type="button" disabled={!mode || playing || finished || (blocked && mode !== 'race') || loadingModel || Boolean(error)}
           onClick={simulation.advanceOne}
           title={mode === 'manual' ? 'Avancer de 1/60 s avec la dernière commande appliquée' : 'Avancer de 1/60 s'}>
           Avancer d’un pas
