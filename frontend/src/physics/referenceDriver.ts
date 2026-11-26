@@ -1,5 +1,5 @@
 import type { CircuitTrack, Point } from '../circuitMap';
-import type { NeuralRoute, NeuralTelemetry, PaceCorrection } from './neuralRoute';
+import type { NeuralRoute, NeuralTelemetry, PaceIntervention } from './neuralRoute';
 import type { DriverInput, VehiclePose, VehicleSnapshot } from './wasmTypes';
 
 const DECISION_TICKS = 3;
@@ -168,6 +168,8 @@ export class ReferenceDriver {
   private previousSpeed = 0;
   private acceleration = 0;
   private stalledTime = 0;
+  private neuralDecisions = 0;
+  private neuralApplied = 0;
   private action: DriverInput = { throttle: 0, brake: 0, steering: 0 };
   telemetry: ReferenceTelemetry;
 
@@ -254,28 +256,37 @@ export class ReferenceDriver {
     const planned = this.targetSpeed(projected.station + 3 + speed * 0.16);
     let neural: NeuralTelemetry | undefined;
     let targetSpeed = status === 'blocked' ? 0 : recovering ? Math.min(7, planned) : planned;
+    const interventions: PaceIntervention[] = [];
     if (this.neural) {
       const prediction = this.neural.sample(projected.station);
       const threshold = this.neural.model.brake_threshold;
       const brakeFactor = 1 - 0.22 * Math.max(0, prediction.brake - threshold);
       const requestedSpeed = 0.68 * prediction.speed * (0.90 + 0.10 * prediction.throttle) * brakeFactor;
       const minimum = 0.70 * planned;
-      let correction: PaceCorrection = status === 'tracking' ? 'none' : status;
       if (status === 'tracking') {
         targetSpeed = clamp(requestedSpeed, minimum, planned);
-        if (requestedSpeed > planned) correction = 'reference-limit';
-        if (requestedSpeed < minimum) correction = 'minimum-pace';
+        if (requestedSpeed !== targetSpeed) interventions.push({ reason: requestedSpeed > planned ? 'reference-limit' : 'minimum-pace',
+          before: requestedSpeed, after: targetSpeed });
+      } else {
+        interventions.push({ reason: status, before: requestedSpeed, after: targetSpeed });
       }
-      neural = { inference: this.neural, prediction, requestedSpeed, correction };
+      neural = { inference: this.neural, prediction, requestedSpeed, correction: 'none', interventions, decisions: 0, applied: 0 };
     }
     if (options && status !== 'blocked') {
       const capped = Math.min(targetSpeed * options.pace, options.limit);
-      if (neural && capped < targetSpeed - 0.01) neural.correction = 'race';
+      if (neural && Math.abs(capped - targetSpeed) > 0.01) interventions.push({ reason: 'race', before: targetSpeed, after: capped });
       targetSpeed = capped;
     }
     if (state.tyres && state.tyres.grip < 1 && status !== 'blocked') {
-      targetSpeed *= Math.sqrt(state.tyres.grip);
-      if (neural && status === 'tracking') neural.correction = 'grip';
+      const adapted = targetSpeed * Math.sqrt(state.tyres.grip);
+      if (neural && targetSpeed - adapted > 0.01) interventions.push({ reason: 'grip', before: targetSpeed, after: adapted });
+      targetSpeed = adapted;
+    }
+    if (neural) {
+      neural.correction = interventions.at(-1)?.reason ?? 'none';
+      neural.decisions = ++this.neuralDecisions;
+      if (!interventions.length) this.neuralApplied++;
+      neural.applied = this.neuralApplied;
     }
     const error = targetSpeed - speed;
     this.integral = Math.abs(error) > 10 ? 0 : clamp(this.integral + error * DECISION_SECONDS, -8, 8);

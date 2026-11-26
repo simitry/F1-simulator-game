@@ -19,7 +19,7 @@ from ai_training.neural.observations import DRIVERS, FEATURES, LAP_KEYS, OFFSETS
 SEED = 2024
 EPOCHS = 70
 BATCH = 256
-LAYERS = (len(FEATURES), 32, 16, 3)
+LAYERS = (len(FEATURES), 48, 24, 3)
 OUTPUTS = ("predictions", "normalized", "hidden_1", "hidden_2")
 TARGETS = ["speed_mps", "throttle", "brake"]
 ROOT = Path(__file__).resolve().parents[2]
@@ -199,7 +199,8 @@ def main():
             report["models"][driver] = train_driver(
                 observations.loc[observations["driver_code"] == driver], staged / f"{driver}.onnx",
             )
-            print(f"{driver} · {report['models'][driver]['evaluation']['test']}", flush=True)
+            results = report["models"][driver]["evaluation"]
+            print(f"{driver} · validation {results['validation']['model']} · test {results['test']['model']}", flush=True)
         (staged / "manifest.json").write_text(
             json.dumps(report, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n",
             encoding="utf-8", newline="\n",

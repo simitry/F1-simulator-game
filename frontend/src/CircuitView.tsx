@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AudioControls, type RaceAudio } from './audio/AudioControls';
 import { AudioDiagnostics } from './audio/AudioDiagnostics';
 import { drawCircuit, type CircuitTrack } from './circuitMap';
@@ -21,6 +21,7 @@ const LENGTH = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const cameras: [CircuitCamera, string][] = [
   ['map', 'Carte 2D'], ['follow', 'Suivi 2D'], ['cockpit', 'Cockpit'], ['chase', 'Poursuite'], ['aerial', 'Aérienne'],
 ];
+const ProfileComparison = lazy(() => import('./physics/ProfileComparison'));
 
 export function CircuitView({ track, audio }: { track: CircuitTrack; audio: RaceAudio }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -32,6 +33,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const [showCenter, setShowCenter] = useState(true);
   const [showPit, setShowPit] = useState(true);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [showComparison, setShowComparison] = useState(false);
   const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
   const [vectorScale, setVectorScale] = useState(1);
   const simulation = useSimulation(track, audio.observe);
@@ -201,6 +203,13 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
           </p>
         </div>
       </div>
+      <details className="diagnostics profile-comparison" id="neural-comparison"
+        onToggle={(event) => setShowComparison(event.currentTarget.open)}>
+        <summary>Comparer les quatre pilotes</summary>
+        {showComparison && <Suspense fallback={<p role="status">Chargement du comparatif…</p>}>
+          <ProfileComparison trackId={track.id} />
+        </Suspense>}
+      </details>
       {showDiagnostics && snapshot && (
         <>
           <DiagnosticsPanel vehicle={snapshot} history={history} layers={diagnosticLayers} reference={reference}

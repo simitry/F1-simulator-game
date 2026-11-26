@@ -55,7 +55,7 @@ La pression exacte de freinage, l’angle du volant, la température interne des
 
 ## Observations utilisées pour les profils neuronaux
 
-Pour chaque pilote et séance, les tours situés à moins de 4,5 % de son meilleur temps constituent la cohorte. Les exemples utilisent la vitesse et l’accélérateur observés ainsi que le booléen de freinage OpenF1. Tout échantillon dont un canal requis manque est écarté. Une rotation et une translation ajustent les positions estimées au repère du tracé. L’ajustement utilise les positions de la séance sans les canaux de conduite. Les observations du réseau sont huit moyennes locales de courbure absolue calculées sur la carte. Les positions servent à associer les cibles observées aux stations.
+Pour chaque pilote et séance, les tours situés à moins de 4,5 % de son meilleur temps constituent la cohorte. Les exemples utilisent la vitesse et l’accélérateur observés ainsi que le booléen de freinage OpenF1. Tout échantillon dont un canal requis manque est écarté. Une rotation et une translation ajustent les positions estimées au repère du tracé. L’ajustement utilise les positions de la séance sans les canaux de conduite. Les modèles de la phase 16 utilisent quinze moyennes locales de courbure absolue calculées entre 120 m derrière la station et 310 m devant. Les positions servent à associer les cibles observées aux stations.
 
 La normalisation et les poids sont appris sur Monza et Silverstone. Spa sert au choix du point de sauvegarde et du seuil de freinage. Jeddah sert au test de généralisation. Les chronos et commandes affichés dans le simulateur sont des valeurs simulées. [Manifeste des modèles](frontend/src/physics/models/manifest.json)
 

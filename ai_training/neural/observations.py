@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 
 
 SPLITS = {"train": ("monza", "silverstone"), "validation": ("spa",), "test": ("jeddah",)}
-OFFSETS_M = (-70, -35, -10, 10, 35, 70, 125, 210)
+OFFSETS_M = (-120, -90, -60, -35, -15, 0, 15, 35, 55, 80, 110, 145, 190, 245, 310)
 SMOOTHING_M = (-10, -5, 0, 5, 10)
 FEATURES = tuple(f"curvature_{offset:+d}m" for offset in OFFSETS_M)
 DRIVERS = ("VER", "HAM", "LEC", "NOR")

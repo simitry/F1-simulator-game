@@ -14,7 +14,7 @@ export interface ModelMetadata {
   profile: Record<string, { samples: number; laps: number; speed_kmh_quantiles: number[];
     mean_throttle_pct: number; braking_fraction: number }>;
   evaluation: Record<string, { model: { speed_mae_kmh: number; throttle_mae_pct: number; brake: { f1: number } } }>;
-  onnx: { check: { observations: number[]; predictions: number[] } };
+  onnx: { sha256: string; check: { observations: number[]; predictions: number[] } };
 }
 
 export interface ModelManifest {
@@ -85,9 +85,18 @@ export class NeuralRoute {
 
 export type PaceCorrection = 'none' | 'reference-limit' | 'minimum-pace' | 'recovering' | 'blocked' | 'race' | 'grip';
 
+export interface PaceIntervention {
+  reason: Exclude<PaceCorrection, 'none'>;
+  before: number;
+  after: number;
+}
+
 export interface NeuralTelemetry {
   inference: NeuralRoute;
   prediction: NeuralPrediction;
   requestedSpeed: number;
   correction: PaceCorrection;
+  interventions: PaceIntervention[];
+  decisions: number;
+  applied: number;
 }

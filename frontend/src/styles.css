@@ -788,8 +788,7 @@ h2 {
   margin-top: 0.65rem;
 }
 
-.neural-nodes,
-.neural-weights {
+.neural-nodes {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
@@ -801,22 +800,21 @@ h2 {
   box-shadow: 0 0 0 1px #8fdcff;
 }
 
-.neural-weights {
-  padding: 0;
-  list-style: none;
-  font-size: 0.85rem;
-}
+.neural-filters { display: flex; flex-wrap: wrap; gap: 0.45rem 1rem; }
+.neural-interventions { margin: 0.6rem 0; padding-left: 1.2rem; font-size: 0.86rem; }
+.network-connections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.9rem; }
+.network-connections svg { display: block; width: 100%; max-width: 29rem; margin: auto; }
+.network-connections svg text { font: 11px system-ui; fill: #e3edf4; }
+.network-weights { align-self: center; }
+.network-weights tbody tr td:nth-child(2) { color: #75dbc7; }
+.network-weights tbody tr[data-negative='true'] td:nth-child(2) { color: #f29884; }
 
-.neural-weights li {
-  padding: 0.3rem 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 0.35rem;
-  color: #86f6a6;
-}
-
-.neural-weights li[data-negative='true'] {
-  color: #ff9990;
-}
+.profile-comparison summary { color: #8fdcff; cursor: pointer; }
+.profile-comparison-section { margin-top: 1rem; }
+.profile-comparison-section h3 { margin: 0 0 0.55rem; }
+.profile-comparison-section .circuit-choice { max-width: 21rem; }
+.comparison-scroll { overflow-x: auto; }
+.profile-comparison-table { min-width: 34rem; }
 
 .neural-correction,
 .neural-profile summary {

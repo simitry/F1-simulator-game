@@ -35,6 +35,15 @@ const load: Record<CircuitId, () => Promise<{ default: CircuitTrack }>> = {
   },
 };
 
-export async function loadCircuit(id: CircuitId): Promise<CircuitTrack> {
-  return (await load[id]()).default;
+const loaded = new Map<CircuitId, Promise<CircuitTrack>>();
+
+export function loadCircuit(id: CircuitId): Promise<CircuitTrack> {
+  const previous = loaded.get(id);
+  if (previous) return previous;
+  const pending = load[id]().then(({ default: track }) => track).catch((error: unknown) => {
+    loaded.delete(id);
+    throw error;
+  });
+  loaded.set(id, pending);
+  return pending;
 }

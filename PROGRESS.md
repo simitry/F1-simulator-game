@@ -235,3 +235,21 @@ L’axe 2024 se reconstruit à l’identique sur 6 169,449 m et 1 378 segments. 
 
 - Dans l’exercice sec, le rayon avant a d’abord touché une barrière, jusqu’à 12,85 m. Le pilote a ensuite détecté la voiture à 18,65 m avec un temps de rapprochement estimé de 1,82 s, freiné à 46 % et terminé le passage à gauche sans contact. La seconde voiture est restée immobile. Chrome a vérifié la transition 2D/cockpit, les deux voitures, la pause et le pas individuel.
 - Le test C++ confirme l’occultation dans un angle et la détection après le virage. En WebAssembly, une commande volontairement rectiligne sur le même tracé a touché le mur au bout de 3,72 s et arrêté la monoplace. Les 14 tests C++, les 13 tests Vitest et la parité ont réussi.
+
+## Phase 16 · Profils neuronaux et comparaison
+
+Les quatre MLP passent à une architecture 15 → 48 → 24 → 3 et observent la courbure jusqu’à 310 m devant la voiture. Monza et Silverstone servent à l’entraînement. Spa sert à choisir les points de sauvegarde et les seuils. Les qualifications de Jeddah sont réservées au test. Sur la validation de Spa, l’erreur de vitesse baisse pour les quatre profils. Les résultats de Jeddah comparent les deux versions sur la même cohorte.
+
+| Pilote | Erreur vitesse v1 → v2 (km/h) | Erreur accélérateur v1 → v2 (points) | F1 frein v1 → v2 | Tour solo Monza (s) | Tour solo Jeddah (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verstappen | 24,28 → 21,50 | 8,67 → 7,67 | 0,780 → 0,816 | 197,841 | 286,606 |
+| Hamilton | 22,96 → 20,38 | 7,16 → 7,03 | 0,773 → 0,808 | 197,977 | 286,566 |
+| Leclerc | 24,27 → 22,60 | 8,15 → 8,84 | 0,722 → 0,742 | 197,918 | 286,647 |
+| Norris | 23,72 → 21,25 | 7,59 → 8,27 | 0,754 → 0,768 | 197,818 | 286,595 |
+
+- L’erreur moyenne de vitesse passe de 23,81 à 21,43 km/h sur Jeddah. Le score F1 de freinage progresse pour les quatre profils. L’erreur d’accélérateur augmente chez Leclerc et Norris.
+- `node simulation_core/tests/reference_driver.mjs --compare frontend/src/physics/models/benchmark.json` vérifie la parité des sorties ONNX et reproduit le comparatif à voiture égale. Les huit tours ont fini sans contact. Le pilote à règles seul boucle Monza en 197,174 s et Jeddah en 286,643 s. Il corrige environ 96 % des cibles sur Jeddah. La comparaison en boucle fermée porte sur le contrôleur hybride et le renforcement individuel reste optionnel.
+- L’inspecteur expose les connexions positives ou négatives, les activations, les contributions, les biais et les corrections successives. Le comparatif et l’inspecteur ont été vérifiés dans Chrome sur la version de production, dont l’affichage à 390 px. Les quatre nouveaux profils ont également terminé les courses sur le sec sur tous les circuits, puis deux tours sous forte pluie à Monza avec un arrêt chacun.
+- Les 15 tests Python, les 14 tests C++, les 13 tests Vitest et le build Vite ont réussi. L’écart absolu maximal PyTorch/ONNX vaut 1,53 × 10⁻⁵. Le fichier de comparaison WebAssembly se régénère à l’octet près.
+
+La phase 17 portera sur les scénarios du sandbox, les exports, l’optimisation et le déploiement.

@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 16.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. Le prochain jalon est la phase 17.
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -40,5 +40,5 @@ La phase 9 ajoute les profils sonores V8 et V10, les changements de rapport, les
 | **13 · Spa-Francorchamps** | Axe OSM 2024, relief Copernicus, gravité de pente, terrain et caméras 3D | Tours sur sec, sous forte pluie et avec le relevé OpenF1. Profil, immobilisation en pente et synchronisation 2D/3D vérifiés. |
 | **14 · Silverstone** | Tracé OSM 2024, maillage de Maggotts–Becketts–Chapel et diagnostic latéral | Reconstruction identique, tour sans contact, accélérations des deux côtés et quatre inversions significatives dans le scénario de référence. |
 | **15 · Jeddah** | Tracé OSM 2024, murs au bord de piste, éclairage et exercice avec voiture arrêtée | Reconstruction identique, masquage par les murs, évitement sans contact et choc volontaire contre une barrière vérifiés. |
-| 16 · Amélioration IA | Comparaison des quatre agents et analyse des décisions | Mesurer les performances, dont la généralisation sur un circuit exclu de l’entraînement. |
+| **16 · Amélioration IA** | Quatre profils réentraînés, comparatif à voiture égale et inspecteur avec connexions filtrables | Mesures sur les qualifications réservées de Jeddah et huit tours simulés sans contact à Monza et Jeddah. |
 | 17 · Finalisation | Sandbox, historique, exports, optimisation et déploiement | Vérifier les scénarios, documenter les mesures et livrer la version Web. |

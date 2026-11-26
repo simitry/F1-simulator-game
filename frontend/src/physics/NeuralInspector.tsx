@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { driverNames, type NeuralTelemetry, type PaceCorrection } from './neuralRoute';
 import type { VehicleSnapshot } from './wasmTypes';
+import { NetworkConnections } from './NetworkConnections';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const corrections: Record<PaceCorrection, string> = {
@@ -22,14 +23,15 @@ export function NeuralInspector({ neural, speedTarget, vehicle }: {
 }) {
   const [layer, setLayer] = useState(0);
   const [selected, setSelected] = useState(0);
-  const { inference, prediction, requestedSpeed, correction } = neural;
+  const { inference, prediction, requestedSpeed, correction, interventions } = neural;
   const { manifest, model } = inference;
   const outputs = [prediction.speed / 105, prediction.throttle, prediction.brake];
   const values = [prediction.hidden[0], prediction.hidden[1], outputs][layer];
+  const inputs = [prediction.normalized, ...prediction.hidden][layer];
   const intensity = Math.max(1, ...values);
   const current = model.layers[layer];
-  const strongest = useMemo(() => current.weights[selected].map((value, origin) => ({ value, origin }))
-    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 6), [current, selected]);
+  const outOfTraining = manifest.offsets_m.filter((_, index) => prediction.observations[index] < model.normalization.min[index]
+    || prediction.observations[index] > model.normalization.max[index]).length;
   const profile = model.profile.train;
   const testCircuit = manifest.splits.test.join(', ');
   const test = model.evaluation.test.model;
@@ -57,6 +59,7 @@ export function NeuralInspector({ neural, speedTarget, vehicle }: {
               </tr>
             ))}</tbody>
           </table>
+          {outOfTraining > 0 && <p className="diagnostic-note">{outOfTraining} valeur{outOfTraining > 1 && 's'} hors de la plage d’entraînement.</p>}
         </div>
         <div className="diagnostic-card">
           <h4>Prédictions du réseau</h4>
@@ -77,6 +80,14 @@ export function NeuralInspector({ neural, speedTarget, vehicle }: {
             <dt>Braquage à règles</dt><dd>{number.format(vehicle.steering * 180 / Math.PI)}°</dd>
           </dl>
           <p className="neural-correction" data-correction={correction}>{corrections[correction]}</p>
+          {interventions.length > 0 && <ol className="neural-interventions" aria-label="Corrections dans l’ordre d’application">
+            {interventions.map(({ reason, before, after }) => <li key={reason}>
+              {corrections[reason]} · {number.format(before * 3.6)} → {number.format(after * 3.6)} km/h
+            </li>)}
+          </ol>}
+          <p className="diagnostic-note" data-ai-decisions={neural.decisions}>
+            {neural.applied.toLocaleString('fr-FR')} cibles suivies sur {neural.decisions.toLocaleString('fr-FR')} décisions.
+          </p>
         </div>
       </div>
       <div className="diagnostic-card neural-network">
@@ -97,18 +108,10 @@ export function NeuralInspector({ neural, speedTarget, vehicle }: {
             </button>
           ))}
         </div>
-        <p className="diagnostic-note">
-          Activation {number.format(values[selected])} · Biais {number.format(current.bias[selected])}
-          {' '}· Connexions entrantes de plus forte amplitude
-        </p>
-        <ul className="neural-weights">
-          {strongest.map(({ value, origin }) => (
-            <li key={origin} data-negative={value < 0}>
-              {layer === 0 ? `${manifest.offsets_m[origin]} m` : `Neurone ${origin + 1}`}
-              {' '}{value >= 0 ? '+' : ''}{number.format(value)}
-            </li>
-          ))}
-        </ul>
+        <p className="diagnostic-note">{layer === 2 && selected === 0 ? 'Sortie normalisée' : 'Activation'} {number.format(values[selected])}</p>
+        <NetworkConnections weights={current.weights[selected]} bias={current.bias[selected]} values={inputs}
+          selection={layer === 2 ? outputNames[selected] : `Neurone ${selected + 1}`}
+          sourceLabel={(origin) => layer === 0 ? `${manifest.offsets_m[origin]} m` : `Neurone ${origin + 1}`} />
       </div>
       <details className="neural-profile">
         <summary>Profil d’entraînement et résultats</summary>

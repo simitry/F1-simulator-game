@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import createModule from '../../frontend/src/physics/generated/f1_engine.mjs';
 import { geometryObservations, ReferenceDriver, startingPose } from '../../frontend/src/physics/referenceDriver.ts';
@@ -15,7 +16,7 @@ function snapshot(handle) {
   const values = module.HEAPF64.subarray(start, start + module._f1_snapshot_size());
   const [tick, time, x, y, heading, forward, lateral, , , , , , , drag, rolling] = values;
   return {
-    tick, time, x, y, heading, forward, lateral, drag, rolling,
+    tick, time, x, y, heading, forward, lateral, drag, rolling, brake: values[9],
     accelerationY: values[19], lateralTyreForce: values[22] * Math.sin(values[10]) + values[23] * Math.cos(values[10]) + values[24],
     frontAxle: values[25], rearAxle: values[26], contact: Boolean(values[28]), collisions: values[36],
   };
@@ -40,6 +41,10 @@ function run(track, laps, displaced = false, neural) {
     let recovered = false;
     let maxError = 0;
     let maxSpeed = 0;
+    let speedSum = 0;
+    let squaredError = 0;
+    let brakingSteps = 0;
+    let samples = 0;
     let learnedDecisions = 0;
     let guardedDecisions = 0;
     const maggotts = track.segments.find(({ name }) => name === 'Maggotts');
@@ -59,7 +64,12 @@ function run(track, laps, displaced = false, neural) {
         else guardedDecisions++;
       }
       maxError = Math.max(maxError, Math.abs(lateralError));
-      maxSpeed = Math.max(maxSpeed, 3.6 * Math.hypot(state.forward, state.lateral));
+      const speedKmh = 3.6 * Math.hypot(state.forward, state.lateral);
+      maxSpeed = Math.max(maxSpeed, speedKmh);
+      speedSum += speedKmh;
+      squaredError += lateralError * lateralError;
+      brakingSteps += Number(state.brake > 0.05);
+      samples++;
       if (maggotts && chapel && pilot.telemetry.station >= maggotts.start_m && pilot.telemetry.station < chapel.end_m) {
         const lateralG = state.accelerationY / 9.80665;
         cornerLoads.left = Math.max(cornerLoads.left, lateralG);
@@ -95,6 +105,10 @@ function run(track, laps, displaced = false, neural) {
       assert.ok(left > 0.45 && right > 0.45 && reversals >= 3 && force > 4000, 'Les forces doivent alterner dans Maggotts–Becketts–Chapel');
       console.log(`  Maggotts–Becketts–Chapel · ${left.toFixed(3)} g vers la gauche · ${right.toFixed(3)} g vers la droite · ${(force / 1000).toFixed(3)} kN · ${reversals} inversions`);
     }
+    const rounded = (value) => Number(value.toFixed(4));
+    return { lap_s: rounded(lapTimes[0]), mean_speed_kmh: rounded(speedSum / samples), peak_speed_kmh: rounded(maxSpeed),
+      max_offset_m: rounded(maxError), rms_offset_m: rounded(Math.sqrt(squaredError / samples)),
+      brake_fraction: rounded(brakingSteps / samples), contacts: 0, applied: learnedDecisions, corrected: guardedDecisions };
   } finally {
     module._f1_destroy(handle);
   }
@@ -104,7 +118,8 @@ async function readTrack(circuit) {
   return JSON.parse(await readFile(new URL(`data/circuits/${circuit}/2024/circuit.json`, root), 'utf8'));
 }
 
-if (process.argv.includes('--neural')) {
+const compareIndex = process.argv.indexOf('--compare');
+if (process.argv.includes('--neural') || compareIndex >= 0) {
   const require = createRequire(new URL('frontend/package.json', root));
   const { env, InferenceSession, Tensor } = require('onnxruntime-web');
   env.wasm.numThreads = 1;
@@ -112,8 +127,16 @@ if (process.argv.includes('--neural')) {
   const manifest = JSON.parse(await readFile(new URL('manifest.json', modelFolder), 'utf8'));
   const monza = await readTrack('monza');
   const heldOut = await readTrack('jeddah');
+  const circuits = [monza, heldOut];
+  const benchmark = { schema_version: 1, dataset: manifest.dataset,
+    model_hashes: Object.fromEntries(Object.entries(manifest.models).map(([code, model]) => [code, model.onnx.sha256])),
+    circuits: Object.fromEntries(circuits.map((track) => [track.id, { baseline: null, profiles: {} }])) };
+  if (compareIndex >= 0) {
+    for (const track of circuits) benchmark.circuits[track.id].baseline = run(track, 1);
+  }
   for (const [driver, model] of Object.entries(manifest.models)) {
     const binary = await readFile(new URL(`${driver}.onnx`, modelFolder));
+    assert.equal(createHash('sha256').update(binary).digest('hex'), model.onnx.sha256);
     const session = await InferenceSession.create(binary, { executionProviders: ['wasm'] });
     try {
       const fixture = model.onnx.check;
@@ -121,16 +144,20 @@ if (process.argv.includes('--neural')) {
       for (const [index, value] of check.predictions.data.entries()) {
         assert.ok(Math.abs(value - fixture.predictions[index]) < 0.0001, `Parité export ${driver}`);
       }
-      for (const track of driver === 'VER' ? [monza, heldOut] : [monza]) {
+      for (const track of compareIndex >= 0 || driver === 'VER' ? circuits : [monza]) {
         const { values, step, count } = geometryObservations(track, manifest.offsets_m, manifest.smoothing_m);
         const outputs = await session.run({ observations: new Tensor('float32', values, [count, manifest.architecture[0]]) });
         const route = new NeuralRoute(driver, manifest, 0, step, values,
           Object.fromEntries(Object.entries(outputs).map(([name, tensor]) => [name, tensor.data])));
-        run(track, 1, false, route);
+        benchmark.circuits[track.id].profiles[driver] = run(track, 1, false, route);
       }
     } finally {
       await session.release();
     }
+  }
+  if (compareIndex >= 0) {
+    const path = process.argv[compareIndex + 1];
+    if (path) await writeFile(path, JSON.stringify(benchmark) + '\n', 'utf8');
   }
 } else {
   for (const circuit of ['monza', 'spa', 'silverstone', 'jeddah']) {

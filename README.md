@@ -33,7 +33,7 @@ Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorch
 
 **Pilote autonome** lance le contrôleur de référence à règles. Il suit l’axe, anticipe les freinages et calcule ses temps au passage de la ligne de départ ou, à défaut, de la ligne de contrôle. Le panneau affiche la vitesse cible, les tours et les chronos simulés. Le calque **Trajectoire** du diagnostic affiche également le point visé par le pilote.
 
-Choisir un **Profil de télémétrie**, puis cliquer sur **Pilote neuronal** pour utiliser les modèles ONNX de Verstappen, Hamilton, Leclerc ou Norris. Le modèle contribue à l’allure demandée. Le pilote à règles assure le braquage, applique les pédales et peut corriger l’allure. **Voir l’inférence** ouvre l’inspecteur des observations, des activations, des prédictions et des commandes appliquées.
+Choisir un **Profil de télémétrie**, puis cliquer sur **Pilote neuronal** pour utiliser les modèles ONNX de Verstappen, Hamilton, Leclerc ou Norris. Le pilote à règles assure le braquage, applique les pédales et peut corriger l’allure demandée. **Voir l’inférence** ouvre l’inspecteur pour filtrer les connexions, lire les activations et suivre les corrections. **Comparer les quatre pilotes** affiche les tours à voiture égale et les erreurs de prédiction sur la séance de test de Jeddah.
 
 **Carte 2D** affiche le circuit entier et **Suivi 2D** cadre la monoplace de dessus. **Cockpit**, **Poursuite** et **Aérienne** ouvrent les vues 3D. Le passage d’une vue à l’autre conserve la conduite et le chrono. Les flèches fonctionnent dans toutes les vues. Les pédales du cockpit reflètent les commandes appliquées et son rapport et son régime sont des estimations d’affichage. La 3D se charge à la demande dans un navigateur compatible WebGL 2. [Three.js WebGLRenderer](https://threejs.org/docs/pages/WebGLRenderer.html)
 
@@ -143,7 +143,7 @@ Les quatre fichiers ONNX et le manifeste d’évaluation sont livrés dans `fron
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r ai_training/requirements-neural.txt
 .\.venv\Scripts\python.exe -X utf8 -m ai_training.neural.train --dataset data/processed/qualifying-2024/v1-bcda6921b388
-node simulation_core/tests/reference_driver.mjs --neural
+node simulation_core/tests/reference_driver.mjs --compare frontend/src/physics/models/benchmark.json
 ```
 
 ## Documentation

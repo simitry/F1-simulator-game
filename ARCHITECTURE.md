@@ -24,7 +24,9 @@ Le même contrôleur et le même binaire servent au navigateur et à l’essai a
 
 `ai_training/neural/` calibre le repère des positions OpenF1 sur l’axe OSM de chaque séance, puis entraîne quatre MLP PyTorch. Le manifeste versionne la normalisation, les partitions, les métriques et les empreintes des quatre exports. Chaque séance complète appartient à une seule partition. Les sorties ONNX couvrent les prédictions et les activations intermédiaires.
 
-Le frontend calcule les mêmes huit observations de courbure sur une grille de stations espacées d’au plus 5 m. ONNX Runtime Web calcule les prédictions en un lot lors du premier chargement de chaque couple circuit et profil. À 20 Hz, le contrôleur utilise la sortie à la station la plus proche. Il transforme la prédiction en allure, applique ses limites et transmet les pédales et le braquage au moteur à 60 Hz. L’inspecteur distingue la demande du réseau, la correction éventuelle et la commande lue dans l’instantané physique. Si le chargement échoue, le mode neuronal affiche l’erreur et le mode à règles reste accessible.
+Le frontend calcule les mêmes quinze observations de courbure sur une grille de stations espacées d’au plus 5 m. ONNX Runtime Web calcule les prédictions en un lot lors du premier chargement de chaque couple circuit et profil. À 20 Hz, le contrôleur utilise la sortie à la station la plus proche. Il transforme la prédiction en allure, applique ses limites et transmet les pédales et le braquage au moteur à 60 Hz. L’inspecteur affiche la demande du réseau, chaque correction dans son ordre d’application et les commandes de l’instantané physique. Un diagramme utilise les activations ONNX, les poids et les biais du manifeste. Si le chargement échoue, le mode neuronal affiche l’erreur et le mode à règles reste accessible.
+
+Le comparatif repose sur un rapport généré avec le moteur WebAssembly et le même pilote de référence, en solo avec une voiture et un départ identiques. Il vérifie les empreintes des modèles livrés avant d’afficher les chronos. Le relevé de qualifications gardé pour le test fournit les métriques de prédiction présentées dans le même panneau.
 
 ## Course
 
