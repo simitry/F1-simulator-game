@@ -7,6 +7,7 @@ import { WasmEngine } from './wasmEngine';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
 import { WeatherSession } from './weatherSession';
 import { defaultWeather, type WeatherSnapshot } from './weatherTypes';
+import { CornerMonitor, type CornerPass } from './cornerMonitor';
 
 const STEP_SECONDS = 1 / 60;
 const ACCELERATION_TICKS = 360;
@@ -51,6 +52,18 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const [weatherSetup, setWeatherSetup] = useState(defaultWeather);
   const [weather, setWeather] = useState<WeatherSnapshot>();
   const [raceLaps, setRaceLaps] = useState(1);
+  const [cornerPass, setCornerPass] = useState<CornerPass>();
+  const cornerMonitors = useMemo(() => new Map<DriverCode | 'solo', CornerMonitor>(), [track]);
+
+  function observeCorners(frame: VehicleSnapshot, code: DriverCode | 'solo') {
+    if (track.id !== 'silverstone' || !track.focusSection) return;
+    let monitor = cornerMonitors.get(code);
+    if (!monitor) {
+      monitor = new CornerMonitor(track, track.focusSection);
+      cornerMonitors.set(code, monitor);
+    }
+    monitor.sample(frame);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -85,8 +98,13 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       if (!race.current) throw new Error('La course est indisponible.');
       race.current.step(environment.current);
       const { frame, guide } = race.current.focus;
+      const view = race.current.view();
       setReference(guide);
-      setRaceView(race.current.view());
+      setRaceView(view);
+      for (const entry of view.entries) {
+        if (entry.finish === undefined && !entry.retired) observeCorners(entry.frame, entry.code);
+      }
+      if (frame.tick % HISTORY_INTERVAL === 0) setCornerPass(cornerMonitors.get(view.selected)?.snapshot());
       onStep?.(frame);
       record(frame);
       return frame;
@@ -102,6 +120,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     engine.updateRoad(current);
     engine.step(input);
     const next = engine.snapshot();
+    observeCorners(next, 'solo');
+    if (next.tick % HISTORY_INTERVAL === 0) setCornerPass(cornerMonitors.get('solo')?.snapshot());
     onStep?.(next);
     if (pilot) {
       pilot.drive(next);
@@ -172,6 +192,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       race.current?.dispose();
       race.current = null;
       setRaceView(undefined);
+      cornerMonitors.clear();
+      setCornerPass(undefined);
       const initial = engine.snapshot();
       setHistory([initial]);
       setSnapshot(initial);
@@ -265,7 +287,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   return {
     snapshot, history, reference, trackLength: track.length_m, ready: Boolean(engine), mode, playing, error, reset, start,
     loadingModel, modelError, startNeural, startRace, race: raceView, raceLaps, setRaceLaps,
-    weather, weatherSetup, setWeatherSetup,
+    weather, weatherSetup, setWeatherSetup, cornerPass,
     finished: mode === 'race' ? raceView?.finished === true : mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
     selectDriver(code: DriverCode) {
       const session = race.current;
@@ -276,6 +298,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       setReference(guide);
       setHistory([frame]);
       setRaceView(session.view());
+      setCornerPass(cornerMonitors.get(code)?.snapshot());
     },
     pause() {
       keys.current.clear();

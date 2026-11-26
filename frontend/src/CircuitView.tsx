@@ -4,6 +4,7 @@ import { AudioDiagnostics } from './audio/AudioDiagnostics';
 import { drawCircuit, type CircuitTrack } from './circuitMap';
 import { initialLayers } from './physics/diagnosticVectors';
 import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
+import { CornerPassPanel } from './physics/CornerPassPanel';
 import { NeuralInspector } from './physics/NeuralInspector';
 import { RaceStandings } from './physics/RaceStandings';
 import { StrategyPanel } from './physics/StrategyPanel';
@@ -197,6 +198,8 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
           <AudioDiagnostics audio={audio} frame={snapshot} camera={camera} playing={simulation.playing} />
           {weather && <WeatherDiagnostics weather={weather} tyres={snapshot.tyres} />}
           {race && <StrategyPanel race={race} />}
+          {track.id === 'silverstone' && track.focusSection && <CornerPassPanel section={track.focusSection}
+            pass={simulation.cornerPass} history={history} />}
         </>
       )}
       {snapshot && reference?.neural && (

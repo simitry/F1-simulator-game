@@ -23,6 +23,12 @@ export interface CircuitElevation {
   attribution: string;
 }
 
+export interface CircuitSection {
+  label: string;
+  start_m: number;
+  end_m: number;
+}
+
 export interface CircuitTrack {
   id: string;
   name: string;
@@ -54,7 +60,7 @@ export interface CircuitTrack {
   };
   validation: { segment_count: number };
   elevation?: CircuitElevation;
-  focusSection?: { label: string; start_m: number; end_m: number };
+  focusSection?: CircuitSection;
 }
 
 export interface MapView {

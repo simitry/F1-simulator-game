@@ -61,3 +61,14 @@ test('reprend le profil de Spa sur l’asphalte et utilise l’altitude du moteu
   expect(car.root.position.y).toBe(401 - elevation.datum_m);
   expect(car.root.localToWorld(new Vector3(1, 0, 0)).y).toBeGreaterThan(car.root.position.y);
 });
+
+test('ajoute les dégagements du complexe de Silverstone sur le maillage partagé', async () => {
+  const track = await loadCircuit('silverstone');
+  const [detailed] = buildTrackMeshes(track, false).children as Mesh[];
+  const [base] = buildTrackMeshes({ ...track, focusSection: undefined }, false).children as Mesh[];
+  const detailedPositions = detailed.geometry.getAttribute('position');
+  const basePositions = base.geometry.getAttribute('position');
+  expect(detailedPositions.count).toBeGreaterThan(basePositions.count);
+  const asphalt = (track.geometry.centerline.length - 1) * 18;
+  expect(detailedPositions.array.slice(0, asphalt)).toEqual(basePositions.array.slice(0, asphalt));
+});

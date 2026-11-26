@@ -16,6 +16,7 @@ function snapshot(handle) {
   const [tick, time, x, y, heading, forward, lateral, , , , , , , drag, rolling] = values;
   return {
     tick, time, x, y, heading, forward, lateral, drag, rolling,
+    accelerationY: values[19], lateralTyreForce: values[22] * Math.sin(values[10]) + values[23] * Math.cos(values[10]) + values[24],
     frontAxle: values[25], rearAxle: values[26], contact: Boolean(values[28]), collisions: values[36],
   };
 }
@@ -41,6 +42,9 @@ function run(track, laps, displaced = false, neural) {
     let maxSpeed = 0;
     let learnedDecisions = 0;
     let guardedDecisions = 0;
+    const maggotts = track.segments.find(({ name }) => name === 'Maggotts');
+    const chapel = track.segments.filter(({ name }) => name === 'Chapel Curve').at(-1);
+    const cornerLoads = { left: 0, right: 0, sign: 0, reversals: 0, force: 0 };
     for (let tick = 0; tick <= 750 * 60; tick++) {
       const state = snapshot(handle);
       const input = pilot.drive(state);
@@ -56,6 +60,17 @@ function run(track, laps, displaced = false, neural) {
       }
       maxError = Math.max(maxError, Math.abs(lateralError));
       maxSpeed = Math.max(maxSpeed, 3.6 * Math.hypot(state.forward, state.lateral));
+      if (maggotts && chapel && pilot.telemetry.station >= maggotts.start_m && pilot.telemetry.station < chapel.end_m) {
+        const lateralG = state.accelerationY / 9.80665;
+        cornerLoads.left = Math.max(cornerLoads.left, lateralG);
+        cornerLoads.right = Math.max(cornerLoads.right, -lateralG);
+        cornerLoads.force = Math.max(cornerLoads.force, Math.abs(state.lateralTyreForce));
+        if (Math.abs(lateralG) >= 0.28) {
+          const sign = Math.sign(lateralG);
+          if (cornerLoads.sign && sign !== cornerLoads.sign) cornerLoads.reversals++;
+          cornerLoads.sign = sign;
+        }
+      }
       if (completed > lapTimes.length) {
         assert.ok(lastLap > 60 && lastLap < 400, 'Le chrono doit correspondre à un tour complet');
         lapTimes.push(lastLap);
@@ -75,6 +90,11 @@ function run(track, laps, displaced = false, neural) {
     const times = lapTimes.map((time) => time.toFixed(3)).join(', ');
     const decisions = neural ? ` · ${neural.driver} · ${learnedDecisions} cibles neuronales · ${guardedDecisions} corrigées` : '';
     console.log(`${track.name}${displaced ? ' (départ décalé)' : ''} · ${times} s · écart maximal ${maxError.toFixed(3)} m · pointe ${maxSpeed.toFixed(1)} km/h · 0 contact${decisions}`);
+    if (maggotts && chapel) {
+      const { left, right, reversals, force } = cornerLoads;
+      assert.ok(left > 0.45 && right > 0.45 && reversals >= 3 && force > 4000, 'Les forces doivent alterner dans Maggotts–Becketts–Chapel');
+      console.log(`  Maggotts–Becketts–Chapel · ${left.toFixed(3)} g vers la gauche · ${right.toFixed(3)} g vers la droite · ${(force / 1000).toFixed(3)} kN · ${reversals} inversions`);
+    }
   } finally {
     module._f1_destroy(handle);
   }

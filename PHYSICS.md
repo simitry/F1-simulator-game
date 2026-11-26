@@ -122,3 +122,7 @@ Les stands suivent l’axe OSM 2024 lissé, avec des raccordements, des bords et
 ## Pente à Spa-Francorchamps
 
 Le profil d’altitude le long de la piste fournit le gradient horizontal `G = (∂H/∂E, ∂H/∂N)`. Le moteur applique `−mgG / √(1 + |G|²)` dans le repère voiture. La charge normale gravitaire vaut `mg / √(1 + |G|²)`, avant l’appui aérodynamique. Avec frein serré, l’effort disponible compense la descente à l’arrêt dans la limite d’adhérence des pneus. L’altitude et le tangage proviennent du même profil en 3D. Les déplacements et contacts restent intégrés dans le plan horizontal. Les transferts de charge verticaux et le dévers ne sont pas modélisés.
+
+## Diagnostic latéral de Silverstone
+
+Le diagnostic utilise `a_y / 9,80665` pour exprimer l’accélération latérale en g et `F_avant,x sin(δ) + F_avant,y cos(δ) + F_arrière,y` pour l’effort des pneus vers la gauche. Il échantillonne les pointes sur chaque pas physique, interpole les temps de franchissement et ignore les petites variations de signe sous 0,28 g. Le pilote de référence planifie son allure avec une cible de 6 m/s² dans les courbes. Ses résultats décrivent l’exercice du simulateur avec ces réglages.

@@ -20,7 +20,15 @@ const load: Record<CircuitId, () => Promise<{ default: CircuitTrack }>> = {
     return { default: { ...circuit, elevation,
       focusSection: { label: 'Eau Rouge / Raidillon', start_m: 1025, end_m: 1480 } } };
   },
-  silverstone: () => import('../../data/circuits/silverstone/2024/circuit.json'),
+  silverstone: async () => {
+    const { default: circuit } = await import('../../data/circuits/silverstone/2024/circuit.json');
+    const maggotts = circuit.segments.find(({ name }) => name === 'Maggotts');
+    const chapel = circuit.segments.filter(({ name }) => name === 'Chapel Curve').at(-1);
+    if (!maggotts || !chapel) throw new Error('Enchaînement de Silverstone absent du tracé.');
+    return { default: { ...circuit, focusSection: {
+      label: 'Maggotts–Becketts–Chapel', start_m: maggotts.start_m, end_m: chapel.end_m,
+    } } };
+  },
   jeddah: () => import('../../data/circuits/jeddah/2024/circuit.json'),
 };
 

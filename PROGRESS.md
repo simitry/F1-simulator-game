@@ -220,3 +220,13 @@ L’axe OSM 2024 conserve 7 004,289 m en plan. Le profil Copernicus échantillon
 - Les quatre voitures ont terminé sur le sec en 308,5 à 341,4 s, puis avec le relevé OpenF1 en 318,9 à 352,8 s. Deux tours sous forte pluie ont donné quatre arrivées après le passage de Medium à Pluie. Aucun contact enregistré sur ces trois essais du moteur WebAssembly dans Chrome.
 - L’essai C++ en roue libre sur une pente de ±17 % vérifie un écart de vitesse de ±1,64 m/s après une seconde et le maintien d’une monoplace freinée. Les tests de scène vérifient le profil fermé, la correspondance des hauteurs sur l’asphalte et l’inclinaison de la voiture.
 - Chrome a vérifié le passage de la carte à la poursuite puis au cockpit en pause à 393,7 m et 12,8 % de pente. Le pas individuel a conservé le même instantané entre le moteur et le rendu.
+
+## Phase 14 · Silverstone
+
+Le tracé OSM 2024 se reconstruit à l’identique hors ligne. Il compte 1 421 segments sans croisement sur 5 891,044 m. La carte identifie Maggotts–Becketts–Chapel. Le mesh reprend les bords physiques de la piste et ajoute des vibreurs, des bandes vertes et des dégagements stylisés dans l’enchaînement.
+
+- `node simulation_core/tests/reference_driver.mjs` a bouclé le tour en 242,919 s sans contact. Dans l’enchaînement, le moteur a mesuré 0,584 g vers la gauche, 0,616 g vers la droite, 4,821 kN d’effort latéral maximal des pneus et quatre inversions significatives. Le pilote de référence vise 6 m/s² en virage.
+- Dans Chrome sur le build de production, le pilote autonome en pneus Medium a affiché 0,556 g vers la gauche, 0,568 g vers la droite, 4,450 kN et quatre inversions. Le passage en poursuite pendant la pause, le résultat après le tour et l’affichage à 390 px ont été vérifiés. La course de deux tours à Monza sous forte pluie a également enregistré un arrêt et une arrivée pour chacun des quatre pilotes.
+- `pytest -q` a réussi avec 15 tests. Les 14 tests C++, les 12 tests Vitest, le build Vite et la parité native/WebAssembly ont réussi. Les quatre modèles ONNX ont également terminé leur scénario de référence.
+
+La phase 15 portera sur Jeddah, les barrières et la perception sous éclairage nocturne.

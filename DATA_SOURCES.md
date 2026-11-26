@@ -75,3 +75,7 @@ Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defe
 ```powershell
 .\.venv\Scripts\python.exe -m circuit_tools.export_spa_elevation .tool-tmp/spa-glo30.tif data/circuits/spa/2024/elevation.json
 ```
+
+## Enchaînement de Silverstone
+
+Le diagnostic s’étend de l’entrée du segment OSM Maggotts au raccordement de Chapel Curve avec Hangar Straight. Ces repères occupent les stations 3 537,416 m à 4 205,276 m sur l’axe 2024. La plage et les limites proviennent du tracé OSM reconstruit. Les vibreurs et zones de dégagement 3D sont stylisés à partir de la courbure. Le plan officiel confirme l’ordre des virages. [Tracé versionné](data/circuits/silverstone/2024/circuit.json) · [Plan de Silverstone](https://www.silverstone.co.uk/sites/default/files/pdf/Drive-Silverstone-Joining-Instructions.pdf)

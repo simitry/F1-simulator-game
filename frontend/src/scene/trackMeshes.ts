@@ -94,7 +94,12 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
   const red = new Color(night ? '#ea5046' : '#d84235');
   const shoulder = new Color(night ? '#414d61' : '#617265');
   const runoff = new Color(night ? '#58657b' : '#777973');
+  const britishVerge = new Color('#427761');
+  const pavedRunoff = new Color('#676f78');
   const strip = new MeshStrip();
+  const complex = track.id === 'silverstone' ? track.focusSection : undefined;
+  const inComplex = (index: number) => complex !== undefined
+    && stations_m[index] >= complex.start_m && stations_m[index] < complex.end_m;
 
   strip.ribbon(left, right, 0.022, (index) => index % 9 < 4 ? asphalt : asphaltVariation, undefined, roadElevation);
   if (pit.length > 1) {
@@ -102,15 +107,22 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
     strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, track.elevation?.pit_m);
   }
   for (const [side, sign] of [[left, 1], [right, -1]] as const) {
-    strip.ribbon(side, offsetBoundary(centerline, side, 1.7), 0.012, () => shoulder, undefined, roadElevation);
+    const verge = offsetBoundary(centerline, side, 1.7);
+    strip.ribbon(side, verge, 0.012, (index) => inComplex(index) ? britishVerge : shoulder, undefined, roadElevation);
     const outside = offsetBoundary(centerline, side, 5.5);
-    strip.ribbon(offsetBoundary(centerline, side, 1.7), outside, 0.009, (index) => {
+    const broad = offsetBoundary(centerline, side, 9.1);
+    const runoffEnd = outside.map((point, index) => inComplex(index) ? broad[index] : point);
+    strip.ribbon(verge, runoffEnd, 0.009, (index) => {
       const [x, y] = outside[index];
-      return -sign * curvature_per_m[index] > 0.009 && clearOf(pit, x, y, 5) ? runoff : undefined;
+      const threshold = inComplex(index) ? 0.0038 : 0.009;
+      return -sign * curvature_per_m[index] > threshold && clearOf(pit, x, y, 5)
+        ? inComplex(index) ? pavedRunoff : runoff : undefined;
     }, undefined, roadElevation);
     strip.ribbon(side, offsetBoundary(centerline, side, -0.16), 0.046, () => paint, undefined, roadElevation);
     const kerb = offsetBoundary(centerline, side, 0.9);
-    strip.ribbon(side, kerb, 0.055, (index) => sign * curvature_per_m[index] > 0.012
+    const wideKerb = offsetBoundary(centerline, side, 1.45);
+    const kerbEdge = kerb.map((point, index) => inComplex(index) ? wideKerb[index] : point);
+    strip.ribbon(side, kerbEdge, 0.055, (index) => sign * curvature_per_m[index] > (inComplex(index) ? 0.005 : 0.012)
       ? Math.floor(stations_m[index] / 3.6) % 2 ? red : paint
       : undefined, undefined, roadElevation);
   }

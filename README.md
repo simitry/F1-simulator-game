@@ -45,6 +45,8 @@ Ouvre **Météo et pneus** avant de partir pour choisir le scénario et le compo
 
 À Spa-Francorchamps, la carte repère Eau Rouge et Raidillon. **Poursuite** et **Cockpit** suivent le relief du circuit. **Diagnostic** affiche l’altitude estimée, la pente et la force de gravité appliquée à la monoplace.
 
+À Silverstone, la carte surligne Maggotts–Becketts–Chapel. **Diagnostic** conserve les pointes d’accélération latérale, les efforts des pneus et la durée du dernier passage de la voiture suivie.
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.
