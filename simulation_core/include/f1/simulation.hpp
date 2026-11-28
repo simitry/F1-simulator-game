@@ -75,6 +75,12 @@ struct TerrainReading {
     double rolling_multiplier = 1;
 };
 
+struct VehicleDamage {
+    double front_wing = 0;
+    double suspension = 0;
+    double powertrain = 0;
+};
+
 struct SimulationSnapshot {
     std::uint64_t tick = 0;
     double time_s = 0.0;
@@ -91,6 +97,7 @@ struct SimulationSnapshot {
     double grip_ratio = 1;
     RoadReading road;
     TerrainReading terrain;
+    VehicleDamage damage;
 };
 
 class SimulationEngine {

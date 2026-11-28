@@ -42,7 +42,7 @@ export function buildRain(capacity: number, night: boolean) {
         vec3 windDirection = vec3(0.60, 0.0, -0.22);
         vec3 fall = vec3(0.0, -mix(3.1, 9.6, size), 0.0);
         vec3 velocity = fall + windDirection * wind * gust;
-        vec3 volume = vec3(55.0, 21.0, 55.0);
+        vec3 volume = vec3(42.0, 21.0, 42.0);
         vec3 origin = anchor + vec3(0.0, 5.7, 0.0);
         vec3 point = origin + mod(drop * volume + fall * time + windDirection * drift - origin + volume * 0.5, volume) - volume * 0.5;
         float bottom = point.y - anchor.y;
@@ -51,7 +51,7 @@ export function buildRain(capacity: number, night: boolean) {
         float distance = length(eye.xyz);
         alpha = smoothstep(0.9, 3.8, distance) * (1.0 - smoothstep(16.0, 38.0, distance))
           * smoothstep(-0.18, 0.83, bottom) * (1.0 - smoothstep(10.0, 15.5, bottom))
-          * smoothstep(0.0, 5.0, min(edge.x, edge.y)) * (0.25 + 0.60 * rain) * mix(0.48, 1.0, size);
+          * smoothstep(0.0, 3.8, min(edge.x, edge.y)) * (0.25 + 0.67 * rain) * mix(0.48, 1.0, size);
         vec3 tail = point - (velocity - motion) * mix(0.012, 0.033, size);
         vec4 a = projectionMatrix * viewMatrix * vec4(tail, 1.0);
         vec4 b = projectionMatrix * eye;

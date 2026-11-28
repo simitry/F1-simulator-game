@@ -1,5 +1,5 @@
 import type { CircuitTrack } from '../circuitMap';
-import { pointAt, type DriveOptions, type ReferenceTelemetry } from './referenceDriver';
+import { driverStyles, pointAt, type DriveOptions, type ReferenceTelemetry } from './referenceDriver';
 import type { VehicleSnapshot } from './wasmTypes';
 
 export const raceGrid = [
@@ -43,6 +43,7 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
       || (progress > 18 && Math.abs(other.lateralError - guide.lateralError) < 2.9));
     const back = nearby.some(({ length, lateral }) => length < 0 && length > -16 && Math.abs(lateral) < 2.6);
     const target = old[index];
+    const style = driverStyles[grid[index].code];
     const straight = !bend && Math.abs(frame.yawRate) < 0.17 && Math.abs(guide.headingError) < 0.13;
     let side = target.side;
     let action: RaceAction = back ? 'Défend' : 'Libre';
@@ -51,7 +52,7 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
       const blocked = nearby.some(({ length, guide: other }) =>
         length > -9 && length < 17 && other.lateralError * otherSide > -0.4);
       if (straight && !singleLine && !blocked && (!lowGrip || ownLane.speed < 2)
-        && ownLane.progress > 9 && frame.forward >= ownLane.speed + 0.8) {
+        && ownLane.progress > style.passGap && frame.forward >= ownLane.speed + style.closing) {
         side = otherSide;
         action = 'Dépasse';
       } else {
@@ -61,7 +62,8 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
       action = 'Dépasse';
     }
     const alongside = nearby.some(({ length }) => Math.abs(length) < 13);
-    const maxLane = gridLane(track) * (singleLine ? 0 : action === 'Dépasse' || alongside ? straight ? 1 : 0.84 : 0);
+    const defend = action === 'Défend' && grid[index].code === 'VER' && straight && !lowGrip && !ownLane;
+    const maxLane = gridLane(track) * (singleLine ? 0 : action === 'Dépasse' || alongside ? straight ? 1 : 0.84 : defend ? 0.45 : 0);
     const laneChange = water > 0.55 ? 0.042 : 0.095;
     const lane = target.lane + Math.max(-laneChange, Math.min(laneChange, side * maxLane - target.lane));
     let limit = Infinity;

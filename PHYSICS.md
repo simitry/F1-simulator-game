@@ -148,3 +148,9 @@ Les rayons s’arrêtent à leur première intersection avec un bord ou une voit
 ## Paramètres du sandbox
 
 Les réglages d’expérience alimentent les mêmes équations. La masse et la puissance remplacent leurs valeurs de référence. Le coefficient de friction nominal vaut `1,65 × multiplicateur` avant l’effet des gommes et de l’eau. Le composé choisi reçoit la température et l’usure réglées au pas zéro. La pluie simulée démarre au délai demandé, converge progressivement vers l’intensité cible et remplit les zones par l’équation météo existante. La portée des huit rayons est bornée par la longueur configurée. La fréquence du contrôleur change l’intervalle de maintien des commandes, avec un pas physique de 1/60 s pour chaque réglage.
+
+## Dégâts après impact
+
+Pour le contact retenu du pas physique, la sévérité simulée vaut `s = clamp((|J · n| / m − 2,5) / 17, 0, 1)`, avec l’impulsion `J` en N·s, sa normale unitaire `n` et la masse `m` en kg. La projection de la normale sur le cap permet de calculer les composantes `avant = max(0, −n · cap)`, `arrière = max(0, n · cap)` et `côté = 1 − |n · cap|`. Les incréments valent `s × (0,22 + 0,68 × avant)` pour l’aileron avant, `s × (0,36 + 0,36 × côté)` pour la suspension et `s² × (0,19 + 0,61 × arrière)` pour le groupe moteur. Les dégâts cumulés sont bornés à 1 et repartent de zéro à la réinitialisation.
+
+L’aileron retire `min(0,38, 0,8 × fraction_avant) × dégât_aileron` de l’appui nominal total, sur l’essieu avant. La suspension applique un facteur `1 − 0,42 × dégât_suspension` à l’adhérence des deux essieux. Le groupe moteur applique `1 − 0,68 × dégât_moteur` à la demande de couple aux roues. Ces coefficients de dégâts sont des estimations pour le simulateur.

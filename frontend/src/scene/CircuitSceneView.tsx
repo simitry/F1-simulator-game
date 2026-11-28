@@ -3,6 +3,8 @@ import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
 import type { RaceView } from '../physics/raceSession';
 import type { WeatherSnapshot } from '../physics/weatherTypes';
+import type { GuidePoint } from '../physics/drivingGuide';
+import type { TrialGhost } from '../physics/timeTrial';
 import type { GraphicsQuality, SceneCamera } from './cameraViews';
 import type { createTrackScene } from './trackScene';
 import { estimatedTransmission } from './vehiclePresentation';
@@ -37,7 +39,8 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
   );
 }
 
-export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, quality, focusOnReady, backToMap }: {
+export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, quality, focusOnReady, backToMap,
+  guidePoints, ghost }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
@@ -46,6 +49,8 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
   weather?: WeatherSnapshot;
   obstacle?: VehicleSnapshot;
   solidBoundary: boolean;
+  guidePoints?: GuidePoint[];
+  ghost?: TrialGhost;
   quality: GraphicsQuality;
   focusOnReady: boolean;
   backToMap: () => void;
@@ -58,7 +63,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
     const scene = sceneRef.current;
     if (!scene) return;
     scene.canvas.setAttribute('aria-label', `${cameraLabels[camera]}, ${track.name}`);
-    scene.draw(vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary);
+    scene.draw(vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost);
   });
   const focus = useEffectEvent(() => {
     if (focusOnReady) sceneRef.current?.canvas.focus({ preventScroll: true });
@@ -104,7 +109,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
     };
   }, [track, quality]);
 
-  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary]);
+  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost]);
   useEffect(() => { focus(); }, [camera, focusOnReady]);
 
   return (

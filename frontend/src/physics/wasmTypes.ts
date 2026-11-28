@@ -96,5 +96,6 @@ export interface VehicleSnapshot extends VehiclePose, DriverInput {
   road?: { elevation: number; gradeX: number; gradeY: number; forceX: number; forceY: number };
   contact?: TrackContact;
   terrain?: { outside: number; grip: number };
+  damage?: { frontWing: number; suspension: number; powertrain: number };
   rays: TrackRay[];
 }

@@ -8,7 +8,7 @@ L’API native de `SimulationEngine` reçoit la configuration initiale et une co
 
 `f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
 
-`f1_snapshot` écrit 86 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 8. L’ordre est défini dans le pont C++ et son adaptateur TypeScript. Les deux derniers champs contiennent la distance hors piste plafonnée et l’adhérence relative du terrain. L’altitude, le gradient horizontal et la force tangentielle de gravité occupent les cinq champs précédents. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois. [Pont C++](simulation_core/src/wasm_bridge.cpp) · [Adaptateur TypeScript](frontend/src/physics/wasmEngine.ts)
+`f1_snapshot` écrit 89 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 9. L’ordre est défini dans le pont C++ et son adaptateur TypeScript. Les trois derniers champs contiennent les dégâts de l’aileron avant, de la suspension et du groupe moteur. Ils suivent la distance hors piste plafonnée et l’adhérence relative du terrain. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois. [Pont C++](simulation_core/src/wasm_bridge.cpp) · [Adaptateur TypeScript](frontend/src/physics/wasmEngine.ts)
 
 Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
 
@@ -27,6 +27,14 @@ Le contrôleur optimise des décalages latéraux bornés à l’intérieur de ch
 Le frontend calcule les mêmes quinze observations de courbure sur une grille de stations espacées d’au plus 5 m. ONNX Runtime Web calcule les prédictions en un lot lors du premier chargement de chaque couple circuit et profil. À 20 Hz, le contrôleur utilise la sortie à la station la plus proche. Il transforme la prédiction en allure, applique ses limites et transmet les pédales et le braquage au moteur à 60 Hz. L’inspecteur affiche la demande du réseau, chaque correction dans son ordre d’application et les commandes de l’instantané physique. Un diagramme utilise les activations ONNX, les poids et les biais du manifeste. Si le chargement échoue, le mode neuronal affiche l’erreur et le mode à règles reste accessible.
 
 Le comparatif vérifie les empreintes des modèles et affiche un tour avec départ arrêté puis un tour lancé sur chacun des quatre circuits. Les essais WebAssembly utilisent les mêmes conditions avec chaque profil. Le relevé de qualifications gardé pour le test fournit les métriques de prédiction, dont l’erreur sur les vitesses relevées à partir de 200 km/h. La pole officielle et l’écart simulé sont affichés à Jeddah.
+
+Les réglages de style adaptent l’anticipation du virage, le point de freinage et les décisions de dépassement sur une enveloppe de vitesse commune. Ils complètent les prédictions ONNX. La défense de Verstappen décale sa ligne si les conditions et l’espace le permettent.
+
+## Contre-la-montre
+
+`TimeTrial` consomme les instantanés du moteur et la carte partagée. Le chrono démarre au franchissement de la ligne après une prise d’élan de 120 m. Les secteurs utilisent les repères estimés de la carte et interpolent les passages. Les tours valides alimentent le comparatif avec les temps simulés sur le sec et les secteurs observés en qualifications 2024.
+
+Le navigateur enregistre le meilleur tour par circuit et réglage météo et gomme, avec des positions échantillonnées à 10 Hz et les passages de ligne interpolés. `TimeTrial` interpole le fantôme selon le temps et calcule l’écart à distance parcourue égale. `drivingGuide` produit les segments affichés en 2D et en 3D à partir de la trajectoire et de l’instantané du moteur. Le fantôme et le guide sont des éléments d’affichage.
 
 ## Course
 

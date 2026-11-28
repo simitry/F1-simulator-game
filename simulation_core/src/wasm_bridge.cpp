@@ -10,11 +10,11 @@
 
 namespace {
 
-constexpr int abi_version = 8;
+constexpr int abi_version = 9;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
-constexpr std::size_t snapshot_size = tyre_offset + 15;
+constexpr std::size_t snapshot_size = tyre_offset + 18;
 
 f1::VehicleState pose(double x, double y, double heading)
 {
@@ -317,7 +317,10 @@ const double* f1_snapshot(Context* context)
     context->values[offset++] = forces.gravity_body_n.x;
     context->values[offset++] = forces.gravity_body_n.y;
     context->values[offset++] = sample.terrain.outside_m;
-    context->values[offset] = sample.terrain.grip_ratio;
+    context->values[offset++] = sample.terrain.grip_ratio;
+    context->values[offset++] = sample.damage.front_wing;
+    context->values[offset++] = sample.damage.suspension;
+    context->values[offset] = sample.damage.powertrain;
     return context->values.data();
 }
 

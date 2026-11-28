@@ -49,9 +49,12 @@ void collisions()
     require(hit.state.forward_mps == 0 && hit.state.lateral_mps == 0 && hit.state.yaw_rate_rad_s == 0, "Vitesses après le contact");
     require(hit.state.position_m.y <= 3.5, "Retour au dernier point sûr");
     require(hit.collision_count == 1 && hit.contact->impulse_ns.y < -10000, "Comptage et impulsion");
+    require(hit.damage.front_wing > 0.80 && hit.damage.suspension > 0.30 && hit.damage.powertrain > 0.10,
+        "Un impact frontal violent dégrade surtout l’aileron.");
     require(hit.contact->penetration_m > 0 && near(hit.contact->point_m.y, 6), "Pénétration et point de contact");
     car.step({});
     require(!car.snapshot().contact && car.snapshot().collision_count == 1, "Persistance du compteur seul");
+    require(car.snapshot().damage.front_wing > 0.80, "Les dégâts persistent après le contact.");
     const auto impact_tick = car.snapshot().tick;
     const double stopped_y = car.snapshot().state.position_m.y;
     for (int i = 0; i < 45; ++i) car.step({-0.35, 0, 0});
@@ -60,6 +63,7 @@ void collisions()
         "La voiture doit pouvoir reculer après un contact sans réinitialisation.");
     car.reset({{0, 0}});
     require(car.snapshot().collision_count == 0 && car.snapshot().rays[5].hit, "Réinitialisation avec piste");
+    require(car.snapshot().damage.front_wing == 0 && car.snapshot().damage.powertrain == 0, "Réinitialisation des dégâts.");
 
     car.reset({{0, 3.4}, 0.20, 25, 0, 0});
     for (int i = 0; i < 15 && !car.snapshot().contact; ++i) car.step({});

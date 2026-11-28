@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { driverNames, type DriverCode } from './neuralRoute';
 import type { useSimulation } from './useSimulation';
+import { driverStyles } from './referenceDriver';
 
 const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const timeRate = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
@@ -17,11 +18,13 @@ export function SimulationControls({
   simulation,
   focusViewport,
   onExercise,
+  onTrial,
   sandbox = false,
 }: {
   simulation: ReturnType<typeof useSimulation>;
   focusViewport: () => void;
-  onExercise?: () => void;
+  onExercise?: (manual?: boolean) => void;
+  onTrial?: () => void;
   sandbox?: boolean;
 }) {
   const { ready, snapshot, reference, mode, playing, error, finished } = simulation;
@@ -60,16 +63,20 @@ export function SimulationControls({
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => simulation.start('demo')}>
           Lancer l’essai
         </button>
-        {onExercise && <button type="button" disabled={!ready || playing || loadingModel} onClick={onExercise}>Obstacle en virage</button>}
+        {onExercise && <>
+          <button type="button" disabled={!ready || playing || loadingModel} onClick={() => onExercise()}>Obstacle en virage</button>
+          <button type="button" disabled={!ready || playing || loadingModel} onClick={() => onExercise(true)}>Collision au clavier</button>
+        </>}
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => { simulation.start('manual'); focusViewport(); }}>
           Conduire au clavier
         </button>
+        {onTrial && <button type="button" disabled={!ready || playing || loadingModel} onClick={onTrial}>Contre-la-montre</button>}
         </>}
         <button type="button" disabled={!mode || finished || blocked || loadingModel || Boolean(error)} onClick={() => {
           if (playing) simulation.pause();
           else {
             simulation.resume();
-            if (mode === 'manual') focusViewport();
+            if (mode === 'manual' || mode === 'trial') focusViewport();
           }
         }}>
           {playing ? 'Mettre en pause' : 'Reprendre'}
@@ -101,19 +108,25 @@ export function SimulationControls({
           onClick={() => void simulation.startNeural(profile)}>Pilote neuronal</button>
       </div>}
       {modelError && <p role="alert">{modelError}</p>}
-      {mode === 'manual' && <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer · R reculer</p>}
+      {(mode === 'manual' || mode === 'trial') && <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer · R reculer</p>}
       {mode === 'reference' && <p className="simulation-hint">Pilote de référence à règles</p>}
       {reference?.neural && (
         <p className="simulation-hint">
           Profil appris · {driverNames[reference.neural.inference.driver]} · <a href="#neural-inspector">Voir l’inférence</a>
         </p>
       )}
+      {reference?.neural && <p className="simulation-hint">Style simulé · {driverStyles[reference.neural.inference.driver].description}</p>}
       {snapshot && (
         <dl className="simulation-readout" data-tick={snapshot.tick} data-forward={snapshot.forward} data-outside={snapshot.terrain?.outside ?? 0}>
           <dt>Vitesse</dt><dd>{format.format(speed ?? 0)} km/h</dd>
           <dt>Temps simulé</dt><dd>{format.format(snapshot.time)} s</dd>
           <dt>Pas physique</dt><dd>{snapshot.tick.toLocaleString('fr-FR')}</dd>
           {(snapshot.terrain?.outside ?? 0) > 0.1 && <><dt>Surface</dt><dd>Hors piste</dd></>}
+          {snapshot.damage && Math.max(...Object.values(snapshot.damage)) > 0.01 && <>
+            <dt>Aileron avant</dt><dd>{format.format(100 * snapshot.damage.frontWing)} % de dégâts</dd>
+            <dt>Suspension</dt><dd>{format.format(100 * snapshot.damage.suspension)} % de dégâts</dd>
+            <dt>Groupe moteur</dt><dd>{format.format(100 * snapshot.damage.powertrain)} % de dégâts</dd>
+          </>}
         </dl>
       )}
       {reference && mode !== 'exercise' && (!sandbox || simulation.race?.laps === 2) && (

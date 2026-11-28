@@ -49,6 +49,9 @@ export function buildCar(paint = '#dd543e') {
   const tailLight = new MeshBasicMaterial({ color: '#620e15' });
   const tailEmitter = new MeshLambertMaterial({ color: '#b62831', emissive: '#f82b30', emissiveIntensity: 0.12 });
   const wheels: Wheel[] = [];
+  const frontWing = new Group();
+  frontWing.position.x = 2.4;
+  root.add(frontWing);
 
   function box(
     parent: Group, dimensions: [number, number, number], position: [number, number, number],
@@ -72,6 +75,8 @@ export function buildCar(paint = '#dd543e') {
   shade.scale.set(2.7, 1.03, 1);
   shade.position.y = 0.051;
   root.add(shade);
+  const floor = box(root, [3.2, 0.046, 1.53], [-0.40, 0.098, 0], carbon);
+  floor.scale.x = 1.05;
 
   root.add(
     hull([[-2.52, 0.38, 0.22, 0.59], [-1.9, 0.57, 0.21, 0.70], [-0.7, 0.66, 0.18, 0.75],
@@ -87,14 +92,26 @@ export function buildCar(paint = '#dd543e') {
       [0.72, 0.13, 0.29, 0.44]], livery);
     pod.position.z = side * 0.46;
     root.add(pod);
-    box(root, [0.54, 0.28, 0.060], [2.43, 0.23, side * 1.04], livery);
+    box(frontWing, [0.54, 0.28, 0.060], [0.03, 0.23, side * 1.04], livery);
     box(root, [0.47, 0.40, 0.07], [-2.51, 0.93, side * 0.76], livery);
     box(root, [0.18, 0.065, 0.24], [0.39, 0.86, side * 0.61], carbon);
+    for (let vent = 0; vent < 4; vent++) {
+      const slit = box(root, [0.055, 0.015, 0.24], [-0.6 - 0.12 * vent, 0.495 - 0.017 * vent, side * 0.62], carbon);
+      slit.rotation.y = side * 0.19;
+    }
+    for (const height of [0.25, 0.41]) {
+      root.add(tube([[1.26, height - 0.08, side * 0.32], [1.68, height, side * 0.57], [1.77, height, side * 0.86]], 0.022, carbon));
+      root.add(tube([[-1.29, height - 0.03, side * 0.31], [-1.76, height, side * 0.62], [-1.85, height, side * 0.87]], 0.026, carbon));
+    }
+    const diffuser = box(root, [0.58, 0.17, 0.038], [-2.26, 0.155, side * 0.52], carbon);
+    diffuser.rotation.z = -0.12;
   }
-  box(root, [0.70, 0.065, 2.10], [2.42, 0.155, 0], carbon);
-  box(root, [0.32, 0.055, 2.05], [2.26, 0.245, 0], trim);
+  box(frontWing, [0.70, 0.065, 2.10], [0.02, 0.155, 0], carbon);
+  box(frontWing, [0.32, 0.055, 2.05], [-0.14, 0.245, 0], trim);
+  box(frontWing, [0.16, 0.025, 1.83], [-0.11, 0.195, 0], livery);
   box(root, [0.45, 0.065, 1.56], [-2.47, 1.04, 0], carbon);
   box(root, [0.35, 0.050, 1.53], [-2.42, 0.86, 0], trim);
+  box(root, [0.14, 0.035, 1.42], [-2.52, 0.95, 0], livery);
   box(root, [0.11, 0.42, 0.12], [-2.37, 0.68, 0], carbon);
   box(root, [0.08, 0.12, 0.16], [-2.56, 0.50, 0], tailLight);
   for (const side of [-1, 0, 1]) box(root, [0.028, 0.073, 0.025], [-2.61, 0.50, side * 0.044], tailEmitter);
@@ -121,11 +138,13 @@ export function buildCar(paint = '#dd543e') {
   }
   root.add(steeringWheel);
 
-  const tyre = new CylinderGeometry(WHEEL_RADIUS_M, WHEEL_RADIUS_M, 0.35, 16, 1);
+  const tyre = new CylinderGeometry(WHEEL_RADIUS_M, WHEEL_RADIUS_M, 0.35, 28, 1);
   tyre.rotateX(Math.PI / 2);
   const hub = new CylinderGeometry(0.185, 0.185, 0.023, 10);
   hub.rotateX(Math.PI / 2);
   const rim = new TorusGeometry(0.200, 0.018, 5, 14);
+  const sidewall = new TorusGeometry(0.301, 0.011, 4, 28);
+  const wheelRing = new MeshStandardMaterial({ color: '#434650', roughness: 0.84 });
   for (const front of [true, false]) {
     for (const side of [-1, 1]) {
       const pivot = new Group();
@@ -138,23 +157,24 @@ export function buildCar(paint = '#dd543e') {
       const rimMesh = new Mesh(rim, alloy);
       hubMesh.position.z = face;
       rimMesh.position.z = face + side * 0.01;
-      spin.add(tyreMesh, hubMesh, rimMesh);
-      for (let spoke = 0; spoke < 3; spoke++) {
+      const sidewallMesh = new Mesh(sidewall, wheelRing);
+      sidewallMesh.position.z = face - side * 0.008;
+      spin.add(tyreMesh, hubMesh, rimMesh, sidewallMesh);
+      for (let spoke = 0; spoke < 5; spoke++) {
         const bar = box(spin, [0.028, 0.31, 0.011], [0, 0, face + side * 0.02], alloy);
-        bar.rotation.z = Math.PI * spoke / 3;
+        bar.rotation.z = Math.PI * spoke / 5;
       }
       pivot.add(spin);
       root.add(pivot);
-      box(root, [0.09, 0.085, 0.56], [pivot.position.x, 0.31, side * 0.65], carbon);
       wheels.push({ pivot, spin, front });
     }
   }
-  return { root, wheels, steeringWheel, tailLight: tailEmitter };
+  return { root, wheels, steeringWheel, tailLight: tailEmitter, frontWing };
 }
 
 export function poseCar(
   car: ReturnType<typeof buildCar>,
-  snapshot: Pick<VehicleSnapshot, 'x' | 'y' | 'heading' | 'steering' | 'frontAxle' | 'rearAxle' | 'road'>,
+  snapshot: Pick<VehicleSnapshot, 'x' | 'y' | 'heading' | 'steering' | 'frontAxle' | 'rearAxle' | 'road' | 'damage'>,
   spin: number,
   datum = 0,
 ) {
@@ -163,9 +183,14 @@ export function poseCar(
   car.root.rotation.set(0, snapshot.heading, Math.atan(grade), 'YZX');
   car.root.updateMatrixWorld(true);
   car.steeringWheel.rotation.x = -2.7 * snapshot.steering;
+  const wing = snapshot.damage?.frontWing ?? 0;
+  car.frontWing.rotation.x = 0.38 * wing;
+  car.frontWing.rotation.z = -0.31 * wing;
+  car.frontWing.visible = wing < 0.94;
   for (const { pivot, spin: wheel, front } of car.wheels) {
     pivot.position.x = front ? snapshot.frontAxle : -snapshot.rearAxle;
     pivot.rotation.y = front ? snapshot.steering : 0;
+    pivot.rotation.x = Math.sign(pivot.position.z) * (snapshot.damage?.suspension ?? 0) * 0.16;
     wheel.rotation.z = spin;
   }
 }

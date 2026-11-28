@@ -3,6 +3,7 @@ import { clamp, gridPose, ReferenceDriver } from './referenceDriver';
 import { WasmEngine } from './wasmEngine';
 import { experimentVehicle, type SandboxSetup } from './sandboxConfig';
 import type { WeatherSession } from './weatherSession';
+import type { DriverInput } from './wasmTypes';
 
 const START = 386;
 const OBSTACLE = 542;
@@ -35,16 +36,17 @@ export class JeddahExercise {
     this.parked = obstacle.snapshot();
   }
 
-  static async create(track: CircuitTrack, setup?: SandboxSetup) {
+  static async create(track: CircuitTrack, setup?: SandboxSetup, manual = false) {
     const start = (track.start_line ?? track.control_line).s_m;
-    const station = setup?.station ?? START;
-    const parkedAt = setup?.obstacle ?? OBSTACLE;
+    const station = manual ? start - 85 : setup?.station ?? START;
+    const parkedAt = manual ? start - 8 : setup?.obstacle ?? OBSTACLE;
+    const layout = manual ? 'runoff' : 'walls';
     const car = await WasmEngine.create(gridPose(track, station - start, setup?.lane ?? 0), track,
-      setup && experimentVehicle(setup, station), 'walls');
+      setup && experimentVehicle(setup, station), layout);
     let obstacle: WasmEngine | undefined;
     try {
-      obstacle = await WasmEngine.create(gridPose(track, parkedAt - start, -1.15), track,
-        setup && experimentVehicle(setup, parkedAt, true), 'walls');
+      obstacle = await WasmEngine.create(gridPose(track, parkedAt - start, manual ? 0 : -1.15), track,
+        setup && experimentVehicle(setup, parkedAt, true), layout);
       return new JeddahExercise(track, car, obstacle, setup);
     } catch (error) {
       obstacle?.dispose();
@@ -68,6 +70,12 @@ export class JeddahExercise {
 
   prepareWeather(weather: WeatherSession) {
     weather.prepare([this.car, this.obstacle], [this.setup?.station ?? START, this.setup?.obstacle ?? OBSTACLE]);
+    this.frame = this.car.snapshot();
+    this.parked = this.obstacle.snapshot();
+  }
+
+  stepCars(input: DriverInput) {
+    WasmEngine.stepGroup([this.car, this.obstacle], [input, STOP]);
     this.frame = this.car.snapshot();
     this.parked = this.obstacle.snapshot();
   }
@@ -101,9 +109,7 @@ export class JeddahExercise {
     const limit = !next.detected ? 23 : crossing ? 7 : Math.min(Math.max(next.side ? 2.4 : 0, slow), 6.8);
     const input = this.driver.drive(frame, { lane: this.lane, pace: 0.90, limit, centerline: true });
     weather?.step([this.car, this.obstacle], [frame, this.parked]);
-    WasmEngine.stepGroup([this.car, this.obstacle], [input, STOP]);
-    this.frame = this.car.snapshot();
-    this.parked = this.obstacle.snapshot();
+    this.stepCars(input);
     if (next.detected) next.brakePeak = Math.max(next.brakePeak, this.frame.brake);
     if (this.frame.contact) next.status = 'contact';
     else if (next.side && (this.setup

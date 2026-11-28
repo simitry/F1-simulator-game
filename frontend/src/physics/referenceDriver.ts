@@ -1,5 +1,5 @@
 import type { CircuitTrack, Point } from '../circuitMap';
-import type { NeuralRoute, NeuralTelemetry, PaceIntervention } from './neuralRoute';
+import type { DriverCode, NeuralRoute, NeuralTelemetry, PaceIntervention } from './neuralRoute';
 import type { DriverInput, VehiclePose, VehicleSnapshot } from './wasmTypes';
 import lineSettings from './models/line-settings.json' with { type: 'json' };
 
@@ -10,8 +10,20 @@ const TWO_PI = 2 * Math.PI;
 
 export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 export const wrap = (value: number, length: number) => (value % length + length) % length;
+export const timingOrigin = (track: CircuitTrack) => (track.start_line ?? track.control_line).s_m;
+
+export function sectorDistances(track: CircuitTrack) {
+  return [...track.sector_markers.map((marker) => wrap(marker.s_m - timingOrigin(track), track.length_m)).sort((a, b) => a - b), track.length_m];
+}
 const angleDelta = (angle: number) => wrap(angle + Math.PI, TWO_PI) - Math.PI;
 const lerp = (a: number, b: number, weight: number) => a + (b - a) * weight;
+
+export const driverStyles = {
+  VER: { steer: 0.96, brakeLead: -1.0, passGap: 9.8, closing: 0.7, description: 'Entrée de virage incisive et défense ferme' },
+  HAM: { steer: 1.00, brakeLead: -2.0, passGap: 9.1, closing: 0.35, description: 'Freinage tardif et attaques quand une ouverture se présente' },
+  LEC: { steer: 0.98, brakeLead: -0.5, passGap: 9.6, closing: 0.62, description: 'Mise en rotation rapide et dépassements opportunistes' },
+  NOR: { steer: 1.025, brakeLead: 0.8, passGap: 10.8, closing: 1.1, description: 'Braquage progressif et dépassements préparés' },
+} satisfies Record<DriverCode, { steer: number; brakeLead: number; passGap: number; closing: number; description: string }>;
 
 export function indexAt(stations: number[], station: number) {
   let lo = 0;
@@ -339,14 +351,16 @@ export class ReferenceDriver {
       ? this.stalledTime + this.decisionSeconds : 0;
     const status: DriverStatus = this.stalledTime >= 2.5 ? 'blocked' : recovering ? 'recovering' : 'tracking';
 
+    const style = this.neural ? driverStyles[this.neural.driver] : undefined;
+    const styleWeight = clamp(((state.tyres?.grip ?? 1) - 0.52) / 0.38, 0, 1);
     const lookahead = options?.centerline ? clamp(4.5 + 0.19 * speed, 6.2, 16.5)
-      : clamp(4.2 + 0.33 * speed, 6.2, recovering ? 17 : 28);
+      : clamp((4.2 + 0.33 * speed) * lerp(1, style?.steer ?? 1, styleWeight), 6.2, recovering ? 17 : 28);
     const targetStation = projected.station + lookahead;
     const lineOffset = this.line.offset(targetStation);
     const target = this.line.sample(targetStation, desiredOffset(targetStation) - lineOffset);
     const steering = pursuitSteering(state, target, speed, options?.centerline ? 0 : 0.10);
 
-    const speedStation = projected.station + 3 + speed * 0.27;
+    const speedStation = projected.station + 3 + speed * 0.27 + (style?.brakeLead ?? 0) * styleWeight;
     const planned = this.targetSpeed(speedStation);
     let neural: NeuralTelemetry | undefined;
     let targetSpeed = status === 'blocked' ? 0 : recovering ? Math.min(7, planned) : planned;

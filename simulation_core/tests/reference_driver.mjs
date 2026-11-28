@@ -3,14 +3,14 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import createModule from '../../frontend/src/physics/generated/f1_engine.mjs';
-import { baselineLine, geometryObservations, gridPose, projectPosition, pursuitSteering, racingLine, ReferenceDriver, startingPose } from '../../frontend/src/physics/referenceDriver.ts';
+import { baselineLine, sectorDistances, geometryObservations, gridPose, projectPosition, pursuitSteering, racingLine, ReferenceDriver, startingPose } from '../../frontend/src/physics/referenceDriver.ts';
 import { manualControls } from '../../frontend/src/physics/manualControls.ts';
 import { NeuralRoute } from '../../frontend/src/physics/neuralRoute.ts';
 
 const root = new URL('../../', import.meta.url);
 const binary = await readFile(new URL('frontend/src/physics/generated/f1_engine.wasm', root));
 const module = await createModule({ wasmBinary: binary });
-assert.equal(module._f1_abi_version(), 8);
+assert.equal(module._f1_abi_version(), 9);
 
 function snapshot(handle) {
   const start = module._f1_snapshot(handle) / Float64Array.BYTES_PER_ELEMENT;
@@ -51,13 +51,20 @@ function run(track, laps, displaced = false, neural, candidate) {
     let samples = 0;
     let learnedDecisions = 0;
     let guardedDecisions = 0;
+    const gates = sectorDistances(track);
+    let marks = [];
+    const blankSignals = () => gates.map(() => ({ minimum: Infinity }));
+    let signals = blankSignals();
+    let splits = [], sectorSignals = [];
+    let lastDecision = { time: 0, distance: 0 };
+    let lapClock = 0;
     const maggotts = track.segments.find(({ name }) => name === 'Maggotts');
     const chapel = track.segments.filter(({ name }) => name === 'Chapel Curve').at(-1);
     const cornerLoads = { left: 0, right: 0, sign: 0, reversals: 0, force: 0 };
     for (let tick = 0; tick <= 750 * 60; tick++) {
       const state = snapshot(handle);
       const input = pilot.drive(state);
-      const { status, lateralError, laps: completed, lastLap } = pilot.telemetry;
+      const { status, lateralError, progress, laps: completed, lastLap } = pilot.telemetry;
       assert.equal(state.collisions, 0, `${track.name}, contact à ${state.time} s`);
       assert.equal(state.terrain.outside, 0, `${track.name}, sortie de piste à ${state.time} s`);
       assert.notEqual(status, 'blocked', `${track.name}, pilote bloqué à ${state.time} s`);
@@ -70,6 +77,17 @@ function run(track, laps, displaced = false, neural, candidate) {
       }
       maxError = Math.max(maxError, Math.abs(lateralError));
       const speedKmh = 3.6 * Math.hypot(state.forward, state.lateral);
+      const sector = marks.length;
+      const signal = signals[sector];
+      signal.minimum = Math.min(signal.minimum, speedKmh / 3.6);
+      if (signal.brakeAt === undefined && state.brake > 0.18) signal.brakeAt = progress - lapTimes.length * track.length_m;
+      if (state.tick % 3 === 0) {
+        const gate = lapTimes.length * track.length_m + gates[sector];
+        if (sector < gates.length - 1 && progress >= gate && progress > lastDecision.distance) {
+          marks.push(lastDecision.time + (state.time - lastDecision.time) * (gate - lastDecision.distance) / (progress - lastDecision.distance) - lapClock);
+        }
+        lastDecision = { time: state.time, distance: progress };
+      }
       maxSpeed = Math.max(maxSpeed, speedKmh);
       speedSum += speedKmh;
       squaredError += lateralError * lateralError;
@@ -89,6 +107,12 @@ function run(track, laps, displaced = false, neural, candidate) {
       if (completed > lapTimes.length) {
         assert.ok(lastLap > 60 && lastLap < 400, 'Le chrono doit correspondre à un tour complet');
         lapTimes.push(lastLap);
+        splits = [...marks, lastLap].map((time, i) => time - (marks[i - 1] ?? 0));
+        sectorSignals = signals.map(({ minimum, brakeAt }) => ({ minimum: Number(minimum.toFixed(3)),
+          ...(brakeAt === undefined ? {} : { brakeAt: Number(brakeAt.toFixed(1)) }) }));
+        marks = [];
+        signals = blankSignals();
+        lapClock += lastLap;
       }
       if (completed === laps) break;
       assert.equal(module._f1_step(handle, input.throttle, input.brake, input.steering), 1);
@@ -113,6 +137,7 @@ function run(track, laps, displaced = false, neural, candidate) {
     }
     const rounded = (value) => Number(value.toFixed(4));
     return { lap_s: rounded(lapTimes[0]), flying_lap_s: lapTimes.length > 1 ? rounded(lapTimes.at(-1)) : null,
+      flying_sectors_s: splits.map(rounded), flying_sector_signals: sectorSignals,
       mean_speed_kmh: rounded(speedSum / samples), peak_speed_kmh: rounded(maxSpeed),
       max_offset_m: rounded(maxError), rms_offset_m: rounded(Math.sqrt(squaredError / samples)),
       brake_fraction: rounded(brakingSteps / samples), contacts: 0, applied: learnedDecisions, corrected: guardedDecisions };

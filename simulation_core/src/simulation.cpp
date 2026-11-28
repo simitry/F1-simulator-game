@@ -73,7 +73,8 @@ double grip_scale(Vec2 desired, double capacity_n)
 }
 
 VehicleForces evaluate(const VehicleConfig& config, const VehicleState& state, DriverInput input,
-                       double grip, bool evolving_tyres, const RoadReading& road, const TerrainReading& terrain)
+                       double grip, bool evolving_tyres, const RoadReading& road, const TerrainReading& terrain,
+                       const VehicleDamage& damage)
 {
     const double u = state.forward_mps;
     const double v = state.lateral_mps;
@@ -86,12 +87,14 @@ VehicleForces evaluate(const VehicleConfig& config, const VehicleState& state, D
 
     VehicleForces forces;
     forces.drag_body_n = {-drag_factor * u, -drag_factor * v};
-    forces.downforce_n = 0.5 * config.air_density_kg_per_m3 * config.downforce_area_m2 * planar_speed * planar_speed;
+    const double clean_downforce = 0.5 * config.air_density_kg_per_m3 * config.downforce_area_m2 * planar_speed * planar_speed;
+    const double front_loss = std::min(0.38, 0.8 * normal_fraction_front) * damage.front_wing * clean_downforce;
+    forces.downforce_n = clean_downforce - front_loss;
     const double normal_gravity = config.mass_kg * gravity_mps2 / std::hypot(1.0, std::hypot(road.gradient.x, road.gradient.y));
     const double normal_total_n = normal_gravity + forces.downforce_n;
     forces.gravity_body_n = rotate({-normal_gravity * road.gradient.x, -normal_gravity * road.gradient.y}, -state.heading_rad);
-    forces.front.normal_load_n = normal_total_n * normal_fraction_front;
-    forces.rear.normal_load_n = normal_total_n * (1.0 - normal_fraction_front);
+    forces.front.normal_load_n = (normal_gravity + clean_downforce) * normal_fraction_front - front_loss;
+    forces.rear.normal_load_n = (normal_gravity + clean_downforce) * (1.0 - normal_fraction_front);
     const double rolling_factor = config.rolling_coefficient * terrain.rolling_multiplier * normal_total_n / std::max(1.0, planar_speed);
     forces.rolling_body_n = {-rolling_factor * u, -rolling_factor * v};
 
@@ -99,7 +102,7 @@ VehicleForces evaluate(const VehicleConfig& config, const VehicleState& state, D
     forces.front.slip_angle_rad = input.steering_rad * (u / safe_speed) - std::atan2(v + lf * r, safe_speed);
     forces.rear.slip_angle_rad = -std::atan2(v - lr * r, safe_speed);
 
-    const double drive_request = input.brake > 0.0 ? 0.0 : input.throttle
+    const double drive_request = input.brake > 0.0 ? 0.0 : input.throttle * (1.0 - 0.68 * damage.powertrain)
         * std::min(config.max_drive_force_n, config.max_wheel_power_w / std::max(1.0, std::abs(u)))
         * (input.throttle < 0.0 ? std::clamp((6.0 + u) / 2.0, 0.0, 1.0) : 1.0);
     const double direction = u < 0.0 ? -1.0 : 1.0;
@@ -113,7 +116,7 @@ VehicleForces evaluate(const VehicleConfig& config, const VehicleState& state, D
         - (1 - normal_fraction_front) * hold_lateral};
     const double load_factor = evolving_tyres
         ? std::max(0.83, 1 - 0.045 * forces.downforce_n / (config.mass_kg * gravity_mps2)) : 1.0;
-    const double friction = config.friction_coefficient * grip * load_factor * terrain.grip_ratio;
+    const double friction = config.friction_coefficient * grip * load_factor * terrain.grip_ratio * (1.0 - 0.42 * damage.suspension);
     const double front_scale = grip_scale(front_request, friction * forces.front.normal_load_n);
     const double rear_scale = grip_scale(rear_request, friction * forces.rear.normal_load_n);
     forces.front.tyre_n = {front_request.x * front_scale, front_request.y * front_scale};
@@ -148,11 +151,12 @@ void integrate(VehicleState& state, const VehicleForces& forces, const VehicleCo
 
 SimulationSnapshot sample(
     std::uint64_t tick, VehicleState state, DriverInput input, const VehicleConfig& config,
-    const TyreModel& tyre, const std::optional<SurfaceReading>& surface, const RoadReading& road, const TerrainReading& terrain
+    const TyreModel& tyre, const std::optional<SurfaceReading>& surface, const RoadReading& road, const TerrainReading& terrain,
+    const VehicleDamage& damage
 )
 {
     const double grip = surface ? tyre.grip(*surface, std::abs(state.forward_mps)) : 1.0;
-    const VehicleForces forces = evaluate(config, state, input, grip, surface.has_value(), road, terrain);
+    const VehicleForces forces = evaluate(config, state, input, grip, surface.has_value(), road, terrain, damage);
     const Vec2 acceleration = {
         forces.resultant_body_n.x / config.mass_kg, forces.resultant_body_n.y / config.mass_kg,
     };
@@ -163,7 +167,7 @@ SimulationSnapshot sample(
     }
     return {
         tick, static_cast<double>(tick) * SimulationEngine::step_s, state, input, forces, acceleration,
-        {}, {}, 0, 0, surface, tyre.state(), grip, road, terrain,
+        {}, {}, 0, 0, surface, tyre.state(), grip, road, terrain, damage,
     };
 }
 
@@ -174,6 +178,20 @@ Vec2 add(Vec2 a, Vec2 b) { return {a.x + b.x, a.y + b.y}; }
 Vec2 scaled(Vec2 v, double factor) { return {v.x * factor, v.y * factor}; }
 double dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
 Vec2 velocity(const VehicleState& state) { return rotate({state.forward_mps, state.lateral_mps}, state.heading_rad); }
+
+VehicleDamage impact_damage(VehicleDamage damage, const TrackContact& contact, double heading, double mass)
+{
+    const double delta_v = std::abs(dot(contact.impulse_ns, contact.normal)) / mass;
+    const double severity = std::clamp((delta_v - 2.5) / 17.0, 0.0, 1.0);
+    const double along = std::clamp(dot(contact.normal, rotate({1, 0}, heading)), -1.0, 1.0);
+    const double front = std::clamp(-along, 0.0, 1.0);
+    const double rear = std::clamp(along, 0.0, 1.0);
+    const double side = 1.0 - std::abs(along);
+    damage.front_wing = std::min(1.0, damage.front_wing + severity * (0.22 + 0.68 * front));
+    damage.suspension = std::min(1.0, damage.suspension + severity * (0.36 + 0.36 * side));
+    damage.powertrain = std::min(1.0, damage.powertrain + severity * severity * (0.19 + 0.61 * rear));
+    return damage;
+}
 Vec2 disc(const VehicleState& state, double end)
 {
     return add(state.position_m, rotate({end * car_half_length, 0}, state.heading_rad));
@@ -250,7 +268,7 @@ void SimulationEngine::reset(VehicleState initial_state)
     }
     initial_state.heading_rad = std::remainder(initial_state.heading_rad, two_pi);
     tyre_.reset(tyre_.state().compound);
-    snapshot_ = sample(0, initial_state, {}, config_, tyre_, surface_, road_, terrain_at(initial_state.position_m));
+    snapshot_ = sample(0, initial_state, {}, config_, tyre_, surface_, road_, terrain_at(initial_state.position_m), {});
     snapshot_.rays = limits_.sense(initial_state.position_m, initial_state.heading_rad, config_.sensor_range_m);
 }
 
@@ -359,7 +377,8 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
             const auto previous = state;
             const double grip = engine.surface_ ? engine.tyre_.grip(*engine.surface_, std::abs(state.forward_mps)) : 1.0;
             const auto terrain = engine.terrain_at(state.position_m);
-            integrate(state, evaluate(engine.config_, state, inputs[i], grip, engine.surface_.has_value(), engine.road_, terrain), engine.config_, inputs[i]);
+            integrate(state, evaluate(engine.config_, state, inputs[i], grip, engine.surface_.has_value(), engine.road_,
+                      terrain, engine.snapshot_.damage), engine.config_, inputs[i]);
             if (engine.boundary_ == TrackBoundary::runoff) continue;
             auto hit = engine.limits_.contact(previous.position_m, state.position_m, collision_radius_m);
             if (hit) {
@@ -415,17 +434,19 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
         auto& engine = *engines[i];
         const auto& state = states[i];
         const auto terrain = engine.terrain_at(state.position_m);
+        const auto damage = contacts[i] ? impact_damage(engine.snapshot_.damage, *contacts[i], state.heading_rad, engine.config_.mass_kg)
+            : engine.snapshot_.damage;
         tyres[i] = engine.tyre_;
         if (engine.surface_) {
             const auto displacement = add(state.position_m, scaled(engine.snapshot_.state.position_m, -1));
             const double speed = std::abs(state.forward_mps);
             const double grip = tyres[i].grip(*engine.surface_, speed);
-            const auto forces = evaluate(engine.config_, state, inputs[i], grip, true, engine.road_, terrain);
+            const auto forces = evaluate(engine.config_, state, inputs[i], grip, true, engine.road_, terrain, damage);
             const double slip = std::max(std::abs(forces.front.slip_angle_rad), std::abs(forces.rear.slip_angle_rad));
             tyres[i].step(*engine.surface_, std::hypot(displacement.x, displacement.y), speed, slip,
                          std::max(std::abs(inputs[i].throttle), inputs[i].brake));
         }
-        next[i] = sample(tick + 1, state, inputs[i], engine.config_, tyres[i], engine.surface_, engine.road_, terrain);
+        next[i] = sample(tick + 1, state, inputs[i], engine.config_, tyres[i], engine.surface_, engine.road_, terrain, damage);
         next[i].rays = engine.limits_.sense(state.position_m, state.heading_rad, engine.config_.sensor_range_m);
         for (std::size_t j = 0; j < count; ++j) {
             if (i != j) sense_cars(next[i], states[j], static_cast<int>(j));

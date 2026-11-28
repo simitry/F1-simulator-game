@@ -34,10 +34,12 @@ export class WeatherSession {
   prepare(cars: readonly WasmEngine[], starts?: number[]) {
     cars.forEach((car, index) => {
       car.setTyres(this.compound);
-      if (this.experiment) {
-        const station = starts?.[index] ?? this.experiment.station;
+      const station = starts?.[index] ?? this.experiment?.station;
+      if (station !== undefined) {
         this.stations.set(car, station);
         car.setWeather(this.model, this.zone(station));
+      }
+      if (this.experiment) {
         car.setTyreCondition(this.experiment.temperature, this.experiment.wear / 100);
       }
     });

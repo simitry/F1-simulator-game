@@ -17,7 +17,8 @@ BINS = 144
 def export(dataset: Path, output: Path) -> None:
     circuit_root = ROOT / "data/circuits"
     observations, provenance = prepare_dataset(dataset, circuit_root)
-    laps = pd.read_parquet(dataset / "laps.parquet", columns=[*LAP_KEYS, "lap_time_s"])
+    split_columns = ["sector_1_s", "sector_2_s", "sector_3_s"]
+    laps = pd.read_parquet(dataset / "laps.parquet", columns=[*LAP_KEYS, "lap_time_s", *split_columns])
     observations = observations.merge(laps, on=LAP_KEYS, validate="many_to_one")
     circuits = {}
     for circuit, session in observations.groupby("circuit", sort=True):
@@ -40,7 +41,9 @@ def export(dataset: Path, output: Path) -> None:
             for row in items.itertuples():
                 samples[row.slot] = [round(float(row.station_m), 3), round(float(row.speed_mps), 4),
                                      round(float(row.throttle), 4), int(row.brake), str(row.position_kind)]
-            profiles[driver] = {"session": session_key, "lap": lap, "lap_s": time, "coverage": count, "samples": samples}
+            sectors = [round(float(items[column].iloc[0]), 3) if pd.notna(items[column].iloc[0]) else None for column in split_columns]
+            profiles[driver] = {"session": session_key, "lap": lap, "lap_s": time, "coverage": count,
+                                "sectors_s": sectors, "samples": samples}
         circuits[circuit] = profiles
     report = {"schema": 1, "dataset": provenance["dataset"], "season": 2024, "bins": BINS,
               "source": "OpenF1", "columns": ["station_estimated_m", "speed_mps", "throttle_fraction", "brake_applied", "position_kind"],

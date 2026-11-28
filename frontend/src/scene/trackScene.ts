@@ -15,6 +15,9 @@ import { buildTrackMeshes } from './trackMeshes';
 import { WHEEL_RADIUS_M } from './vehiclePresentation';
 import { buildWheelSpray } from './wheelSprayScene';
 import { buildRain } from './rainScene';
+import { buildGuideMesh } from './drivingGuideScene';
+import type { GuidePoint } from '../physics/drivingGuide';
+import type { TrialGhost } from '../physics/timeTrial';
 
 function skyDome(night: boolean, horizon: Color) {
   const material = new ShaderMaterial({
@@ -96,7 +99,9 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const datum = track.elevation?.datum_m ?? 0;
   const debug = buildSceneDiagnostics(datum);
   const spray = buildWheelSpray(quality === 'low' ? 48 : quality === 'high' ? 128 : 88, datum, night);
-  const rain = buildRain(quality === 'low' ? 1200 : quality === 'high' ? 3900 : 2450, night);
+  const rain = buildRain(quality === 'low' ? 1750 : quality === 'high' ? 5500 : 3650, night);
+  const guide = buildGuideMesh(track);
+  let ghostCar: ReturnType<typeof buildCar> | undefined;
   const roadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } };
   const daylight = night ? 0.55 : 1.8;
   const sunlight = new DirectionalLight(night ? '#9bbbf5' : '#fff0cb', daylight);
@@ -135,7 +140,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   try {
     sunlight.position.set(-140, 220, -335);
     const ambient = new HemisphereLight(night ? '#98aacc' : '#e3f4ff', night ? '#6f7791' : '#a19475', night ? 1.45 : 2.0);
-    scene.add(sky.dome, car.root, debug.lines, spray.points, rain.streaks, sunlight, ambient, ...lights);
+    scene.add(sky.dome, car.root, debug.lines, spray.points, rain.streaks, guide.mesh, sunlight, ambient, ...lights);
     const scenery = buildScenery(track, night);
     lampPositions = scenery.lampPositions;
     const trackMeshes = buildTrackMeshes(track, night, roadWeather);
@@ -159,7 +164,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       rain.resize(canvas.width, canvas.height);
     },
     draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView,
-      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot, solidBoundary = false) {
+      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot, solidBoundary = false, guidePoints?: GuidePoint[], ghost?: TrialGhost) {
       let subject = car;
       if (barriers) barriers.visible = solidBoundary;
       car.root.visible = !race;
@@ -182,6 +187,25 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
         stoppedCar.root.visible = Boolean(obstacle);
         if (obstacle) present(stoppedCar, obstacle);
       }
+      if (ghost && !ghostCar) {
+        ghostCar = buildCar('#8cd6ff');
+        ghostCar.root.traverse((node) => {
+          if (!(node instanceof Mesh)) return;
+          for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+            material.transparent = true;
+            material.opacity = 0.33;
+            material.depthWrite = false;
+          }
+          node.renderOrder = 1;
+        });
+        scene.add(ghostCar.root);
+      }
+      if (ghostCar) {
+        ghostCar.root.visible = Boolean(ghost);
+        if (ghost) poseCar(ghostCar, { ...ghost, frontAxle: snapshot.frontAxle, rearAxle: snapshot.rearAxle,
+          road: snapshot.road && { ...snapshot.road, elevation: ghost.elevation } }, -snapshot.time * ghost.speed / WHEEL_RADIUS_M, datum);
+      }
+      guide.update(guidePoints);
       camera.follow(mode, subject.root);
       if (night) {
         const nearby = lampPositions.map((point) => ({ point, distance: point.distanceToSquared(subject.root.position) }))
@@ -219,6 +243,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       canvas.dataset.tick = String(snapshot.tick);
       canvas.dataset.boundary = solidBoundary ? 'barriers' : 'runoff';
       canvas.dataset.cars = race ? String(race.entries.length) : obstacle ? '2' : '1';
+      canvas.dataset.ghost = String(Boolean(ghost));
+      canvas.dataset.guide = String(guidePoints?.length ?? 0);
       if (snapshot.road) canvas.dataset.elevation = String(snapshot.road.elevation);
     },
     dispose,

@@ -5,7 +5,7 @@ import type { DriverInput, ExperimentVehicle, PhysicsModule, VehiclePose, Vehicl
 import type { WeatherSnapshot } from './weatherTypes';
 import { RoadProfile } from './roadProfile';
 
-const SNAPSHOT_SIZE = 86;
+const SNAPSHOT_SIZE = 89;
 const RAY_OFFSET = 37;
 const RACE_OFFSET = 61;
 let runtime: Promise<PhysicsModule> | undefined;
@@ -15,7 +15,7 @@ type TrackLayout = keyof typeof trackLayouts;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 8 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 9 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -148,14 +148,14 @@ export class WasmEngine {
     const [contactOpponent, vehicleContactCount] = values.subarray(RACE_OFFSET);
     const [surface, water, compound, temperature, wear, age, grip, slip] = values.subarray(71);
     const [elevation, gradeX, gradeY, roadForceX, roadForceY] = values.subarray(79);
-    const [outside, groundGrip] = values.subarray(84);
+    const [outside, groundGrip, frontWing, suspension, powertrain] = values.subarray(84);
     const tyres = surface ? { water, compound, temperature, wear, age, grip, slip } : undefined;
     const contact = hit ? { x: contactX, y: contactY, normalX, normalY, penetration, impulseX, impulseY,
       opponent: contactOpponent < 0 ? undefined : contactOpponent } : undefined;
     return { tick, time, x, y, heading, forward, lateral, yawRate, throttle, brake, steering,
       driveForce, brakeForce, drag, rolling, downforce, forceX, forceY, accelerationX, accelerationY,
       dragY, rollingY, frontTyreX, frontTyreY, rearTyreY, frontAxle, rearAxle, collisionRadius, collisionCount,
-      vehicleContactCount, contact, rays, tyres, terrain: { outside, grip: groundGrip },
+      vehicleContactCount, contact, rays, tyres, terrain: { outside, grip: groundGrip }, damage: { frontWing, suspension, powertrain },
       road: this.road ? { elevation, gradeX, gradeY, forceX: roadForceX, forceY: roadForceY } : undefined };
   }
 }

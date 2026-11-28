@@ -29,7 +29,9 @@ Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorch
 
 **Lancer l’essai** applique l’accélérateur pendant 6 s puis le frein pendant 4 s. **Conduire au clavier** donne le focus à la carte 2D vue de dessus. Utiliser ↑ pour accélérer, ↓ pour freiner et ← → pour braquer. La réinitialisation ou le changement de circuit replace la monoplace à son point initial.
 
-**Diagnostic** affiche les forces, les huit rayons, les colliders et la trajectoire sur la carte. **Voir les mesures et les graphiques** donne accès aux composantes, aux distances et aux courbes de vitesse, de commandes et de force. Mettre l’essai ou la conduite en pause puis cliquer sur **Avancer d’un pas** pour faire avancer le moteur de 1/60 s. En conduite manuelle, ce bouton reprend la dernière commande appliquée. Le collider circulaire arrête la voiture au contact d’un bord de piste estimé.
+**Contre-la-montre** place la monoplace 120 m avant la ligne pour un départ lancé. Termine un tour valide pour enregistrer ton record local. Au tour suivant, le fantôme rejoue ce record et le panneau donne ton écart et tes temps par secteur. **Aide de trajectoire** affiche en 2D et en 3D où relâcher ou freiner en fonction de l’allure et de l’adhérence.
+
+**Diagnostic** affiche les forces, les huit rayons, les contacts et la trajectoire sur la carte. **Voir les mesures et les graphiques** donne accès aux composantes, aux distances et aux courbes de vitesse, de commandes et de force. Mettre l’essai ou la conduite en pause puis cliquer sur **Avancer d’un pas** pour faire avancer le moteur de 1/60 s. En conduite manuelle, ce bouton reprend la dernière commande appliquée. Les dégagements sont franchissables et leur moindre adhérence reste simulée.
 
 **Pilote autonome** lance le contrôleur de référence à règles. Il suit l’axe, anticipe les freinages et calcule ses temps au passage de la ligne de départ ou, à défaut, de la ligne de contrôle. Le panneau affiche la vitesse cible, les tours et les chronos simulés. Le calque **Trajectoire** du diagnostic affiche également le point visé par le pilote.
 
@@ -48,6 +50,8 @@ Ouvre **Météo et pneus** avant de partir pour choisir le scénario et le compo
 À Silverstone, la carte surligne Maggotts–Becketts–Chapel. **Diagnostic** conserve les pointes d’accélération latérale, les efforts des pneus et la durée du dernier passage de la voiture suivie.
 
 À Jeddah, **Obstacle en virage** démarre un exercice dans le premier enchaînement, avec une monoplace arrêtée. Le suivi 2D affiche les rayons et le panneau mesure le moment de la détection, le freinage et l’évitement. **Cockpit** permet d’observer le même exercice avec les murs et l’éclairage nocturne.
+
+À Jeddah, **Collision au clavier** place une monoplace immobilisée devant toi en ligne droite. Accélère pour tester le choc ou contourne-la. Après l’impact, la conduite continue avec les dégâts affichés sous la vitesse. **Réinitialiser** remet la voiture en état.
 
 ### Sandbox et télémétrie
 

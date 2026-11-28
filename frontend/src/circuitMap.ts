@@ -6,6 +6,8 @@ import type { VehicleSnapshot } from './physics/wasmTypes';
 import type { WeatherSnapshot } from './physics/weatherTypes';
 import { sprayStrength } from './physics/wheelSpray';
 import { indexAt, pointAt, racingLine } from './physics/referenceDriver';
+import type { GuidePoint } from './physics/drivingGuide';
+import type { TrialGhost } from './physics/timeTrial';
 
 export type Point = readonly number[];
 
@@ -96,6 +98,8 @@ export interface MapView {
   pan: [number, number];
   showCenter: boolean;
   showRacingLine?: boolean;
+  guidePoints?: GuidePoint[];
+  ghost?: TrialGhost;
   showPit: boolean;
   vehicle?: VehicleSnapshot;
   follow?: boolean;
@@ -207,6 +211,13 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     line(guide.path, '#e6ccff', 1.8);
     for (const braking of guide.braking) line(braking, '#ffa46e', 2.2);
   }
+  if (view.guidePoints) {
+    for (let index = 1; index < view.guidePoints.length; index++) {
+      const a = view.guidePoints[index - 1], b = view.guidePoints[index];
+      line([a.point, b.point], b.color, 3);
+    }
+  }
+  canvas.dataset.guide = String(view.guidePoints?.length ?? 0);
   if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
   if (track.focusSection) {
     const { label, start_m, end_m } = track.focusSection;
@@ -247,6 +258,23 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   if (track.start_line) marker(track.start_line, 'Départ', '#f1f6f9');
   for (const sector of track.sector_markers) marker(sector, `S${sector.number}`, '#82c7ff');
   let spraying = 0;
+  if (view.ghost) {
+    context.save();
+    context.translate(...project([view.ghost.x, view.ghost.y]));
+    context.rotate(-view.ghost.heading);
+    context.fillStyle = '#8cdaff75';
+    context.strokeStyle = '#b7eaff';
+    context.lineWidth = 1.4;
+    context.beginPath();
+    context.moveTo(8, 0);
+    context.lineTo(-5, -4.5);
+    context.lineTo(-5, 4.5);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.restore();
+  }
+  canvas.dataset.ghost = String(Boolean(view.ghost));
   function car(vehicle: VehicleSnapshot, color: string, code?: string) {
     const origin = project([vehicle.x, vehicle.y]);
     context.save();
@@ -271,14 +299,34 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     }
     context.fillStyle = color;
     context.strokeStyle = '#11171b';
-    context.lineWidth = 1.5;
+    context.lineWidth = 1;
+    context.strokeRect(-7, -6, 2, 12);
+    context.fillRect(-7, -6, 2, 12);
+    const wing = vehicle.damage?.frontWing ?? 0;
+    if (wing < 0.94) {
+      context.strokeRect(7 - wing * 2, -6 + wing * 4, 2, 12 - wing * 5);
+      context.fillRect(7 - wing * 2, -6 + wing * 4, 2, 12 - wing * 5);
+    }
+    context.fillStyle = '#172126';
+    for (const y of [-5.7, 2.6]) {
+      context.fillRect(-5.6, y, 4.6, 3.1);
+      context.fillRect(3.1, y, 3.7, 3.1);
+    }
+    context.fillStyle = color;
     context.beginPath();
-    context.moveTo(7, 0);
-    context.lineTo(-5, -4);
-    context.lineTo(-5, 4);
+    context.moveTo(8, -0.9);
+    context.lineTo(2, -1.4);
+    context.lineTo(-1, -3.1);
+    context.lineTo(-6, -1.6);
+    context.lineTo(-6, 1.6);
+    context.lineTo(-1, 3.1);
+    context.lineTo(2, 1.4);
+    context.lineTo(8, 0.9);
     context.closePath();
     context.fill();
     context.stroke();
+    context.fillStyle = '#252d38';
+    context.fillRect(-2.7, -0.9, 4.2, 1.8);
     context.restore();
     if (code) {
       context.font = '700 11px system-ui';
@@ -309,7 +357,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   }
   canvas.dataset.spraying = String(spraying);
   const rain = view.weather?.rain ?? 0;
-  const drops = rain < 0.02 ? 0 : Math.round(Math.min(240, width * height / 4200) * Math.sqrt(rain));
+  const drops = rain < 0.02 ? 0 : Math.round(Math.min(345, width * height / 2900) * Math.sqrt(rain));
   if (drops) {
     const wind = view.weather?.wind ?? 0;
     const clock = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : (view.vehicle?.time ?? view.weather?.time ?? 0);

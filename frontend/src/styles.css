@@ -434,6 +434,11 @@ h2 {
   border-bottom: 1px solid var(--border);
 }
 
+.trial-panel { border-bottom: 1px solid var(--border); margin-bottom: 0.9rem; padding-bottom: 0.9rem; }
+.trial-panel .comparison-scroll { margin-top: 0.5rem; }
+.trial-ahead { color: #79ecb3; }
+.trial-behind { color: #ffab8e; }
+
 .simulation-actions {
   display: flex;
   flex-wrap: wrap;
@@ -850,3 +855,4 @@ h2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.guide-key { display: block; margin-bottom: 0.375rem; color: #dbe6ef; }
