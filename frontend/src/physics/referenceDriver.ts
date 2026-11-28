@@ -3,9 +3,8 @@ import type { NeuralRoute, NeuralTelemetry, PaceIntervention } from './neuralRou
 import type { DriverInput, VehiclePose, VehicleSnapshot } from './wasmTypes';
 
 export const DEFAULT_DECISION_TICKS = 3;
-const TOP_SPEED = 62;
-const LATERAL_ACCELERATION = 6;
-const PLANNED_BRAKING = 5;
+const TOP_SPEED = 94;
+const PLANNED_BRAKING = 12;
 const TWO_PI = 2 * Math.PI;
 
 export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -69,18 +68,93 @@ export function geometryObservations(track: CircuitTrack, offsets: number[], smo
   return { values, step, count };
 }
 
-function speedProfile(track: CircuitTrack): number[] {
-  const { stations_m: stations, curvature_per_m: curvature } = track.geometry;
-  const count = stations.length - 1;
-  const squared = curvature.slice(0, count).map((value) =>
-    clamp(LATERAL_ACCELERATION / Math.max(0.0001, Math.abs(value)), 36, TOP_SPEED ** 2));
-  // Deux passages couvrent les freinages dont la distance chevauche la fermeture de l’anneau.
-  for (let i = 2 * count - 1; i >= 0; i--) {
-    const index = i % count;
-    const length = stations[index + 1] - stations[index];
-    squared[index] = Math.min(squared[index], squared[(index + 1) % count] + 2 * PLANNED_BRAKING * length);
+interface RacingLine {
+  sample(station: number, lane?: number): Point;
+  offset(station: number): number;
+  speed(station: number, grip: number): number;
+}
+
+const racingLines = new WeakMap<CircuitTrack, RacingLine>();
+
+export function racingLine(track: CircuitTrack): RacingLine {
+  const cached = racingLines.get(track);
+  if (cached) return cached;
+  const count = Math.ceil(track.length_m / 3);
+  const step = track.length_m / count;
+  const index = (i: number) => (i + count) % count;
+  const axis = Array.from({ length: count }, (_, i) => pointAt(track, i * step));
+  const normals = axis.map((_, i): Point => {
+    const a = axis[index(i - 2)];
+    const b = axis[index(i + 2)];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
+  });
+  const margin = Math.max(0, track.geometry.width_m / 2 - 3.8);
+  let offsets = new Float64Array(count);
+  let next = new Float64Array(count);
+  const x = new Float64Array(count);
+  const y = new Float64Array(count);
+  const place = () => {
+    for (let i = 0; i < count; i++) {
+      x[i] = axis[i][0] + normals[i][0] * offsets[i];
+      y[i] = axis[i][1] + normals[i][1] * offsets[i];
+    }
+  };
+  // Décalages bornés, minimisation de la flexion à deux échelles.
+  for (let iteration = 0; iteration < 220; iteration++) {
+    place();
+    for (let i = 0; i < count; i++) {
+      let gradient = 0;
+      for (const span of [2, 5]) {
+        const a = index(i - span), b = index(i + span), c = index(i - 2 * span), d = index(i + 2 * span);
+        gradient += normals[i][0] * (6 * x[i] - 4 * (x[a] + x[b]) + x[c] + x[d])
+          + normals[i][1] * (6 * y[i] - 4 * (y[a] + y[b]) + y[c] + y[d]);
+      }
+      next[i] = clamp(offsets[i] - 0.028 * (gradient + 0.32 * offsets[i]), -margin, margin);
+    }
+    [offsets, next] = [next, offsets];
   }
-  return [...squared, squared[0]];
+  place();
+  const curvature = axis.map((_, i) => {
+    const a = index(i - 3), b = index(i + 3);
+    const ax = x[i] - x[a], ay = y[i] - y[a], bx = x[b] - x[i], by = y[b] - y[i];
+    return Math.abs(2 * (ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(ax + bx, ay + by)));
+  });
+  const interpolate = (values: Float64Array, station: number) => {
+    const position = wrap(station, track.length_m) / step;
+    const row = Math.floor(position) % count;
+    return lerp(values[row], values[index(row + 1)], position - Math.floor(position));
+  };
+  const profiles = new Map<number, Float64Array>();
+  function profile(level: number) {
+    const previous = profiles.get(level);
+    if (previous) return previous;
+    const grip = level / 20;
+    const squared = Float64Array.from(curvature, (value) =>
+      clamp(13.8 * grip / Math.max(0.0001, value - 0.0022 * grip), 25, TOP_SPEED ** 2));
+    for (let i = 2 * count - 1; i >= 0; i--) {
+      const row = i % count;
+      squared[row] = Math.min(squared[row], squared[index(row + 1)] + 2 * PLANNED_BRAKING * grip * step);
+    }
+    profiles.set(level, squared);
+    return squared;
+  }
+  const normalX = Float64Array.from(normals, (normal) => normal[0]);
+  const normalY = Float64Array.from(normals, (normal) => normal[1]);
+  const result: RacingLine = {
+    offset: (station) => interpolate(offsets, station),
+    sample(station, lane = 0) {
+      return [interpolate(x, station) + lane * interpolate(normalX, station), interpolate(y, station) + lane * interpolate(normalY, station)];
+    },
+    speed(station, grip) {
+      const level = clamp(grip, 0.2, 1) * 20;
+      const a = interpolate(profile(Math.floor(level)), station);
+      const b = interpolate(profile(Math.ceil(level)), station);
+      return Math.sqrt(lerp(a, b, level - Math.floor(level)));
+    },
+  };
+  racingLines.set(track, result);
+  return result;
 }
 
 interface Projection {
@@ -142,23 +216,24 @@ export interface DriveOptions {
   lane: number;
   pace: number;
   limit: number;
+  centerline?: boolean;
 }
 
-export function pursuitSteering(state: VehicleSnapshot, target: Point, speed: number) {
+export function pursuitSteering(state: VehicleSnapshot, target: Point, speed: number, damping = 0) {
   const cosine = Math.cos(state.heading);
   const sine = Math.sin(state.heading);
   const rx = target[0] - state.x + state.rearAxle * cosine;
   const ry = target[1] - state.y + state.rearAxle * sine;
   const curvature = 2 * (-rx * sine + ry * cosine) / Math.max(1, rx * rx + ry * ry);
   const wheelbase = state.frontAxle + state.rearAxle + 0.00068 * speed ** 2;
-  return clamp(Math.atan(wheelbase * curvature), -0.42, 0.42);
+  return clamp(Math.atan(wheelbase * curvature) + damping * (speed * curvature - state.yawRate), -0.42, 0.42);
 }
 
 export class ReferenceDriver {
   private readonly track: CircuitTrack;
   private readonly neural?: NeuralRoute;
   private readonly start: number;
-  private readonly squaredSpeed: number[];
+  private readonly line: RacingLine;
   private previousStation: number;
   private lastDecisionTick = -1;
   private progress = 0;
@@ -182,7 +257,7 @@ export class ReferenceDriver {
     this.progress = gridDistance ?? 0;
     this.decisionTicks = decisionTicks;
     this.decisionSeconds = decisionTicks / 60;
-    this.squaredSpeed = speedProfile(track);
+    this.line = racingLine(track);
     const point = pointAt(track, this.start);
     this.telemetry = {
       station: this.previousStation, progress: 0, raceDistance: gridDistance, laps: 0, targetSpeed: 0, target: point, projection: point,
@@ -192,12 +267,8 @@ export class ReferenceDriver {
 
   get completedTime() { return this.lapStarted; }
 
-  private targetSpeed(station: number) {
-    const distance = wrap(station, this.track.length_m);
-    const stations = this.track.geometry.stations_m;
-    const index = indexAt(stations, distance);
-    const ratio = (distance - stations[index]) / (stations[index + 1] - stations[index]);
-    return Math.sqrt(lerp(this.squaredSpeed[index], this.squaredSpeed[index + 1], ratio));
+  private targetSpeed(station: number, grip = 1) {
+    return this.line.speed(station, grip);
   }
 
   private clock(state: VehicleSnapshot, station: number) {
@@ -239,33 +310,34 @@ export class ReferenceDriver {
     const speed = Math.hypot(state.forward, state.lateral);
     const headingError = angleDelta(state.heading - projected.heading);
     const lane = options?.lane ?? 0;
-    const recovering = Math.abs(projected.lateralError - lane) > (options ? 2.5 : 1.65)
+    const laneLimit = this.track.geometry.width_m / 2 - 3.2;
+    const weight = options?.centerline ? 0 : 1 - 0.85 * clamp(Math.abs(lane) / 1.65, 0, 1);
+    const desiredOffset = (station: number) => clamp(weight * this.line.offset(station) + lane, -laneLimit, laneLimit);
+    const lineError = projected.lateralError - desiredOffset(projected.station);
+    const recovering = Math.abs(lineError) > (options ? 2.45 : 1.85)
       || Math.abs(headingError) > 0.55 || Boolean(state.contact);
     this.stalledTime = speed < 0.4 && increment < 0.02 && (options?.limit ?? Infinity) > 2
       ? this.stalledTime + this.decisionSeconds : 0;
     const status: DriverStatus = this.stalledTime >= 2.5 ? 'blocked' : recovering ? 'recovering' : 'tracking';
 
-    const lookahead = recovering ? 6.2 : clamp(4.5 + 0.19 * speed, 6.2, 16.5);
+    const lookahead = options?.centerline ? clamp(4.5 + 0.19 * speed, 6.2, 16.5)
+      : clamp(4.2 + 0.33 * speed, 6.2, recovering ? 17 : 28);
     const targetStation = projected.station + lookahead;
-    const drawn = pointAt(this.track, targetStation);
-    let target = drawn;
-    if (lane !== 0) {
-      const ahead = pointAt(this.track, targetStation + 2);
-      const angle = Math.atan2(ahead[1] - drawn[1], ahead[0] - drawn[0]);
-      target = [drawn[0] - lane * Math.sin(angle), drawn[1] + lane * Math.cos(angle)];
-    }
-    const steering = pursuitSteering(state, target, speed);
+    const lineOffset = this.line.offset(targetStation);
+    const target = this.line.sample(targetStation, desiredOffset(targetStation) - lineOffset);
+    const steering = pursuitSteering(state, target, speed, options?.centerline ? 0 : 0.10);
 
-    const planned = this.targetSpeed(projected.station + 3 + speed * 0.16);
+    const speedStation = projected.station + 3 + speed * 0.27;
+    const planned = this.targetSpeed(speedStation);
     let neural: NeuralTelemetry | undefined;
     let targetSpeed = status === 'blocked' ? 0 : recovering ? Math.min(7, planned) : planned;
     const interventions: PaceIntervention[] = [];
     if (this.neural) {
       const prediction = this.neural.sample(projected.station);
       const threshold = this.neural.model.brake_threshold;
-      const brakeFactor = 1 - 0.22 * Math.max(0, prediction.brake - threshold);
-      const requestedSpeed = 0.68 * prediction.speed * (0.90 + 0.10 * prediction.throttle) * brakeFactor;
-      const minimum = 0.70 * planned;
+      const brakeFactor = 1 - 0.05 * Math.max(0, prediction.brake - threshold);
+      const requestedSpeed = lerp(planned, prediction.speed * (0.98 + 0.02 * prediction.throttle) * brakeFactor, 0.30);
+      const minimum = 0.89 * planned;
       if (status === 'tracking') {
         targetSpeed = clamp(requestedSpeed, minimum, planned);
         if (requestedSpeed !== targetSpeed) interventions.push({ reason: requestedSpeed > planned ? 'reference-limit' : 'minimum-pace',
@@ -281,7 +353,7 @@ export class ReferenceDriver {
       targetSpeed = capped;
     }
     if (state.tyres && state.tyres.grip < 1 && status !== 'blocked') {
-      const adapted = targetSpeed * Math.sqrt(state.tyres.grip);
+      const adapted = targetSpeed * this.targetSpeed(speedStation, state.tyres.grip) / planned;
       if (neural && targetSpeed - adapted > 0.01) interventions.push({ reason: 'grip', before: targetSpeed, after: adapted });
       targetSpeed = adapted;
     }

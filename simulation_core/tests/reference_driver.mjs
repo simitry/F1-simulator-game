@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import createModule from '../../frontend/src/physics/generated/f1_engine.mjs';
-import { geometryObservations, ReferenceDriver, startingPose } from '../../frontend/src/physics/referenceDriver.ts';
+import { geometryObservations, gridPose, projectPosition, pursuitSteering, racingLine, ReferenceDriver, startingPose } from '../../frontend/src/physics/referenceDriver.ts';
+import { manualControls } from '../../frontend/src/physics/manualControls.ts';
 import { NeuralRoute } from '../../frontend/src/physics/neuralRoute.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -16,7 +17,8 @@ function snapshot(handle) {
   const values = module.HEAPF64.subarray(start, start + module._f1_snapshot_size());
   const [tick, time, x, y, heading, forward, lateral, , , , , , , drag, rolling] = values;
   return {
-    tick, time, x, y, heading, forward, lateral, drag, rolling, brake: values[9],
+    tick, time, x, y, heading, forward, lateral, drag, rolling, yawRate: values[7],
+    throttle: values[8], brake: values[9], steering: values[10], tyres: values[71] ? { grip: values[77] } : undefined,
     accelerationY: values[19], lateralTyreForce: values[22] * Math.sin(values[10]) + values[23] * Math.cos(values[10]) + values[24],
     frontAxle: values[25], rearAxle: values[26], contact: Boolean(values[28]), collisions: values[36],
   };
@@ -56,8 +58,8 @@ function run(track, laps, displaced = false, neural) {
       const { status, lateralError, laps: completed, lastLap } = pilot.telemetry;
       assert.equal(state.collisions, 0, `${track.name}, contact à ${state.time} s`);
       assert.notEqual(status, 'blocked', `${track.name}, pilote bloqué à ${state.time} s`);
-      if (tick === 0 && displaced) assert.equal(status, 'recovering');
-      if (displaced && state.time < 5 && status === 'tracking' && Math.abs(lateralError) < 0.15) recovered = true;
+      if (displaced && state.time < 5 && status === 'tracking'
+        && Math.abs(lateralError - racingLine(track).offset(pilot.telemetry.station)) < 0.25) recovered = true;
       if (input.brake > 0.03) brakes = true;
       if (tick % 3 === 0 && pilot.telemetry.neural) {
         if (pilot.telemetry.neural.correction === 'none') learnedDecisions++;
@@ -91,8 +93,9 @@ function run(track, laps, displaced = false, neural) {
     assert.equal(lapTimes.length, laps);
     assert.equal(pilot.telemetry.bestLap, Math.min(...lapTimes));
     assert.ok(brakes, 'Le pilote doit freiner');
-    assert.ok(maxError < (displaced ? 2.1 : 1.2), 'L’erreur latérale dépasse le seuil du scénario');
-    if (displaced) assert.ok(recovered, 'La récupération doit ramener le pilote sur l’axe en moins de 5 s');
+    assert.ok(maxError > 0.7 && maxError < track.geometry.width_m / 2 - 2.5, 'La trajectoire doit utiliser la largeur sans frôler les limites');
+    assert.ok(maxSpeed > 250, 'La monoplace doit dépasser 250 km/h en pointe sur le sec');
+    if (displaced) assert.ok(recovered, 'La récupération doit ramener le pilote sur la trajectoire en moins de 5 s');
     if (neural) {
       assert.ok(learnedDecisions > 100, 'Le réseau doit modifier les décisions en boucle fermée');
       assert.ok(guardedDecisions > 100, 'Les corrections du pilote de référence doivent intervenir et être visibles');
@@ -106,7 +109,8 @@ function run(track, laps, displaced = false, neural) {
       console.log(`  Maggotts–Becketts–Chapel · ${left.toFixed(3)} g vers la gauche · ${right.toFixed(3)} g vers la droite · ${(force / 1000).toFixed(3)} kN · ${reversals} inversions`);
     }
     const rounded = (value) => Number(value.toFixed(4));
-    return { lap_s: rounded(lapTimes[0]), mean_speed_kmh: rounded(speedSum / samples), peak_speed_kmh: rounded(maxSpeed),
+    return { lap_s: rounded(lapTimes[0]), flying_lap_s: lapTimes.length > 1 ? rounded(lapTimes.at(-1)) : null,
+      mean_speed_kmh: rounded(speedSum / samples), peak_speed_kmh: rounded(maxSpeed),
       max_offset_m: rounded(maxError), rms_offset_m: rounded(Math.sqrt(squaredError / samples)),
       brake_fraction: rounded(brakingSteps / samples), contacts: 0, applied: learnedDecisions, corrected: guardedDecisions };
   } finally {
@@ -118,6 +122,47 @@ async function readTrack(circuit) {
   return JSON.parse(await readFile(new URL(`data/circuits/${circuit}/2024/circuit.json`, root), 'utf8'));
 }
 
+function jeddahManualCorner(track) {
+  // Entrée et sortie de T1 sur la géométrie partagée de Jeddah, en mètres depuis la ligne de contrôle.
+  const pose = gridPose(track, 411, 0);
+  const car = module._f1_create_experiment(pose.x, pose.y, pose.heading, 60 / 3.6, 798, 550000, 1.65, 120);
+  const weather = module._f1_weather_create(1, 0, 2024, 0);
+  assert.ok(car && weather);
+  try {
+    const { left_boundary, right_boundary } = track.geometry;
+    const start = module._f1_track_buffer(car, left_boundary.length, right_boundary.length) / 8;
+    module.HEAPF64.set([...left_boundary, ...right_boundary].flat(), start);
+    assert.equal(module._f1_set_track(car, 0), 1);
+    assert.equal(module._f1_weather_apply(weather, car, 0), 1);
+    let station = 411;
+    let minimum = Infinity;
+    let fullSteering = 0;
+    for (let tick = 0; tick < 600 && station < 468; tick++) {
+      const frame = snapshot(car);
+      assert.equal(frame.collisions, 0, 'Contact au premier virage de Jeddah');
+      station = projectPosition(track, frame.x, frame.y, station).station;
+      const speed = Math.hypot(frame.forward, frame.lateral);
+      if (station >= 435 && station <= 455) {
+        minimum = Math.min(minimum, speed * 3.6);
+        fullSteering = Math.max(fullSteering, Math.abs(frame.steering));
+      }
+      const towardCorner = pursuitSteering(frame, racingLine(track).sample(station + 6), speed);
+      const keys = new Set();
+      if (towardCorner > 0.022) keys.add('ArrowLeft');
+      if (towardCorner < -0.022) keys.add('ArrowRight');
+      if (speed * 3.6 < 60) keys.add('ArrowUp');
+      const input = manualControls(frame, keys);
+      assert.equal(module._f1_step(car, input.throttle, input.brake, input.steering), 1);
+    }
+    assert.ok(station >= 468 && minimum >= 55 && minimum <= 61 && fullSteering > 0.20,
+      'Le clavier doit passer T1 à environ 60 km/h avec une marge de braquage');
+    console.log(`Jeddah T1 au clavier · minimum ${minimum.toFixed(1)} km/h · braquage ${fullSteering.toFixed(3)} rad · 0 contact`);
+  } finally {
+    module._f1_weather_destroy(weather);
+    module._f1_destroy(car);
+  }
+}
+
 const compareIndex = process.argv.indexOf('--compare');
 if (process.argv.includes('--neural') || compareIndex >= 0) {
   const require = createRequire(new URL('frontend/package.json', root));
@@ -127,12 +172,12 @@ if (process.argv.includes('--neural') || compareIndex >= 0) {
   const manifest = JSON.parse(await readFile(new URL('manifest.json', modelFolder), 'utf8'));
   const monza = await readTrack('monza');
   const heldOut = await readTrack('jeddah');
-  const circuits = [monza, heldOut];
-  const benchmark = { schema_version: 1, dataset: manifest.dataset,
+  const circuits = [monza, await readTrack('spa'), await readTrack('silverstone'), heldOut];
+  const benchmark = { schema_version: 2, dataset: manifest.dataset,
     model_hashes: Object.fromEntries(Object.entries(manifest.models).map(([code, model]) => [code, model.onnx.sha256])),
     circuits: Object.fromEntries(circuits.map((track) => [track.id, { baseline: null, profiles: {} }])) };
   if (compareIndex >= 0) {
-    for (const track of circuits) benchmark.circuits[track.id].baseline = run(track, 1);
+    for (const track of circuits) benchmark.circuits[track.id].baseline = run(track, 2);
   }
   for (const [driver, model] of Object.entries(manifest.models)) {
     const binary = await readFile(new URL(`${driver}.onnx`, modelFolder));
@@ -144,12 +189,12 @@ if (process.argv.includes('--neural') || compareIndex >= 0) {
       for (const [index, value] of check.predictions.data.entries()) {
         assert.ok(Math.abs(value - fixture.predictions[index]) < 0.0001, `Parité export ${driver}`);
       }
-      for (const track of compareIndex >= 0 || driver === 'VER' ? circuits : [monza]) {
+      for (const track of compareIndex >= 0 ? circuits : driver === 'VER' ? [monza, heldOut] : [monza]) {
         const { values, step, count } = geometryObservations(track, manifest.offsets_m, manifest.smoothing_m);
         const outputs = await session.run({ observations: new Tensor('float32', values, [count, manifest.architecture[0]]) });
         const route = new NeuralRoute(driver, manifest, 0, step, values,
           Object.fromEntries(Object.entries(outputs).map(([name, tensor]) => [name, tensor.data])));
-        benchmark.circuits[track.id].profiles[driver] = run(track, 1, false, route);
+        benchmark.circuits[track.id].profiles[driver] = run(track, compareIndex >= 0 ? 2 : 1, false, route);
       }
     } finally {
       await session.release();
@@ -164,5 +209,6 @@ if (process.argv.includes('--neural') || compareIndex >= 0) {
     const track = await readTrack(circuit);
     run(track, circuit === 'monza' ? 3 : 1);
     if (circuit === 'monza') run(track, 1, true);
+    if (circuit === 'jeddah') jeddahManualCorner(track);
   }
 }

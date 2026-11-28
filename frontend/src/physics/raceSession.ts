@@ -101,7 +101,7 @@ export class RaceSession {
     const cars: WasmEngine[] = [];
     const drivers: ReferenceDriver[] = [];
     const grid: readonly GridEntry[] = setup?.circuit === 'silverstone' ? [
-      { ...raceGrid[0], pace: 0.94 }, { ...raceGrid[3], distance: -13, pace: 0.98 },
+      { ...raceGrid[0], pace: 0.84 }, { ...raceGrid[3], distance: -13, pace: 0.84 },
     ] : raceGrid;
     const origin = (track.start_line ?? track.control_line).s_m;
     try {

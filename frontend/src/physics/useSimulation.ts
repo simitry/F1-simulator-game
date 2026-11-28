@@ -1,3 +1,4 @@
+import { manualControls } from './manualControls';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CircuitTrack } from '../circuitMap';
 import type { DriverCode, NeuralRoute } from './neuralRoute';
@@ -18,22 +19,18 @@ const ACCELERATION_TICKS = 360;
 const DEMO_TICKS = 600;
 const HISTORY_INTERVAL = 6;
 const HISTORY_LIMIT = 600;
-const arrows = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const drivingKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyR']);
 type Mode = 'demo' | 'manual' | 'reference' | 'neural' | 'race' | 'exercise' | 'sandbox';
 type SingleMode = Exclude<Mode, 'race' | 'exercise' | 'sandbox'>;
 type DirectMode = 'demo' | 'manual';
 
-function controls(mode: DirectMode, tick: number, keys: Set<string>): DriverInput {
+function controls(mode: DirectMode, state: VehicleSnapshot, keys: Set<string>): DriverInput {
   if (mode === 'demo') {
-    return tick < ACCELERATION_TICKS
+    return state.tick < ACCELERATION_TICKS
       ? { throttle: 1, brake: 0, steering: 0 }
       : { throttle: 0, brake: 1, steering: 0 };
   }
-  return {
-    throttle: Number(keys.has('ArrowUp')),
-    brake: Number(keys.has('ArrowDown')),
-    steering: 0.10 * (Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'))),
-  };
+  return manualControls(state, keys);
 }
 
 export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnapshot) => void) {
@@ -206,7 +203,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       if (!pilot) throw new Error('Le pilote de référence est indisponible.');
       input = pilot.drive(current);
     } else {
-      input = mode === 'manual' && singleStep ? current : controls(mode, current.tick, keys.current);
+      input = mode === 'manual' && singleStep ? current : controls(mode, current, keys.current);
     }
     environment.current?.step([engine], [current]);
     engine.updateRoad(current);
@@ -555,7 +552,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     },
     clearKeys() { keys.current.clear(); },
     key(code: string, down: boolean) {
-      if (mode !== 'manual' || !playing || !arrows.has(code)) return false;
+      if (mode !== 'manual' || !playing || !drivingKeys.has(code)) return false;
       if (down) keys.current.add(code);
       else keys.current.delete(code);
       return true;

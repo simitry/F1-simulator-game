@@ -90,8 +90,11 @@ def classification(actual: np.ndarray, predicted: np.ndarray) -> dict:
 
 def metrics(actual: np.ndarray, prediction: np.ndarray, threshold: float) -> dict:
     absolute = np.abs(prediction - actual).mean(axis=0)
+    fast = actual[:, 0] * 3.6 >= 200
+    fast_error = np.abs(prediction[fast, 0] - actual[fast, 0]) * 3.6
     return {
         "speed_mae_kmh": round(float(absolute[0]) * 3.6, 3),
+        "speed_above_200_mae_kmh": round(float(fast_error.mean()), 3) if fast.any() else None,
         "throttle_mae_pct": round(float(absolute[1]) * 100, 3),
         "brake": {key: round(value, 4) for key, value in
                   classification(actual[:, 2] > 0.5, prediction[:, 2] >= threshold).items()},

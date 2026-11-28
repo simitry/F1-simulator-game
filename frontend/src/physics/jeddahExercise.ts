@@ -85,7 +85,7 @@ export class JeddahExercise {
       next.detected = { time: frame.time, distance: nearest.distance, ttc: closing > 0.5 ? nearest.distance / closing : undefined };
       next.status = 'braking';
     }
-    const slow = nearest ? Math.sqrt(2.2 * Math.max(0, nearest.distance - 5)) : 7;
+    const slow = nearest ? Math.sqrt(2.2 * Math.max(0, nearest.distance - 4.3)) : 7;
     if (next.detected && !next.side && frame.forward <= 8.5) {
       const left = frame.rays[5].distance;
       const right = frame.rays[6].distance;
@@ -98,8 +98,8 @@ export class JeddahExercise {
     const laneTarget = next.side ? next.side === 'left' ? 2.35 : -2.35 : 0;
     this.lane += clamp(laneTarget - this.lane, -0.034, 0.034);
     const crossing = next.side && Math.abs(this.driver.telemetry.lateralError - this.lane) < 0.65 && Math.abs(this.lane) > 1.6;
-    const limit = !next.detected ? 24 : crossing ? 7 : Math.min(slow, 6.8);
-    const input = this.driver.drive(frame, { lane: this.lane, pace: 0.90, limit });
+    const limit = !next.detected ? 23 : crossing ? 7 : Math.min(Math.max(next.side ? 2.4 : 0, slow), 6.8);
+    const input = this.driver.drive(frame, { lane: this.lane, pace: 0.90, limit, centerline: true });
     weather?.step([this.car, this.obstacle], [frame, this.parked]);
     WasmEngine.stepGroup([this.car, this.obstacle], [input, STOP]);
     this.frame = this.car.snapshot();

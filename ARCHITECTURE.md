@@ -18,7 +18,7 @@ L’adaptateur transfère les deux anneaux de bord dans un tampon linéaire. `Tr
 
 `ReferenceDriver` consomme l’instantané du moteur et la géométrie du circuit. Il produit à 20 Hz l’angle de braquage et les commandes de pédales, que le moteur WebAssembly applique à 60 Hz. La projection s’appuie sur les 25 segments voisins de la dernière position projetée pour rester sur la bonne branche. Les temps simulés proviennent du passage de la station de départ après un tour d’anneau complet, interpolé entre deux observations.
 
-Le même contrôleur et le même binaire servent au navigateur et à l’essai autonome sans rendu. Le diagnostic affiche la cible et la projection calculées par le contrôleur, ainsi que les forces et la trajectoire issues du moteur. [Algorithmes et paramètres](PHYSICS.md)
+Le contrôleur optimise des décalages latéraux bornés à l’intérieur de chaque circuit. Le cache de trajectoire fournit les mêmes points cibles à tous les pilotes et au calque 2D. Le même contrôleur et le même binaire servent au navigateur et à l’essai autonome sans rendu. Le diagnostic affiche la cible et la projection calculées par le contrôleur, ainsi que les forces et la trajectoire issues du moteur. [Algorithmes et paramètres](PHYSICS.md)
 
 ## Pilote neuronal
 
@@ -26,7 +26,7 @@ Le même contrôleur et le même binaire servent au navigateur et à l’essai a
 
 Le frontend calcule les mêmes quinze observations de courbure sur une grille de stations espacées d’au plus 5 m. ONNX Runtime Web calcule les prédictions en un lot lors du premier chargement de chaque couple circuit et profil. À 20 Hz, le contrôleur utilise la sortie à la station la plus proche. Il transforme la prédiction en allure, applique ses limites et transmet les pédales et le braquage au moteur à 60 Hz. L’inspecteur affiche la demande du réseau, chaque correction dans son ordre d’application et les commandes de l’instantané physique. Un diagramme utilise les activations ONNX, les poids et les biais du manifeste. Si le chargement échoue, le mode neuronal affiche l’erreur et le mode à règles reste accessible.
 
-Le comparatif repose sur un rapport généré avec le moteur WebAssembly et le même pilote de référence, en solo avec une voiture et un départ identiques. Il vérifie les empreintes des modèles livrés avant d’afficher les chronos. Le relevé de qualifications gardé pour le test fournit les métriques de prédiction présentées dans le même panneau.
+Le comparatif vérifie les empreintes des modèles et affiche un tour avec départ arrêté puis un tour lancé sur chacun des quatre circuits. Les essais WebAssembly utilisent les mêmes conditions avec chaque profil. Le relevé de qualifications gardé pour le test fournit les métriques de prédiction, dont l’erreur sur les vitesses relevées à partir de 200 km/h. La pole officielle et l’écart simulé sont affichés à Jeddah.
 
 ## Course
 

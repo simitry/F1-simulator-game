@@ -53,7 +53,7 @@ DriverInput normalize_input(DriverInput input, double steering_limit)
         throw std::invalid_argument("Les commandes doivent être finies.");
     }
     return {
-        std::clamp(input.throttle, 0.0, 1.0),
+        std::clamp(input.throttle, -0.35, 1.0),
         std::clamp(input.brake, 0.0, 1.0),
         std::clamp(input.steering_rad, -steering_limit, steering_limit),
     };
@@ -95,19 +95,21 @@ VehicleForces evaluate(const VehicleConfig& config, const VehicleState& state, D
     const double rolling_factor = config.rolling_coefficient * normal_total_n / std::max(1.0, planar_speed);
     forces.rolling_body_n = {-rolling_factor * u, -rolling_factor * v};
 
-    const double safe_speed = std::max(u, low_speed_reference_mps);
+    const double safe_speed = std::max(std::abs(u), low_speed_reference_mps);
     forces.front.slip_angle_rad = input.steering_rad * (u / safe_speed) - std::atan2(v + lf * r, safe_speed);
     forces.rear.slip_angle_rad = -std::atan2(v - lr * r, safe_speed);
 
     const double drive_request = input.brake > 0.0 ? 0.0 : input.throttle
-        * std::min(config.max_drive_force_n, config.max_wheel_power_w / std::max(1.0, u));
+        * std::min(config.max_drive_force_n, config.max_wheel_power_w / std::max(1.0, std::abs(u)))
+        * (input.throttle < 0.0 ? std::clamp((6.0 + u) / 2.0, 0.0, 1.0) : 1.0);
+    const double direction = u < 0.0 ? -1.0 : 1.0;
     const double brake_request = std::min(input.brake * config.max_brake_force_n,
-        config.mass_kg * u / substep_s + std::max(0.0, forces.gravity_body_n.x));
+        config.mass_kg * std::abs(u) / substep_s + std::max(0.0, direction * forces.gravity_body_n.x));
     const double front_brake = brake_request * config.front_brake_fraction;
     const double rear_brake = brake_request - front_brake;
     const double hold_lateral = std::min(1.0, input.brake) * std::clamp(1 - 3 * planar_speed, 0.0, 1.0) * forces.gravity_body_n.y;
-    const Vec2 front_request = {-front_brake, config.front_stiffness_n_per_rad * forces.front.slip_angle_rad - normal_fraction_front * hold_lateral};
-    const Vec2 rear_request = {drive_request - rear_brake, config.rear_stiffness_n_per_rad * forces.rear.slip_angle_rad
+    const Vec2 front_request = {-direction * front_brake, config.front_stiffness_n_per_rad * forces.front.slip_angle_rad - normal_fraction_front * hold_lateral};
+    const Vec2 rear_request = {drive_request - direction * rear_brake, config.rear_stiffness_n_per_rad * forces.rear.slip_angle_rad
         - (1 - normal_fraction_front) * hold_lateral};
     const double load_factor = evolving_tyres
         ? std::max(0.83, 1 - 0.045 * forces.downforce_n / (config.mass_kg * gravity_mps2)) : 1.0;
@@ -128,12 +130,13 @@ VehicleForces evaluate(const VehicleConfig& config, const VehicleState& state, D
     return forces;
 }
 
-void integrate(VehicleState& state, const VehicleForces& forces, const VehicleConfig& config)
+void integrate(VehicleState& state, const VehicleForces& forces, const VehicleConfig& config, DriverInput input)
 {
     const double previous_heading = state.heading_rad;
     const double u_dot = forces.resultant_body_n.x / config.mass_kg + state.yaw_rate_rad_s * state.lateral_mps;
     const double v_dot = forces.resultant_body_n.y / config.mass_kg - state.yaw_rate_rad_s * state.forward_mps;
-    state.forward_mps = std::max(state.forward_mps + substep_s * u_dot, 0.0);
+    const double forward = state.forward_mps + substep_s * u_dot;
+    state.forward_mps = input.throttle < 0.0 || state.forward_mps < 0.0 ? forward : std::max(forward, 0.0);
     state.lateral_mps += substep_s * v_dot;
     state.yaw_rate_rad_s += substep_s * forces.yaw_moment_nm / config.yaw_inertia_kg_m2;
     const double yaw_step = substep_s * state.yaw_rate_rad_s;
@@ -148,7 +151,7 @@ SimulationSnapshot sample(
     const TyreModel& tyre, const std::optional<SurfaceReading>& surface, const RoadReading& road
 )
 {
-    const double grip = surface ? tyre.grip(*surface, state.forward_mps) : 1.0;
+    const double grip = surface ? tyre.grip(*surface, std::abs(state.forward_mps)) : 1.0;
     const VehicleForces forces = evaluate(config, state, input, grip, surface.has_value(), road);
     const Vec2 acceleration = {
         forces.resultant_body_n.x / config.mass_kg, forces.resultant_body_n.y / config.mass_kg,
@@ -268,7 +271,7 @@ void SimulationEngine::set_surface(std::optional<SurfaceReading> conditions)
     surface_ = conditions;
     if (snapshot_.tick == 0) {
         snapshot_.surface = surface_;
-        snapshot_.grip_ratio = surface_ ? tyre_.grip(*surface_, snapshot_.state.forward_mps) : 1.0;
+        snapshot_.grip_ratio = surface_ ? tyre_.grip(*surface_, std::abs(snapshot_.state.forward_mps)) : 1.0;
     }
 }
 
@@ -282,7 +285,7 @@ void SimulationEngine::set_tyre_condition(double temperature_c, double wear)
     if (snapshot_.tick != 0) throw std::invalid_argument("État initial des gommes seulement.");
     tyre_.set_condition(temperature_c, wear);
     snapshot_.tyre = tyre_.state();
-    if (surface_) snapshot_.grip_ratio = tyre_.grip(*surface_, snapshot_.state.forward_mps);
+    if (surface_) snapshot_.grip_ratio = tyre_.grip(*surface_, std::abs(snapshot_.state.forward_mps));
 }
 
 void SimulationEngine::set_road(RoadReading road)
@@ -339,12 +342,20 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
             auto& state = states[i];
             if (wall[i]) continue;
             const auto previous = state;
-            const double grip = engine.surface_ ? engine.tyre_.grip(*engine.surface_, state.forward_mps) : 1.0;
-            integrate(state, evaluate(engine.config_, state, inputs[i], grip, engine.surface_.has_value(), engine.road_), engine.config_);
+            const double grip = engine.surface_ ? engine.tyre_.grip(*engine.surface_, std::abs(state.forward_mps)) : 1.0;
+            integrate(state, evaluate(engine.config_, state, inputs[i], grip, engine.surface_.has_value(), engine.road_), engine.config_, inputs[i]);
             auto hit = engine.limits_.contact(previous.position_m, state.position_m, collision_radius_m);
             if (hit) {
-                hit->impulse_ns = scaled(velocity(state), -engine.config_.mass_kg);
-                state = {previous.position_m, previous.heading_rad, 0.0, 0.0, 0.0};
+                const auto entry = velocity(state);
+                const double normal_speed = dot(entry, hit->normal);
+                const auto tangent = add(entry, scaled(hit->normal, -normal_speed));
+                const auto exit = std::hypot(tangent.x, tangent.y) < 0.05 ? Vec2{} : scaled(tangent, 0.72);
+                const auto body = rotate(exit, -previous.heading_rad);
+                hit->impulse_ns = scaled(add(exit, scaled(entry, -1.0)), engine.config_.mass_kg);
+                const auto separated = add(previous.position_m, scaled(hit->normal, 0.065));
+                const auto position = engine.limits_.contact(previous.position_m, separated, collision_radius_m)
+                    ? previous.position_m : separated;
+                state = {position, previous.heading_rad, body.x, body.y, 0.0};
                 contacts[i] = hit;
                 wall[i] = true;
             }
@@ -388,11 +399,12 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
         tyres[i] = engine.tyre_;
         if (engine.surface_) {
             const auto displacement = add(state.position_m, scaled(engine.snapshot_.state.position_m, -1));
-            const double grip = tyres[i].grip(*engine.surface_, state.forward_mps);
+            const double speed = std::abs(state.forward_mps);
+            const double grip = tyres[i].grip(*engine.surface_, speed);
             const auto forces = evaluate(engine.config_, state, inputs[i], grip, true, engine.road_);
             const double slip = std::max(std::abs(forces.front.slip_angle_rad), std::abs(forces.rear.slip_angle_rad));
-            tyres[i].step(*engine.surface_, std::hypot(displacement.x, displacement.y), state.forward_mps, slip,
-                         std::max(inputs[i].throttle, inputs[i].brake));
+            tyres[i].step(*engine.surface_, std::hypot(displacement.x, displacement.y), speed, slip,
+                         std::max(std::abs(inputs[i].throttle), inputs[i].brake));
         }
         next[i] = sample(tick + 1, state, inputs[i], engine.config_, tyres[i], engine.surface_, engine.road_);
         next[i].rays = engine.limits_.sense(state.position_m, state.heading_rad, engine.config_.sensor_range_m);

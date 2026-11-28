@@ -28,7 +28,7 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
             <div><dt>Régime estimé</dt><dd>{rpmFormat.format(rpm)} <span>tr/min</span></dd></div>
           </dl>
           <div className="scene-pedals">
-            <label>Accélérateur <meter min={0} max={1} value={vehicle.throttle} /></label>
+            <label>{vehicle.throttle < 0 ? 'Recul' : 'Accélérateur'} <meter min={0} max={1} value={Math.abs(vehicle.throttle)} /></label>
             <label>Frein <meter min={0} max={1} value={vehicle.brake} /></label>
           </div>
         </>
@@ -37,7 +37,7 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
   );
 }
 
-export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, quality, focusOnReady, backToMap }: {
+export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, playing, quality, focusOnReady, backToMap }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
@@ -45,6 +45,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
   race?: RaceView;
   weather?: WeatherSnapshot;
   obstacle?: VehicleSnapshot;
+  playing: boolean;
   quality: GraphicsQuality;
   focusOnReady: boolean;
   backToMap: () => void;
@@ -119,7 +120,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
       {status === 'ready' && (
         <>
           {weather && weather.rain >= 0.02 && (
-            <div className="scene-rain" style={{ opacity: weather.rain * 0.46 }} aria-hidden="true" />
+            <div className="scene-rain" style={{ opacity: weather.rain * 0.46, animationPlayState: playing ? 'running' : 'paused' }} aria-hidden="true" />
           )}
           <div key={camera} className="scene-transition" aria-hidden="true" />
           <SceneHud vehicle={vehicle} cockpit={camera === 'cockpit'} />

@@ -120,7 +120,8 @@ void WeatherAgent::step(const std::array<int, 4>& passages)
         const auto cars = std::count(passages.begin(), passages.end(), cell);
         const double drainage = 0.0022 + 0.0024 * (1 - climate_.humidity) + 0.00025 * cars;
         auto& water = water_[cell];
-        water = unit(water + dt * (0.022 * rain_at(cell) * (1 - water) - drainage * water));
+        const double runoff = 0.016 * std::pow(std::max(0.0, water - 0.62), 2);
+        water = unit(water + dt * (0.022 * rain_at(cell) * (1 - water) - drainage * water - runoff));
     }
 }
 
@@ -164,7 +165,11 @@ double TyreModel::grip(const SurfaceReading& surface, double speed) const
 {
     const auto& profile = profiles[static_cast<int>(state_.compound)];
     const double thermal = std::max(0.70, 1 - 0.005 * std::abs(state_.temperature_c - profile.optimal));
-    const double wet = 1 - surface.water * (profile.wet_loss + profile.aquaplaning * unit((speed - 28) / 42));
+    const double standing_water = unit((surface.water - 0.20) / 0.80);
+    const double aquaplaning_speed = 27 + 20 * (1 - standing_water);
+    const double water_speed = unit((speed - aquaplaning_speed) / 34);
+    const double wet = 1 - surface.water * profile.wet_loss
+        - standing_water * profile.aquaplaning * water_speed * water_speed;
     return std::clamp(profile.nominal * thermal * wet * (1 - 0.36 * state_.wear), 0.20, 1.08);
 }
 

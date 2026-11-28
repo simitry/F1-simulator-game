@@ -34,6 +34,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const [camera, setCamera] = useState<CircuitCamera>('map');
   const [pan, setPan] = useState<[number, number]>([0, 0]);
   const [showCenter, setShowCenter] = useState(true);
+  const [showRacingLine, setShowRacingLine] = useState(false);
   const [showPit, setShowPit] = useState(true);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showComparison, setShowComparison] = useState(false);
@@ -70,7 +71,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
-      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle, marker,
+      zoom, pan, showCenter, showRacingLine, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle, marker,
     });
   });
 
@@ -84,7 +85,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
 
   useEffect(() => {
     renderMap();
-  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics, race, weather, obstacle, marker]);
+  }, [track, camera, zoom, pan, showCenter, showRacingLine, showPit, snapshot, diagnostics, race, weather, obstacle, marker]);
 
   useEffect(() => {
     if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
@@ -154,6 +155,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             />
           ) : snapshot && (
             <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather} obstacle={obstacle}
+              playing={simulation.playing}
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <figcaption>
@@ -204,6 +206,11 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
               <input type="checkbox" checked={showCenter}
                 onChange={(event) => setShowCenter(event.target.checked)} />
               <span className="map-swatch map-swatch--center" aria-hidden="true" /> Ligne centrale
+            </label>
+            <label>
+              <input type="checkbox" checked={showRacingLine}
+                onChange={(event) => setShowRacingLine(event.target.checked)} />
+              <span className="map-swatch map-swatch--racing" aria-hidden="true" /> Trajectoire estimée
             </label>
             <label>
               <input type="checkbox" checked={showPit}

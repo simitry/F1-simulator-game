@@ -160,6 +160,12 @@ Les quatre fichiers ONNX et le manifeste d’évaluation sont livrés dans `fron
 node simulation_core/tests/reference_driver.mjs --compare frontend/src/physics/models/benchmark.json
 ```
 
+Le comparatif affiche le tour lancé simulé des quatre profils sur chaque circuit. Jeddah sert à comparer les chronos à la pole 2024 et à mesurer les erreurs sur les vitesses historiques d’au moins 200 km/h.
+
+### Conduire et voir la pluie
+
+Choisir **Suivi 2D**, puis **Conduire au clavier**. ↑ accélère, ↓ freine, ← et → braquent, et R permet de reculer après un choc. Le calque **Trajectoire estimée** affiche la ligne utilisée par les pilotes. Dans **Météo et pneus**, choisir **Pluie personnalisée** et une gomme **Intermédiaire** ou **Pluie** selon l’intensité. La vue **Poursuite** montre la brume soulevée par les roues.
+
 ## Livraison Web
 
 La sortie `frontend/dist/` est autonome pour les simulations et les courbes historiques intégrées. Les rapports détaillés locaux restent facultatifs. Pour construire et tester le site depuis la racine du dépôt.

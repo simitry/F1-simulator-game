@@ -267,3 +267,26 @@ Le sandbox permet de régler et sauvegarder les conditions initiales des quatre 
 - `ctest --test-dir build/windows --output-on-failure`, `npm.cmd --prefix frontend test` et `python -m pytest -q` ont réussi avec 14, 15 et 15 tests. La parité sur 601 instantanés garde un écart maximal de 5,09 × 10⁻¹¹. Le benchmark des profils se reproduit à l’octet près.
 - Le build statique a été construit avec `npm ci` depuis une copie des fichiers versionnés. Il inclut le moteur, les modèles ONNX et les courbes historiques intégrées. Le workflow GitHub Pages prépare la publication sur déclenchement manuel. Ce dépôt local ne possède aucun dépôt distant configuré.
 - Chrome a ouvert la production sous `/f1-sim/`. Il a vérifié le pas et la seconde en pause, le réglage Économie, la restauration d’une configuration, le repère de comparaison, la largeur de 390 px et les téléchargements CSV et JSON. Les deux exécutions de Monza, animée et calculée par lots, ont terminé au même pas 90. L’averse de Spa a donné quatre arrêts et quatre arrivées dans la version statique.
+
+## Réglage du pilotage et de la pluie
+
+Le braquage au clavier varie avec la vitesse et l’adhérence. La montée progressive des pédales ménage une réserve latérale en virage. Le test WebAssembly de T1 à Jeddah atteint 59,9 km/h au minimum entre les stations 435 et 455 m, avec 0,250 rad de braquage et aucun contact. Un choc rasant contre un bord conserve une composante de vitesse tangentielle. Après un choc en manuel, Chrome a vérifié que le compteur continuait et que la touche R faisait reculer la monoplace.
+
+L’indice d’eau varie entre zones et baisse progressivement lors de l’assèchement. L’aquaplanage estimé dépend de l’eau stagnante, de la vitesse et de la gomme. Un rendu de projections depuis les roues utilise le même instantané que la carte et les caméras 3D. Chrome a vérifié les nuages de brume à 84 km/h en poursuite, le rendu en 2D, l’absence de brume à l’arrêt ou sur le sec, et la pause.
+
+Chaque circuit utilise une ligne estimée dans le corridor OSM 2024, visible dans les calques 2D. Les quatre profils roulent avec la même enveloppe de référence en course standard. Les changements de ligne et les distances de suivi dépendent du trafic, de la courbure et de l’eau. Chrome a vérifié quatre arrivées sans contact sur chacun des quatre circuits en un tour sur le sec. Sous pluie personnalisée à 82 %, les quatre pilotes ont terminé deux tours, chacun avec un changement de gomme et sans contact sur chaque circuit. Les préréglages du sandbox conservent le freinage tardif de Monza, les quatre arrêts de Spa, le duel sans contact à Silverstone et l’évitement de l’obstacle à gauche à Jeddah.
+
+| Profil et circuit | Tour lancé simulé en solo, adhérence fixe | Pointe simulée en course sur le sec |
+| --- | --- | --- |
+| Verstappen · Monza | 1:46.547 | 314,3 km/h |
+| Verstappen · Spa-Francorchamps | 2:20.850 | 307,3 km/h |
+| Verstappen · Silverstone | 2:03.803 | 277,1 km/h |
+| Verstappen · Jeddah | 2:04.070 | 289,0 km/h |
+
+Le premier tour solo de Verstappen à Jeddah passe de 286,606 s à 128,878 s. Son tour lancé garde 36,598 s d’écart avec la pole de 1:27.472. Le prochain chantier de performance est de localiser cet écart par secteur et de calibrer l’appui et le freinage avec les vitesses relevées. Les bords et la ligne calculée restent des estimations à partir des cartes 2024. [Qualifications officielles de Jeddah 2024](https://www.formula1.com/en/results/2024/races/1230/saudi-arabia/qualifying)
+
+Deux variantes d’entraînement ont surpondéré la vitesse et testé une architecture plus large. Sur Spa, la moyenne des erreurs au-dessus de 200 km/h relevés est de 25,27 km/h pour les quatre modèles précédents, 25,52 km/h pour la version surpondérée et 25,98 km/h pour la version élargie. Les poids validés ont été reproduits avec les mêmes empreintes. Le simulateur accélère grâce à la trajectoire, à l’enveloppe de vitesse et à l’arbitrage des commandes. Le manifeste publie désormais cette métrique sur les partitions, avec Jeddah réservé au test.
+
+- `ctest --test-dir build/windows --output-on-failure`, `npm.cmd --prefix frontend test` et `python -m pytest -q -p no:cacheprovider ai_training/tests circuit_tools/tests` ont réussi avec 14, 15 et 15 tests.
+- `node simulation_core/tests/wasm_parity.mjs .\build\windows\f1_scenario.exe` a comparé 601 instantanés avec un écart absolu maximal de 5,09 × 10⁻¹¹. `node simulation_core/tests/reference_driver.mjs` vérifie le premier virage au clavier et les tours de référence. `node simulation_core/tests/reference_driver.mjs --compare frontend/src/physics/models/benchmark.json` a vérifié 40 tours autonomes, sans contact.
+- `npm.cmd --prefix frontend run build` a réussi. Vite signale que le bloc 3D chargé à la demande dépasse 500 ko avant compression. Le benchmark se régénère à l’octet près. Chrome a vérifié le recul, le rendu de pluie et le comparatif de Jeddah sur la version statique `/f1-sim/`. L’archive locale `build/phase17/f1-neural-racing-web.zip` contient ce build.

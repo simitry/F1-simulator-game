@@ -52,8 +52,19 @@ void collisions()
     require(hit.contact->penetration_m > 0 && near(hit.contact->point_m.y, 6), "Pénétration et point de contact");
     car.step({});
     require(!car.snapshot().contact && car.snapshot().collision_count == 1, "Persistance du compteur seul");
+    const auto impact_tick = car.snapshot().tick;
+    const double stopped_y = car.snapshot().state.position_m.y;
+    for (int i = 0; i < 45; ++i) car.step({-0.35, 0, 0});
+    require(car.snapshot().tick == impact_tick + 45 && car.snapshot().collision_count == 1
+        && car.snapshot().state.position_m.y < stopped_y - 0.5 && car.snapshot().state.forward_mps < -1,
+        "La voiture doit pouvoir reculer après un contact sans réinitialisation.");
     car.reset({{0, 0}});
     require(car.snapshot().collision_count == 0 && car.snapshot().rays[5].hit, "Réinitialisation avec piste");
+
+    car.reset({{0, 3.4}, 0.20, 25, 0, 0});
+    for (int i = 0; i < 15 && !car.snapshot().contact; ++i) car.step({});
+    require(car.snapshot().contact && car.snapshot().state.forward_mps > 12
+        && car.snapshot().state.position_m.y <= 3.5, "Un contact rasant conserve du mouvement tangent à la paroi.");
 }
 
 void corner_occlusion()

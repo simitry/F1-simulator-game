@@ -3,9 +3,9 @@ import { pointAt, type DriveOptions, type ReferenceTelemetry } from './reference
 import type { VehicleSnapshot } from './wasmTypes';
 
 export const raceGrid = [
-  { code: 'VER', color: '#689dff', distance: 0, side: -1, pace: 0.86 },
-  { code: 'HAM', color: '#5de4d3', distance: -12, side: 1, pace: 0.92 },
-  { code: 'LEC', color: '#ff7371', distance: -24, side: -1, pace: 0.98 },
+  { code: 'VER', color: '#689dff', distance: 0, side: -1, pace: 1 },
+  { code: 'HAM', color: '#5de4d3', distance: -12, side: 1, pace: 1 },
+  { code: 'LEC', color: '#ff7371', distance: -24, side: -1, pace: 1 },
   { code: 'NOR', color: '#ffc14d', distance: -36, side: 1, pace: 1 },
 ] as const;
 
@@ -27,21 +27,23 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
       if (id === index) return [];
       const dx = other.x - frame.x;
       const dy = other.y - frame.y;
-      if (dx * dx + dy * dy > 50 ** 2) return [];
-      return [{ length: dx * cosine + dy * sine, lateral: -dx * sine + dy * cosine, speed: other.forward, guide: route }];
+      if (dx * dx + dy * dy > 90 ** 2) return [];
+      const length = dx * cosine + dy * sine;
+      const progress = route.raceDistance !== undefined && guide.raceDistance !== undefined
+        ? route.raceDistance - guide.raceDistance : length;
+      return [{ length, progress, lateral: -dx * sine + dy * cosine, speed: Math.max(0, other.forward), guide: route }];
     });
     const water = frame.tyres?.water ?? 0;
     const lowGrip = (frame.tyres?.grip ?? 1) < 0.61;
-    const [start, middle, end] = [0, 11, 22].map((offset) => pointAt(track, guide.station + offset));
-    const bend = Math.abs((middle[0] - start[0]) * (end[1] - middle[1]) - (middle[1] - start[1]) * (end[0] - middle[0])) > 22;
+    const [start, middle, end] = [0, 20, 43].map((offset) => pointAt(track, guide.station + offset));
+    const bend = Math.abs((middle[0] - start[0]) * (end[1] - middle[1]) - (middle[1] - start[1]) * (end[0] - middle[0])) > 46;
     const singleLine = water > 0.70 || (bend && water > 0.55);
-    const ahead = nearby.filter(({ length, guide: other }) => length > 0 && length < 43
-      && Math.abs((guide.raceDistance ?? 0) - (other.raceDistance ?? 0)) < 54).sort((a, b) => a.length - b.length);
-    const ownLane = ahead.find(({ lateral, guide: other }) => singleLine || Math.abs(lateral) < 2.5
-      || (lowGrip && Math.abs(other.lateralError - guide.lateralError) < 2.8));
+    const ahead = nearby.filter(({ progress }) => progress > 0 && progress < 65).sort((a, b) => a.progress - b.progress);
+    const ownLane = ahead.find(({ lateral, guide: other, progress }) => bend || singleLine || Math.abs(lateral) < 2.65
+      || (progress > 18 && Math.abs(other.lateralError - guide.lateralError) < 2.9));
     const back = nearby.some(({ length, lateral }) => length < 0 && length > -16 && Math.abs(lateral) < 2.6);
     const target = old[index];
-    const straight = !bend && Math.abs(frame.yawRate) < 0.26 && Math.abs(guide.headingError) < 0.18;
+    const straight = !bend && Math.abs(frame.yawRate) < 0.17 && Math.abs(guide.headingError) < 0.13;
     let side = target.side;
     let action: RaceAction = back ? 'Défend' : 'Libre';
     if (ownLane) {
@@ -49,7 +51,7 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
       const blocked = nearby.some(({ length, guide: other }) =>
         length > -9 && length < 17 && other.lateralError * otherSide > -0.4);
       if (straight && !singleLine && !blocked && (!lowGrip || ownLane.speed < 2)
-        && ownLane.length > 7 && frame.forward >= ownLane.speed - 0.6) {
+        && ownLane.progress > 9 && frame.forward >= ownLane.speed + 0.8) {
         side = otherSide;
         action = 'Dépasse';
       } else {
@@ -58,17 +60,18 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
     } else if (ahead.some(({ length }) => length < 22)) {
       action = 'Dépasse';
     }
-    const maxLane = gridLane(track) * (singleLine ? 0.1 : straight ? 1 : 0.84);
+    const alongside = nearby.some(({ length }) => Math.abs(length) < 13);
+    const maxLane = gridLane(track) * (singleLine ? 0 : action === 'Dépasse' || alongside ? straight ? 1 : 0.84 : 0);
     const laneChange = water > 0.55 ? 0.042 : 0.095;
     const lane = target.lane + Math.max(-laneChange, Math.min(laneChange, side * maxLane - target.lane));
     let limit = Infinity;
-    const gap = 8 + (lowGrip || singleLine ? 16 : 4) * water;
-    if (ownLane) limit = Math.max(0, ownLane.speed + (ownLane.length - gap) * 0.36);
+    const gap = 8 + (lowGrip || singleLine ? 13 : 5) * water + (bend ? 0.22 : 0.12) * frame.forward;
+    if (ownLane && action !== 'Dépasse') limit = Math.max(0, ownLane.speed + (ownLane.progress - gap) * 0.47);
     const front = frame.rays[0];
-    if (front.opponent !== undefined && front.distance < (lowGrip ? 28 : 17)) {
+    if (front.opponent !== undefined && front.distance < (lowGrip ? 35 : 27)) {
       const speed = cars[front.opponent].frame.forward;
-      limit = Math.min(limit, Math.max(0, speed + (front.distance - (lowGrip ? 10 : 6)) * 0.47));
+      limit = Math.min(limit, Math.max(0, speed + (front.distance - (lowGrip ? 11 : 7)) * 0.62));
     }
-    return { side, lane, pace: grid[index].pace * (singleLine || lowGrip ? 0.79 : 1), limit, action };
+    return { side, lane, pace: grid[index].pace * (singleLine || lowGrip ? 0.87 : 1), limit, action };
   });
 }

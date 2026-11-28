@@ -35,15 +35,15 @@ Roulement             = −Crr · charge totale · (u, v) / max(1 m/s, V)
 Les surfaces `CdA` et `ClA` combinent une surface de référence et le coefficient correspondant. La traînée s’oppose à la vitesse. L’appui accroît la réserve d’adhérence. Sa répartition suit l’équilibre statique. La résistance au roulement décroît sous 1 m/s pour garder une réponse continue à l’arrêt. [Équation de traînée NASA](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/drag-equation/) · [Équation de portance NASA](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-to-drag-ratio/)
 
 ```text
-u_ref = max(u, 5 m/s)
+u_ref = max(|u|, 5 m/s)
 αf = δ · u / u_ref − atan2(v + lf r, u_ref)
 αr = −atan2(v − lr r, u_ref)
 Forces latérales demandées = Cf αf et Cr αr
-Traction arrière demandée = accélérateur · min(Fmax, Pmax / max(1 m/s, u))
-Freinage demandé = min(frein · Bmax, m u / h)
+Traction arrière demandée = accélérateur · min(Fmax, Pmax / max(1 m/s, |u|))
+Freinage demandé sur terrain plat = min(frein · Bmax, m |u| / h)
 ```
 
-`h` est le sous-pas d’intégration. Le frein désactive la traction et répartit sa demande sur les essieux. La régularisation de l’angle de dérive et de la vitesse de référence réduit les forces liées au braquage près de l’arrêt. Sur chaque essieu, le vecteur demandé est réduit proportionnellement si sa norme dépasse `μ · charge normale`. La force avant est tournée de `δ` vers le repère de la voiture. [Modèle bicycle dynamique CommonRoad](https://optimal-control-ad-personal-repos-bb7de67c51e7f51ec3bda98b62f32.pages.gitlab.lrz.de/explanations/vehicle_dynamics/db/)
+`h` est le sous-pas d’intégration. Le frein désactive la traction et oppose sa force au sens du déplacement. Il répartit sa demande sur les essieux. Une commande de traction négative entre −0,35 et 0 active le recul et multiplie l’effort par `clamp((6 + u) / 2, 0, 1)`. La régularisation de la vitesse de référence réduit les forces liées au braquage près de l’arrêt. Sur chaque essieu, le vecteur demandé est réduit proportionnellement si sa norme dépasse `μ · charge normale`. La force avant est tournée de `δ` vers le repère de la voiture. [Modèle bicycle dynamique CommonRoad](https://optimal-control-ad-personal-repos-bb7de67c51e7f51ec3bda98b62f32.pages.gitlab.lrz.de/explanations/vehicle_dynamics/db/)
 
 La résultante additionne les deux forces d’essieu, la traînée et le roulement. Le moment de lacet vaut `lf · Fy_avant − lr · Fy_arrière`, avec les deux composantes exprimées dans le repère de la voiture. La traction et le freinage exportés sont les efforts après saturation dans le plan des pneus.
 
@@ -57,7 +57,7 @@ dψ/dt = r
 d(position)/dt = rotation(ψ) · (u, v)
 ```
 
-Chaque pas de 1/60 s comporte quatre sous-pas fixes de 1/240 s. Les forces sont réévaluées à chaque sous-pas. L’intégrateur met à jour les vitesses, puis le cap et la position. La rotation de la vitesse vers le monde utilise le cap au milieu du sous-pas. La vitesse longitudinale est bornée à zéro puisque ce modèle représente la marche avant. Le temps affiché provient du nombre de pas écoulés.
+Chaque pas de 1/60 s comporte quatre sous-pas fixes de 1/240 s. Les forces sont réévaluées à chaque sous-pas. L’intégrateur met à jour les vitesses, puis le cap et la position. La rotation de la vitesse vers le monde utilise le cap au milieu du sous-pas. La vitesse longitudinale peut rester négative pendant le recul et revenir progressivement à zéro lors du freinage. Le temps affiché provient du nombre de pas écoulés.
 
 L’instantané expose les forces à l’état final du pas sous la dernière commande. L’accélération corporelle affichée vaut la résultante divisée par la masse. Les paramètres et états invalides sont rejetés. Le rejeu déterministe est testé sur le même exécutable avec les mêmes conditions et commandes.
 
@@ -65,9 +65,13 @@ L’instantané expose les forces à l’état final du pas sous la dernière co
 
 Une piste active fournit deux anneaux de segments issus des bords estimés. Le véhicule est représenté pour ce calcul par un cercle de rayon 2,5 m. À chaque sous-pas, le moteur projette la position tentée sur les segments proches. Il détecte un contact si la distance au point le plus proche est inférieure au rayon ou si le déplacement du centre franchit un segment. La pénétration mesurée est `max(0, rayon − distance)`. La normale pointe vers le côté d’où vient le véhicule.
 
-Au premier contact dans le pas, le véhicule revient à la pose précédant ce sous-pas et ses vitesses deviennent nulles. L’impulsion linéaire signalée en coordonnées monde vaut `−m · v_tentée`. L’instantané conserve le point, la normale, la pénétration et le nombre de pas avec contact. Les forces de pneu et l’accélération publiées décrivent l’effort disponible à la pose finale sous la dernière commande. L’impulsion est une mesure distincte. Ce modèle d’arrêt s’applique aux bords estimés, avec un seul véhicule et sans rebond.
+Au premier contact du pas avec un bord, le véhicule revient à sa dernière pose sûre. Le moteur le décale de 6,5 cm selon la normale si la position est libre. La vitesse après impact vaut `0,72 · (v − (v · n)n)` et devient nulle si le mouvement tangent est inférieur à 0,05 m/s avant amortissement. Le lacet revient à zéro. L’impulsion publiée vaut `m · (v_après − v_tentée)`. Le contact garde son point, sa normale et sa pénétration. En conduite manuelle, les pas se poursuivent après un choc. La touche R permet de dégager la voiture en reculant.
 
 Huit rayons partent du centre à `0°, ±15°, ±45°, ±90°, 180°` par rapport au cap. Leur distance est celle de la première intersection avec un bord à 120 m ou moins. Quand un rayon atteint sa portée sans rencontrer de bord, l’instantané indique une distance de 120 m et un état libre.
+
+## Pilotage au clavier
+
+Le clavier borne la consigne de braquage à `min(0,42, atan(A · g_rel · (empattement + 0,00050 · V²) / max(1, V²)))` en radians. `A` diminue de 20 à 11,5 m/s² entre 16 et 30 m/s. La consigne varie de 0,045 rad au plus par pas à 60 Hz. La montée des pédales est progressive. Gaz et frein s’allègent en fonction de `|rV|`, de la vitesse latérale et de l’adhérence de la gomme pour laisser une réserve aux forces de braquage. Le moteur applique le cercle de friction aux forces résultantes.
 
 ## Contacts en course
 
@@ -75,17 +79,17 @@ Le contact entre deux monoplaces utilise deux disques de rayon 1,07 m par voitur
 
 ## Pilotage autonome de référence
 
-Le pilote de référence suit l’axe du circuit à 20 Hz. Le point visé est échantillonné entre 6,2 et 16,5 m en aval de la projection sur l’axe, selon la vitesse. Exprimé dans le repère centré sur l’essieu arrière, ce point a pour coordonnées `(x, y)`. Pure Pursuit commande la courbure `2y / (x² + y²)`. Le modèle transforme cette courbure en angle par `atan(L_eff · courbure)`, avec `L_eff = empattement + 0,00068 · vitesse²` pour compenser le sous-virage nominal. [Rapport Pure Pursuit de R. Craig Coulter, Carnegie Mellon](https://publications.ri.cmu.edu/implementation-of-the-pure-pursuit-path-tracking-algorithm)
+Le pilote de référence suit une trajectoire estimée propre à chaque circuit à 20 Hz. L’optimisation échantillonne l’axe environ tous les 3 m, puis minimise le carré des différences secondes du tracé à environ 6 et 15 m avec une pénalité de décalage `0,32 · décalage²`. Le déplacement latéral est borné à la demi-largeur estimée moins 3,8 m. Les chronos conservent la même projection sur l’axe OSM. L’estimation favorise le rayon des virages en utilisant la largeur disponible.
 
-La vitesse cible provient de `sqrt(6 m/s² / |courbure de piste|)`, bornée entre 6 et 62 m/s. Le calcul remonte le tracé de sorte que `v_amont² ≤ v_aval² + 2 · 5 m/s² · distance`. Le PID de vitesse module les pédales selon l’écart à la cible, son intégrale bornée et l’accélération mesurée filtrée. Les gains sont calibrés pour la monoplace générique sur sol plan. Les chronos résultent du suivi conservateur de l’axe et des courbures cartographiques.
+La cible est située entre 6,2 et 28 m en aval. Dans le repère centré sur l’essieu arrière, ses coordonnées `(x, y)` donnent la courbure de visée `κ = 2y / (x² + y²)`. La commande ajoute un amortissement de lacet à `atan((empattement + 0,00068 · V²) · κ)`. L’amortissement vaut `0,10 · (V · κ − r)` pour le suivi de trajectoire en piste. [Rapport Pure Pursuit de R. Craig Coulter, Carnegie Mellon](https://publications.ri.cmu.edu/implementation-of-the-pure-pursuit-path-tracking-algorithm)
 
-Au-delà de 1,65 m d’écart latéral ou 0,55 rad d’erreur de cap, ainsi qu’après un contact observé, la récupération fixe une distance de visée de 6,2 m et limite la vitesse cible à 7 m/s. Le pilote se déclare immobilisé après 2,5 s sans progression à très basse vitesse. La récupération fait avancer la monoplace vers l’axe avec les mêmes forces et collisions.
+La vitesse maximale au virage approxime `sqrt(13,8 · g_rel / max(0,0001, |κ_ligne| − 0,0022 · g_rel))` et se borne entre 5 et 94 m/s. Le calcul assure `v_amont² ≤ v_aval² + 2 · 12 · g_rel · distance`. Le PID module les pédales. Un écart à la trajectoire de 1,85 m en solo ou 2,45 m en course, un écart de cap de 0,55 rad ou un contact engage la récupération à 7 m/s au plus. L’immobilisation du pilote est déclarée après 2,5 s sans progrès à très basse vitesse hors limitation de trafic.
 
 ## Allure issue des modèles neuronaux
 
-Le réseau estime la vitesse historique `v`, la fraction d’accélérateur `a` et le score de frein actif `b` à partir de la courbure de piste. L’allure demandée dans le simulateur vaut `0,68 · v · (0,90 + 0,10 · a) · (1 − 0,22 · max(0, b − seuil))`. Le facteur 0,68 adapte le rythme historique à la voiture générique. Le score de frein agit sur la vitesse cible, et le PID calcule la fraction de frein à appliquer.
+Le réseau estime la vitesse historique `v`, la fraction d’accélérateur `a` et le score de frein actif `b` à partir de la courbure de piste. Le simulateur prend 30 % de `v · (0,98 + 0,02 · a) · (1 − 0,05 · max(0, b − seuil))` et 70 % de la vitesse calculée par les règles. Le PID calcule la fraction de frein à appliquer.
 
-En suivi normal, le contrôleur peut limiter cette allure à l’intervalle de 70 % à 100 % de la vitesse calculée par les règles de référence. En récupération ou en cas d’arrêt, il reprend sa cible propre. Le réseau agit sur l’allure. Pure Pursuit assure le braquage et le moteur C++ calcule la dynamique. L’inspecteur affiche chaque correction.
+En suivi normal, le contrôleur borne cette allure entre 89 % et 100 % de la vitesse de référence. L’humidité et les conditions de trafic modulent ensuite la consigne. En récupération ou en cas d’arrêt, il reprend sa cible propre. Le réseau agit sur l’allure. Pure Pursuit assure le braquage et le moteur C++ calcule la dynamique. L’inspecteur affiche chaque correction.
 
 ## Signaux de synthèse sonore
 
@@ -95,9 +99,11 @@ Le bruit de roulement et le vent croissent avec la vitesse. Le crissement utilis
 
 ## Piste humide et pneumatiques
 
-Chaque zone couvre au plus 220 m le long de l’axe. Son indice d’eau `w` progresse selon `dw/dt = 0,022 × pluie_locale × (1 − w) − drainage × w`. Le drainage dépend de l’humidité de l’air et du passage des voitures. En mode dynamique, la pluie visée évolue par transitions pseudo-aléatoires toutes les 42 s, puis la pluie effective évolue progressivement. Les scénarios à averses comportent un front mobile entre zones.
+Chaque zone couvre au plus 220 m le long de l’axe. Son indice d’eau `w` progresse selon `dw/dt = 0,022 × pluie_locale × (1 − w) − drainage × w − 0,016 × max(0, w − 0,62)²`. Le drainage dépend de l’humidité de l’air et du passage des voitures. En mode dynamique, la pluie visée évolue par transitions pseudo-aléatoires toutes les 42 s, puis la pluie effective évolue progressivement. Les scénarios à averses comportent un front mobile entre zones.
 
-Le facteur d’adhérence multiplie la friction de référence par le composé, la température, l’humidité et l’usure. La perte sous l’eau est approximée par `w × (perte_gomme + aquaplanage_gomme × clamp((v − 28) / 42, 0, 1))`, avec `v` en m/s. Dans le calcul des forces, un facteur de charge atténue aussi le gain à fort appui. L’échauffement dépend de la vitesse, du glissement et des pédales. La piste humide accélère le refroidissement. L’usure croît avec la distance et le travail des pneus. Les pilotes utilisent la racine carrée du facteur d’adhérence pour modérer leur allure.
+Le facteur d’adhérence multiplie la friction de référence par le composé, la température, l’eau et l’usure. L’indice d’eau stagnante vaut `p = clamp((w − 0,20) / 0,80, 0, 1)`. La perte sous l’eau vaut `w × perte_gomme + p × aquaplanage_gomme × clamp((|u| − (47 − 20p)) / 34, 0, 1)²`, avec `u` en m/s. Le coefficient d’aquaplanage est plus élevé sur les slicks. Dans le calcul des forces, un facteur de charge atténue le gain à fort appui. La piste humide accélère le refroidissement. Les pilotes recalculent leur enveloppe de vitesse avec l’adhérence locale.
+
+Le rendu de brume est estimé à partir de l’eau locale publiée par le moteur, de la vitesse longitudinale et de la gomme. Sa densité augmente au-delà de 4 m/s, le centre des nuages s’éloigne des roues avec le temps simulé, et leur alpha décroît avec l’âge. La pluie et la brume de roue utilisent chacune leur indice. Une piste en assèchement peut donc encore produire de la brume.
 
 | Composé | Adhérence nominale relative | Température optimale | Perte liée à l’eau avant l’effet de la vitesse |
 | --- | ---: | ---: | ---: |
@@ -125,11 +131,11 @@ Le profil d’altitude le long de la piste fournit le gradient horizontal `G = (
 
 ## Diagnostic latéral de Silverstone
 
-Le diagnostic utilise `a_y / 9,80665` pour exprimer l’accélération latérale en g et `F_avant,x sin(δ) + F_avant,y cos(δ) + F_arrière,y` pour l’effort des pneus vers la gauche. Il échantillonne les pointes sur chaque pas physique, interpole les temps de franchissement et ignore les petites variations de signe sous 0,28 g. Le pilote de référence planifie son allure avec une cible de 6 m/s² dans les courbes. Ses résultats décrivent l’exercice du simulateur avec ces réglages.
+Le diagnostic utilise `a_y / 9,80665` pour exprimer l’accélération latérale en g et `F_avant,x sin(δ) + F_avant,y cos(δ) + F_arrière,y` pour l’effort des pneus vers la gauche. Il échantillonne les pointes sur chaque pas physique, interpole les temps de franchissement et ignore les petites variations de signe sous 0,28 g. Le duel du sandbox applique une allure réduite aux deux monoplaces sur cet enchaînement.
 
 ## Perception en virage à Jeddah
 
-Les rayons s’arrêtent à leur première intersection avec un bord ou une voiture. Quand l’obstacle apparaît sur un des cinq rayons avant, l’estimation du temps avant impact vaut `d / (v_longitudinale cos θ)` si la vitesse de rapprochement dépasse 0,5 m/s. La vitesse cible descend selon `√(2,2 × max(0, d − 5))`, plafonnée à 6,8 m/s pendant l’approche de l’obstacle. Le pilote engage un décalage latéral lorsque la vitesse et le rayon latéral le permettent. Le frein et le braquage restent appliqués par le moteur C++.
+Les rayons s’arrêtent à leur première intersection avec un bord ou une voiture. Quand l’obstacle apparaît sur un des cinq rayons avant, l’estimation du temps avant impact vaut `d / (v_longitudinale cos θ)` si la vitesse de rapprochement dépasse 0,5 m/s. La vitesse cible descend selon `√(2,2 × max(0, d − 4,3))`, plafonnée à 6,8 m/s pendant l’approche de l’obstacle. Le pilote engage un décalage latéral lorsque la vitesse et le rayon latéral le permettent, puis conserve une cible d’au moins 2,4 m/s pour avancer pendant le contournement. Le moteur C++ applique le frein et le braquage.
 
 ## Paramètres du sandbox
 

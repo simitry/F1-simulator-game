@@ -13,7 +13,8 @@ export interface ModelMetadata {
   layers: { weights: number[][]; bias: number[] }[];
   profile: Record<string, { samples: number; laps: number; speed_kmh_quantiles: number[];
     mean_throttle_pct: number; braking_fraction: number }>;
-  evaluation: Record<string, { model: { speed_mae_kmh: number; throttle_mae_pct: number; brake: { f1: number } } }>;
+  evaluation: Record<string, { model: { speed_mae_kmh: number; speed_above_200_mae_kmh?: number | null;
+    throttle_mae_pct: number; brake: { f1: number } } }>;
   onnx: { sha256: string; check: { observations: number[]; predictions: number[] } };
 }
 

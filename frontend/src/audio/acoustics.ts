@@ -44,7 +44,7 @@ export function listenerMix(camera: CircuitCamera) {
 export function soundTelemetry(frame: SoundFrame, camera: CircuitCamera, profile: EngineProfile) {
   const transmission = estimatedTransmission(frame.forward, frame.throttle);
   const speed = Math.hypot(frame.forward, frame.lateral);
-  const referenceSpeed = Math.max(5, frame.forward);
+  const referenceSpeed = Math.max(5, Math.abs(frame.forward));
   const frontSlip = frame.steering * frame.forward / referenceSpeed
     - Math.atan2(frame.lateral + frame.frontAxle * frame.yawRate, referenceSpeed);
   const rearSlip = -Math.atan2(frame.lateral - frame.rearAxle * frame.yawRate, referenceSpeed);
@@ -54,7 +54,7 @@ export function soundTelemetry(frame: SoundFrame, camera: CircuitCamera, profile
   return {
     ...transmission, ...listenerMix(camera), speed, slip,
     firingHz: transmission.rpm / 60 * engineProfiles[profile].cylinders / 2,
-    load: clamp01(0.65 * frame.throttle + 0.35 * frame.driveForce / 13000),
+    load: clamp01(0.65 * Math.abs(frame.throttle) + 0.35 * Math.abs(frame.driveForce) / 13000),
     roll: clamp01(speed / 60),
     squeal: clamp01((slip - 0.018) / 0.12 + frame.brakeForce / 52000) * clamp01((speed - 1) / 11),
     scrape: clamp01(scrape / 1500),

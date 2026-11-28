@@ -33,7 +33,7 @@ export function SimulationControls({
     ? (finished ? mode === 'race' ? 'Course terminée' : mode === 'exercise' ? 'Exercice terminé'
       : mode === 'sandbox' ? 'Scénario terminé' : 'Essai terminé'
       : blocked ? 'Pilote immobilisé' : playing ? simulation.headless ? 'Calcul sans animation'
-        : recovering ? 'Retour vers l’axe' : 'En cours' : mode ? 'En pause' : 'Prêt')
+        : recovering ? 'Retour sur la trajectoire' : 'En cours' : mode ? 'En pause' : 'Prêt')
     : 'Chargement du moteur');
   const speed = snapshot ? Math.hypot(snapshot.forward, snapshot.lateral) * 3.6 : undefined;
   const canStep = Boolean(mode && !playing && !finished && !blocked && !loadingModel && !error);
@@ -101,7 +101,7 @@ export function SimulationControls({
           onClick={() => void simulation.startNeural(profile)}>Pilote neuronal</button>
       </div>}
       {modelError && <p role="alert">{modelError}</p>}
-      {mode === 'manual' && <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer</p>}
+      {mode === 'manual' && <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer · R reculer</p>}
       {mode === 'reference' && <p className="simulation-hint">Pilote de référence à règles</p>}
       {reference?.neural && (
         <p className="simulation-hint">

@@ -13,6 +13,7 @@ import { buildSceneDiagnostics } from './sceneDiagnostics';
 import { buildScenery } from './scenery';
 import { buildTrackMeshes } from './trackMeshes';
 import { WHEEL_RADIUS_M } from './vehiclePresentation';
+import { buildWheelSpray } from './wheelSprayScene';
 
 function skyDome(night: boolean, horizon: Color) {
   const material = new ShaderMaterial({
@@ -66,6 +67,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const scene = new Scene();
   const night = track.id === 'jeddah';
   const horizon = new Color(night ? '#192845' : '#d5e2d9');
+  const clearHorizon = horizon.clone();
+  const wetHorizon = new Color(night ? '#28374e' : '#a6b4bc');
   scene.fog = new Fog(horizon, night ? 85 : 125, night ? 370 : 690);
   const sky = skyDome(night, horizon);
   const car = buildCar();
@@ -75,6 +78,9 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const wheels = new Map<ReturnType<typeof buildCar>, { tick: number; angle: number }>();
   const datum = track.elevation?.datum_m ?? 0;
   const debug = buildSceneDiagnostics(datum);
+  const spray = buildWheelSpray(quality === 'low' ? 48 : quality === 'high' ? 128 : 88, datum, night);
+  const daylight = night ? 0.55 : 1.8;
+  const sunlight = new DirectionalLight(night ? '#9bbbf5' : '#fff0cb', daylight);
   function present(model: ReturnType<typeof buildCar>, frame: VehicleSnapshot) {
     const previous = wheels.get(model);
     const elapsed = previous ? (frame.tick - previous.tick) / 60 : 0;
@@ -97,6 +103,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     });
     geometries.forEach((geometry) => geometry.dispose());
     materials.forEach((material) => material.dispose());
+    spray.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
@@ -104,10 +111,9 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
 
   let lampPositions: Vector3[];
   try {
-    const sunlight = new DirectionalLight(night ? '#9bbbf5' : '#fff0cb', night ? 0.55 : 1.8);
     sunlight.position.set(-140, 220, -335);
     const ambient = new HemisphereLight(night ? '#98aacc' : '#e3f4ff', night ? '#6f7791' : '#a19475', night ? 1.45 : 2.0);
-    scene.add(sky, car.root, debug.lines, sunlight, ambient, ...lights);
+    scene.add(sky, car.root, debug.lines, spray.points, sunlight, ambient, ...lights);
     const scenery = buildScenery(track, night);
     lampPositions = scenery.lampPositions;
     scene.add(buildTrackMeshes(track, night), scenery.group);
@@ -125,6 +131,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit));
       renderer.setSize(width, height, false);
       camera.resize(width, height);
+      spray.resize(canvas.height);
     },
     draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView,
       weather?: WeatherSnapshot, obstacle?: VehicleSnapshot) {
@@ -163,10 +170,15 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       sky.position.copy(camera.camera.position);
       if (scene.fog instanceof Fog) {
         const visibility = weather?.visibility ?? 1;
+        const localWater = snapshot.tyres?.water ?? 0;
+        horizon.copy(clearHorizon).lerp(wetHorizon, Math.max(weather?.rain ?? 0, 0.35 * localWater));
+        scene.fog.color.copy(horizon);
+        sunlight.intensity = daylight * (1 - 0.55 * (weather?.rain ?? 0));
         scene.fog.near = (night ? 85 : 125) * visibility;
         scene.fog.far = (night ? 370 : 690) * visibility;
       }
       debug.draw(snapshot, diagnostics);
+      canvas.dataset.sprayParticles = String(spray.update(race ? race.entries.map((entry) => entry.frame) : [snapshot]));
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);
       canvas.dataset.cars = race ? String(race.entries.length) : obstacle ? '2' : '1';

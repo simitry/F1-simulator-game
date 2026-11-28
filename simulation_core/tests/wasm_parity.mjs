@@ -87,7 +87,11 @@ try {
   const corner = snapshot(otherCar);
   assert.equal(corner[28], 1);
   assert.equal(corner[61], -1);
-  assert.equal(corner[5], 0);
+  const [, , , , heading, forward, lateral] = corner;
+  const east = forward * Math.cos(heading) - lateral * Math.sin(heading);
+  const north = forward * Math.sin(heading) + lateral * Math.cos(heading);
+  assert.ok(Math.abs(east * corner[31] + north * corner[32]) < 1e-8);
+  assert.ok(Math.hypot(forward, lateral) > 1, 'Un choc oblique conserve une vitesse tangentielle');
   console.log(`Collision simulée au premier enchaînement de Jeddah après ${corner[1].toFixed(2)} s.`);
 } finally {
   engine._f1_destroy(otherCar);

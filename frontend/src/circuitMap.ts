@@ -4,7 +4,8 @@ import type { ReferenceTelemetry } from './physics/referenceDriver';
 import type { RaceView } from './physics/raceSession';
 import type { VehicleSnapshot } from './physics/wasmTypes';
 import type { WeatherSnapshot } from './physics/weatherTypes';
-import { indexAt, pointAt } from './physics/referenceDriver';
+import { sprayStrength } from './physics/wheelSpray';
+import { indexAt, pointAt, racingLine } from './physics/referenceDriver';
 
 export type Point = readonly number[];
 
@@ -67,6 +68,7 @@ export interface MapView {
   zoom: number;
   pan: [number, number];
   showCenter: boolean;
+  showRacingLine?: boolean;
   showPit: boolean;
   vehicle?: VehicleSnapshot;
   follow?: boolean;
@@ -173,6 +175,10 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     }
   }
   if (view.showCenter) line(geometry.centerline, '#71dbc2', 1.4, [5, 4]);
+  if (view.showRacingLine) {
+    const cache = racingLine(track);
+    line(geometry.stations_m.map((station) => cache.sample(station)), '#e6ccff', 1.8);
+  }
   if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
   if (track.focusSection) {
     const { label, start_m, end_m } = track.focusSection;
@@ -212,11 +218,29 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   marker(track.control_line, 'Contrôle', '#f1f6f9');
   if (track.start_line) marker(track.start_line, 'Départ', '#f1f6f9');
   for (const sector of track.sector_markers) marker(sector, `S${sector.number}`, '#82c7ff');
+  let spraying = 0;
   function car(vehicle: VehicleSnapshot, color: string, code?: string) {
     const origin = project([vehicle.x, vehicle.y]);
     context.save();
     context.translate(...origin);
     context.rotate(-vehicle.heading);
+    const spray = sprayStrength(vehicle);
+    if (spray > 0.005) {
+      spraying++;
+      const trail = Math.max(13, Math.min(100, Math.abs(vehicle.forward) * 0.62 * scale));
+      const direction = Math.sign(vehicle.forward);
+      for (let i = 0; i < 14; i++) {
+        const phase = (i * 0.61803398875 + vehicle.time * (0.76 + 0.09 * (i % 5))) % 1;
+        const x = -direction * (5 + phase * trail);
+        const y = (i % 2 ? 1 : -1) * (3 + phase * (2 + 7 * spray));
+        const radius = 2 + phase * (4 + 8 * spray);
+        const color = context.createRadialGradient(x, y, 0, x, y, radius);
+        color.addColorStop(0, `rgba(214,236,255,${spray * 0.53 * (1 - phase)})`);
+        color.addColorStop(1, 'rgba(214,236,255,0)');
+        context.fillStyle = color;
+        context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+    }
     context.fillStyle = color;
     context.strokeStyle = '#11171b';
     context.lineWidth = 1.5;
@@ -255,6 +279,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
       car(vehicle, '#ff8d79');
     }
   }
+  canvas.dataset.spraying = String(spraying);
 
   if (view.marker !== undefined) {
     const [x, y] = project(pointAt(track, view.marker));
