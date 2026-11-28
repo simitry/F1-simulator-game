@@ -9,6 +9,33 @@ import { indexAt, pointAt, racingLine } from './physics/referenceDriver';
 
 export type Point = readonly number[];
 
+const raceGuideCache = new WeakMap<CircuitTrack, { path: Point[]; braking: Point[][] }>();
+
+function raceGuide(track: CircuitTrack) {
+  const cached = raceGuideCache.get(track);
+  if (cached) return cached;
+  const line = racingLine(track);
+  const stations = track.geometry.stations_m;
+  const path = stations.map((station) => line.sample(station));
+  const braking: Point[][] = [];
+  let section: Point[] | undefined;
+  for (let i = 0; i < stations.length - 1; i++) {
+    const decrease = line.speed(stations[i], 1) - line.speed(stations[i] + 9, 1);
+    if (decrease < 1.35) {
+      section = undefined;
+    } else {
+      if (!section) {
+        section = [path[i]];
+        braking.push(section);
+      }
+      section.push(path[i + 1]);
+    }
+  }
+  const guide = { path, braking };
+  raceGuideCache.set(track, guide);
+  return guide;
+}
+
 interface CrossLine {
   s_m: number;
   left: Point;
@@ -176,8 +203,9 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   }
   if (view.showCenter) line(geometry.centerline, '#71dbc2', 1.4, [5, 4]);
   if (view.showRacingLine) {
-    const cache = racingLine(track);
-    line(geometry.stations_m.map((station) => cache.sample(station)), '#e6ccff', 1.8);
+    const guide = raceGuide(track);
+    line(guide.path, '#e6ccff', 1.8);
+    for (const braking of guide.braking) line(braking, '#ffa46e', 2.2);
   }
   if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
   if (track.focusSection) {

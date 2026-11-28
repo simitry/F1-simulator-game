@@ -164,7 +164,14 @@ Le comparatif affiche le tour lancé simulé des quatre profils sur chaque circu
 
 ### Conduire et voir la pluie
 
-Choisir **Suivi 2D**, puis **Conduire au clavier**. ↑ accélère, ↓ freine, ← et → braquent et R permet de reculer. Les lignes de piste sont franchissables. Le dégagement réduit progressivement l’adhérence et ralentit la voiture. Le calque **Trajectoire estimée** affiche la ligne utilisée par les pilotes. Dans **Météo et pneus**, choisir **Pluie personnalisée** et une gomme **Intermédiaire** ou **Pluie** selon l’intensité. La vue **Poursuite** montre la brume soulevée par les roues.
+Choisir **Suivi 2D**, puis **Conduire au clavier**. ↑ accélère, ↓ freine, ← et → braquent et R permet de reculer. Les lignes de piste sont franchissables. Le dégagement réduit progressivement l’adhérence et ralentit la voiture. Le calque **Trajectoire optimisée** affiche la ligne utilisée par les pilotes, avec les zones de freinage prévues sur le sec en orange. Dans **Météo et pneus**, choisir **Pluie personnalisée** et une gomme **Intermédiaire** ou **Pluie** selon l’intensité. La vue **Poursuite** montre les gouttes dans la scène et la brume soulevée par les roues.
+
+Pour reproduire la sélection de trajectoire et les tours du comparatif WebAssembly depuis la racine du dépôt.
+
+```powershell
+node simulation_core/tests/reference_driver.mjs --optimize frontend/src/physics/models/line-settings.json
+node simulation_core/tests/reference_driver.mjs --compare frontend/src/physics/models/benchmark.json
+```
 
 ## Livraison Web
 

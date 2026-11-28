@@ -48,3 +48,5 @@ Le réglage après la phase 17 couvre le clavier, la reprise après choc, la plu
 Le réglage des limites de piste ajoute la sortie et le retour en conduite libre, la perte d’adhérence progressive en dégagement et le freinage au clavier selon l’adhérence. Les critères incluent la conservation du comportement des courses sur les quatre circuits et des barrières dans les exercices dédiés.
 
 La révision du rendu et du pilotage vérifie la pluie en 2D et en 3D, le gel du rendu en pause, la réponse du clavier à 220 km/h et la dynamique des profils sonores V8 et V10.
+
+La calibration suivante utilise le freinage 2024 de Jeddah comme repère. La ligne est sélectionnée par comparaison en boucle fermée sur chaque circuit. Le résultat doit raccourcir les tours lancés, conserver les courses sur le sec et sous la pluie et maintenir une marge de dérive à 220 et 290 km/h.

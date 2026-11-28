@@ -210,8 +210,9 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             <label>
               <input type="checkbox" checked={showRacingLine}
                 onChange={(event) => setShowRacingLine(event.target.checked)} />
-              <span className="map-swatch map-swatch--racing" aria-hidden="true" /> Trajectoire estimée
+              <span className="map-swatch map-swatch--racing" aria-hidden="true" /> Trajectoire optimisée
             </label>
+            {showRacingLine && <p className="simulation-hint">Orange · freinage prévu sur le sec</p>}
             <label>
               <input type="checkbox" checked={showPit}
                 onChange={(event) => setShowPit(event.target.checked)} />

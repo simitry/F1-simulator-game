@@ -1,6 +1,7 @@
 import type { CircuitTrack, Point } from '../circuitMap';
 import type { NeuralRoute, NeuralTelemetry, PaceIntervention } from './neuralRoute';
 import type { DriverInput, VehiclePose, VehicleSnapshot } from './wasmTypes';
+import lineSettings from './models/line-settings.json' with { type: 'json' };
 
 export const DEFAULT_DECISION_TICKS = 3;
 const TOP_SPEED = 94;
@@ -74,11 +75,26 @@ interface RacingLine {
   speed(station: number, grip: number): number;
 }
 
+export interface LineSetup {
+  clearance: number;
+  weights: readonly number[];
+  spans: readonly number[];
+  centering: number;
+  brakeAero: number;
+  lateralBase: number;
+  lateralAero: number;
+}
+
+export const baselineLine: LineSetup = {
+  clearance: 3.8, weights: [1, 1], spans: [2, 5], centering: 0.32, brakeAero: 0, lateralBase: 13.8, lateralAero: 0.0022,
+};
+const savedLines: Record<string, Partial<LineSetup>> = lineSettings;
 const racingLines = new WeakMap<CircuitTrack, RacingLine>();
 
-export function racingLine(track: CircuitTrack): RacingLine {
-  const cached = racingLines.get(track);
+export function racingLine(track: CircuitTrack, candidate?: LineSetup): RacingLine {
+  const cached = candidate ? undefined : racingLines.get(track);
   if (cached) return cached;
+  const setup = candidate ?? { ...baselineLine, ...savedLines[track.id] };
   const count = Math.ceil(track.length_m / 3);
   const step = track.length_m / count;
   const index = (i: number) => (i + count) % count;
@@ -89,7 +105,7 @@ export function racingLine(track: CircuitTrack): RacingLine {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
   });
-  const margin = Math.max(0, track.geometry.width_m / 2 - 3.8);
+  const margin = Math.max(0, track.geometry.width_m / 2 - setup.clearance);
   let offsets = new Float64Array(count);
   let next = new Float64Array(count);
   const x = new Float64Array(count);
@@ -105,12 +121,12 @@ export function racingLine(track: CircuitTrack): RacingLine {
     place();
     for (let i = 0; i < count; i++) {
       let gradient = 0;
-      for (const span of [2, 5]) {
+      for (const [j, span] of setup.spans.entries()) {
         const a = index(i - span), b = index(i + span), c = index(i - 2 * span), d = index(i + 2 * span);
-        gradient += normals[i][0] * (6 * x[i] - 4 * (x[a] + x[b]) + x[c] + x[d])
-          + normals[i][1] * (6 * y[i] - 4 * (y[a] + y[b]) + y[c] + y[d]);
+        gradient += setup.weights[j] * (normals[i][0] * (6 * x[i] - 4 * (x[a] + x[b]) + x[c] + x[d])
+          + normals[i][1] * (6 * y[i] - 4 * (y[a] + y[b]) + y[c] + y[d]));
       }
-      next[i] = clamp(offsets[i] - 0.028 * (gradient + 0.32 * offsets[i]), -margin, margin);
+      next[i] = clamp(offsets[i] - 0.028 * (gradient + setup.centering * offsets[i]), -margin, margin);
     }
     [offsets, next] = [next, offsets];
   }
@@ -131,10 +147,12 @@ export function racingLine(track: CircuitTrack): RacingLine {
     if (previous) return previous;
     const grip = level / 20;
     const squared = Float64Array.from(curvature, (value) =>
-      clamp(13.8 * grip / Math.max(0.0001, value - 0.0022 * grip), 25, TOP_SPEED ** 2));
+      clamp(setup.lateralBase * grip / Math.max(0.0001, value - setup.lateralAero * grip), 25, TOP_SPEED ** 2));
     for (let i = 2 * count - 1; i >= 0; i--) {
       const row = i % count;
-      squared[row] = Math.min(squared[row], squared[index(row + 1)] + 2 * PLANNED_BRAKING * grip * step);
+      const downstream = squared[index(row + 1)];
+      const brake = grip * (PLANNED_BRAKING + setup.brakeAero * downstream);
+      squared[row] = Math.min(squared[row], downstream + 2 * brake * step);
     }
     profiles.set(level, squared);
     return squared;
@@ -153,7 +171,7 @@ export function racingLine(track: CircuitTrack): RacingLine {
       return Math.sqrt(lerp(a, b, level - Math.floor(level)));
     },
   };
-  racingLines.set(track, result);
+  if (!candidate) racingLines.set(track, result);
   return result;
 }
 
@@ -249,7 +267,8 @@ export class ReferenceDriver {
   private action: DriverInput = { throttle: 0, brake: 0, steering: 0 };
   telemetry: ReferenceTelemetry;
 
-  constructor(track: CircuitTrack, neural?: NeuralRoute, gridDistance?: number, decisionTicks = DEFAULT_DECISION_TICKS) {
+  constructor(track: CircuitTrack, neural?: NeuralRoute, gridDistance?: number,
+    decisionTicks = DEFAULT_DECISION_TICKS, lineSetup?: LineSetup) {
     this.track = track;
     this.neural = neural;
     this.start = (track.start_line ?? track.control_line).s_m;
@@ -257,7 +276,7 @@ export class ReferenceDriver {
     this.progress = gridDistance ?? 0;
     this.decisionTicks = decisionTicks;
     this.decisionSeconds = decisionTicks / 60;
-    this.line = racingLine(track);
+    this.line = racingLine(track, lineSetup);
     const point = pointAt(track, this.start);
     this.telemetry = {
       station: this.previousStation, progress: 0, raceDistance: gridDistance, laps: 0, targetSpeed: 0, target: point, projection: point,
@@ -310,7 +329,7 @@ export class ReferenceDriver {
     const speed = Math.hypot(state.forward, state.lateral);
     const headingError = angleDelta(state.heading - projected.heading);
     const lane = options?.lane ?? 0;
-    const laneLimit = this.track.geometry.width_m / 2 - 3.2;
+    const laneLimit = this.track.geometry.width_m / 2 - 1.85;
     const weight = options?.centerline ? 0 : 1 - 0.85 * clamp(Math.abs(lane) / 1.65, 0, 1);
     const desiredOffset = (station: number) => clamp(weight * this.line.offset(station) + lane, -laneLimit, laneLimit);
     const lineError = projected.lateralError - desiredOffset(projected.station);

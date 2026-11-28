@@ -1,0 +1,62 @@
+{
+  "monza": {
+    "clearance": 2.65,
+    "weights": [
+      0.95,
+      0.9
+    ],
+    "spans": [
+      2,
+      6
+    ],
+    "centering": 0.18,
+    "brakeAero": 0.00155,
+    "lateralBase": 14.6,
+    "lateralAero": 0.00255
+  },
+  "spa": {
+    "clearance": 2.45,
+    "weights": [
+      1.05,
+      0.76
+    ],
+    "spans": [
+      2,
+      7
+    ],
+    "centering": 0.14,
+    "brakeAero": 0.00155,
+    "lateralBase": 13.8,
+    "lateralAero": 0.0022
+  },
+  "silverstone": {
+    "clearance": 2.65,
+    "weights": [
+      0.95,
+      0.9
+    ],
+    "spans": [
+      2,
+      6
+    ],
+    "centering": 0.18,
+    "brakeAero": 0.00155,
+    "lateralBase": 13.8,
+    "lateralAero": 0.0022
+  },
+  "jeddah": {
+    "clearance": 2.65,
+    "weights": [
+      0.95,
+      0.9
+    ],
+    "spans": [
+      2,
+      6
+    ],
+    "centering": 0.18,
+    "brakeAero": 0.00155,
+    "lateralBase": 14.6,
+    "lateralAero": 0.00255
+  }
+}
