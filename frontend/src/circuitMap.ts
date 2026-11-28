@@ -309,23 +309,33 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   }
   canvas.dataset.spraying = String(spraying);
   const rain = view.weather?.rain ?? 0;
-  const drops = rain < 0.02 ? 0 : Math.round(Math.min(180, width * height / 5500) * Math.sqrt(rain));
+  const drops = rain < 0.02 ? 0 : Math.round(Math.min(240, width * height / 4200) * Math.sqrt(rain));
   if (drops) {
     const wind = view.weather?.wind ?? 0;
     const clock = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : (view.vehicle?.time ?? view.weather?.time ?? 0);
-    context.lineWidth = 0.8;
+    context.lineCap = 'round';
     for (let layer = 0; layer < 3; layer++) {
-      const speed = 0.53 + 0.21 * layer;
-      context.strokeStyle = `rgba(188,217,243,${rain * (0.13 + 0.075 * layer)})`;
-      context.beginPath();
+      const tail = new Path2D();
+      const heads = new Path2D();
       for (let drop = layer; drop < drops; drop += 3) {
-        const x = ((drop * 0.75487766625 + clock * wind * 0.018 * speed) % 1) * (width + 18) - 9;
+        const size = (drop * 0.43857928777) % 1;
+        const speed = 0.32 + 0.14 * layer + 0.38 * size;
+        const x = ((drop * 0.75487766625 + clock * (0.018 + 0.014 * size)) % 1) * (width + 18) - 9;
         const y = ((drop * 0.569840291 + clock * speed) % 1) * (height + 25) - 13;
-        context.moveTo(x, y);
-        context.lineTo(x + 0.7 + wind * 0.41 * speed, y + 5 + 5 * layer + 4 * rain);
+        const length = 3 + 3.2 * layer + 7 * size ** 2;
+        const slant = 0.3 + wind * 0.27;
+        tail.moveTo(x, y);
+        tail.lineTo(x + 0.65 * slant, y + 0.65 * length);
+        heads.moveTo(x + 0.65 * slant, y + 0.65 * length);
+        heads.lineTo(x + slant, y + length);
       }
-      context.stroke();
+      context.lineWidth = 0.55 + 0.13 * layer;
+      context.strokeStyle = `rgba(188,217,243,${rain * (0.08 + 0.035 * layer)})`;
+      context.stroke(tail);
+      context.strokeStyle = `rgba(206,231,249,${rain * (0.17 + 0.075 * layer)})`;
+      context.stroke(heads);
     }
+    context.lineCap = 'butt';
   }
   canvas.dataset.rainDrops = String(drops);
 

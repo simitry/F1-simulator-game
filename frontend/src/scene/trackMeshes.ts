@@ -5,6 +5,7 @@ import type { CircuitTrack, Point } from '../circuitMap';
 import { roadHeight } from '../physics/roadProfile';
 
 type SegmentColor = (index: number) => Color | undefined;
+type RoadWeather = { wetness: { value: number }; intensity: { value: number }; time: { value: number } };
 
 class MeshStrip {
   private positions: number[] = [];
@@ -29,22 +30,26 @@ class MeshStrip {
     }
   }
 
-  mesh(wetness?: { value: number }) {
+  mesh(weather?: RoadWeather) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
     geometry.computeVertexNormals();
-    if (!wetness) return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+    if (!weather) return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
     geometry.setAttribute('pavement', new Float32BufferAttribute(this.pavement, 1));
     const material = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.91 });
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.trackWetness = wetness;
+      shader.uniforms.trackWetness = weather.wetness;
+      shader.uniforms.trackRain = weather.intensity;
+      shader.uniforms.trackTime = weather.time;
       shader.vertexShader = 'attribute float pavement; varying vec3 trackSurface;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         trackSurface = vec3(position.xz, pavement);
       `);
       shader.fragmentShader = `
         uniform float trackWetness;
+        uniform float trackRain;
+        uniform float trackTime;
         varying vec3 trackSurface;
         float roadHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float roadNoise(vec2 p) {
@@ -52,6 +57,21 @@ class MeshStrip {
           f = f * f * (3.0 - 2.0 * f);
           return mix(mix(roadHash(i), roadHash(i + vec2(1., 0.)), f.x),
             mix(roadHash(i + vec2(0., 1.)), roadHash(i + 1.), f.x), f.y);
+        }
+        float impactGlint(vec2 point, float footprint) {
+          vec2 grid = point * 3.1;
+          vec2 cell = floor(grid);
+          float clock = trackTime * mix(0.84, 1.39, roadHash(cell + 21.3)) + roadHash(cell + 5.9);
+          float age = fract(clock);
+          vec2 event = cell + 13.17 * floor(clock);
+          vec2 origin = mix(vec2(0.23), vec2(0.77), vec2(roadHash(event), roadHash(event + 9.1)));
+          float radius = length(fract(grid) - origin) / 3.1;
+          float wave = 0.010 + 0.20 * age;
+          float width = clamp(footprint * 0.60, 0.004, 0.022);
+          float ring = 1.0 - smoothstep(width * 0.35, width, abs(radius - wave));
+          float splash = (1.0 - smoothstep(0.007, 0.026, radius)) * (1.0 - smoothstep(0.01, 0.09, age));
+          float fallsHere = smoothstep(0.0, 0.12, trackRain - roadHash(event + 3.3));
+          return fallsHere * (ring * (1.0 - smoothstep(0.04, 0.26, age)) + 0.65 * splash);
         }
       ` + shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
@@ -69,6 +89,11 @@ class MeshStrip {
       `).replace('#include <opaque_fragment>', `
         float glancing = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.8);
         outgoingLight += vec3(0.20, 0.25, 0.31) * film * glancing * 0.37;
+        float footprint = length(fwidth(surfacePoint));
+        if (trackRain >= 0.02 && trackSurface.z > 0.5 && footprint < 0.13) {
+          float impact = impactGlint(surfacePoint, footprint) * (1.0 - smoothstep(0.035, 0.13, footprint));
+          outgoingLight += vec3(0.24, 0.30, 0.35) * impact * (0.09 + 0.37 * wet) * (0.44 + 0.56 * glancing);
+        }
         #include <opaque_fragment>
       `);
     };
@@ -123,7 +148,8 @@ function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: 
   }
 }
 
-export function buildTrackMeshes(track: CircuitTrack, night: boolean, wetness = { value: 0 }) {
+export function buildTrackMeshes(track: CircuitTrack, night: boolean,
+  weather: RoadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } }) {
   const group = new Group();
   const { centerline, left_boundary: left, right_boundary: right, stations_m, curvature_per_m } = track.geometry;
   const pit = track.pit_lane.centerline;
@@ -168,7 +194,7 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean, wetness = 
   }
   addGate(strip, track.control_line, true, roadHeight(track, track.control_line.s_m));
   if (track.start_line) addGate(strip, track.start_line, false, roadHeight(track, track.start_line.s_m));
-  group.add(strip.mesh(wetness));
+  group.add(strip.mesh(weather));
 
   const rails = new MeshStrip();
   const railColor = new Color(night ? '#667385' : '#a9afa8');

@@ -97,7 +97,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const debug = buildSceneDiagnostics(datum);
   const spray = buildWheelSpray(quality === 'low' ? 48 : quality === 'high' ? 128 : 88, datum, night);
   const rain = buildRain(quality === 'low' ? 1200 : quality === 'high' ? 3900 : 2450, night);
-  const wetness = { value: 0 };
+  const roadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } };
   const daylight = night ? 0.55 : 1.8;
   const sunlight = new DirectionalLight(night ? '#9bbbf5' : '#fff0cb', daylight);
   function present(model: ReturnType<typeof buildCar>, frame: VehicleSnapshot) {
@@ -138,7 +138,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     scene.add(sky.dome, car.root, debug.lines, spray.points, rain.streaks, sunlight, ambient, ...lights);
     const scenery = buildScenery(track, night);
     lampPositions = scenery.lampPositions;
-    const trackMeshes = buildTrackMeshes(track, night, wetness);
+    const trackMeshes = buildTrackMeshes(track, night, roadWeather);
     barriers = trackMeshes.getObjectByName('track-barriers');
     scene.add(trackMeshes, scenery.group);
     if (stoppedCar) scene.add(stoppedCar.root);
@@ -196,9 +196,12 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       sky.dome.position.copy(camera.camera.position);
       const intensity = weather?.rain ?? 0;
       const localWater = snapshot.tyres?.water ?? 0;
-      wetness.value = Math.max(localWater, (weather?.water ?? 0) * 0.65);
+      const clock = reduceMotion ? 0 : snapshot.time;
+      roadWeather.wetness.value = Math.max(localWater, (weather?.water ?? 0) * 0.65);
+      roadWeather.intensity.value = intensity;
+      roadWeather.time.value = clock;
       sky.uniforms.storm.value = intensity;
-      sky.uniforms.time.value = reduceMotion ? 0 : snapshot.time;
+      sky.uniforms.time.value = clock;
       if (scene.fog instanceof Fog) {
         const visibility = weather?.visibility ?? 1;
         horizon.copy(clearHorizon).lerp(wetHorizon, Math.max(intensity, 0.35 * localWater));
@@ -209,8 +212,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       }
       debug.draw(snapshot, diagnostics);
       canvas.dataset.rainDrops = String(rain.update(camera.camera, Math.max(subject.root.position.y, camera.camera.position.y - 10),
-        reduceMotion ? 0 : snapshot.time, intensity, weather?.wind ?? 0, snapshot.forward, snapshot.heading));
-      canvas.dataset.wetness = wetness.value.toFixed(3);
+        clock, intensity, weather?.wind ?? 0, snapshot.forward, snapshot.heading));
+      canvas.dataset.wetness = roadWeather.wetness.value.toFixed(3);
       canvas.dataset.sprayParticles = String(spray.update(race ? race.entries.map((entry) => entry.frame) : [snapshot]));
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);

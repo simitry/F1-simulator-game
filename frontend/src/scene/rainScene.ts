@@ -18,7 +18,7 @@ export function buildRain(capacity: number, night: boolean) {
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true,
     uniforms: {
-      anchor: { value: new Vector3() }, time: { value: 0 }, rain: { value: 0 }, wind: { value: 0 },
+      anchor: { value: new Vector3() }, time: { value: 0 }, rain: { value: 0 }, wind: { value: 0 }, windTravel: { value: 0 },
       viewport: { value: new Vector2(960, 540) }, motion: { value: new Vector3() },
       rainBrightness: { value: night ? 0.55 : 0.78 },
     },
@@ -29,23 +29,30 @@ export function buildRain(capacity: number, night: boolean) {
       uniform float time;
       uniform float rain;
       uniform float wind;
+      uniform float windTravel;
       uniform vec2 viewport;
       uniform vec3 motion;
       varying float alpha;
       varying vec2 stripCoord;
       void main() {
-        float variation = fract(dot(drop, vec3(2.17, 7.29, 11.2)));
-        vec3 velocity = vec3(0.8 + wind * 0.54, -mix(10.0, 23.0, variation), -0.5 - wind * 0.19);
+        float size = pow(fract(dot(drop, vec3(2.17, 7.29, 11.2))), 1.9);
+        float phase = drop.z * 6.283;
+        float gust = 0.76 + 0.22 * sin(time * 0.66 + phase);
+        float drift = windTravel + wind * (0.22 / 0.66) * (cos(phase) - cos(time * 0.66 + phase));
+        vec3 windDirection = vec3(0.60, 0.0, -0.22);
+        vec3 fall = vec3(0.0, -mix(3.1, 9.6, size), 0.0);
+        vec3 velocity = fall + windDirection * wind * gust;
         vec3 volume = vec3(55.0, 21.0, 55.0);
         vec3 origin = anchor + vec3(0.0, 5.7, 0.0);
-        vec3 point = origin + mod(drop * volume + velocity * time - origin + volume * 0.5, volume) - volume * 0.5;
+        vec3 point = origin + mod(drop * volume + fall * time + windDirection * drift - origin + volume * 0.5, volume) - volume * 0.5;
         float bottom = point.y - anchor.y;
+        vec2 edge = 0.5 * volume.xz - abs(point.xz - anchor.xz);
         vec4 eye = viewMatrix * vec4(point, 1.0);
         float distance = length(eye.xyz);
-        alpha = smoothstep(1.8, 4.5, distance) * (1.0 - smoothstep(24.0, 46.0, distance))
-          * smoothstep(-0.3, 1.6, bottom) * (1.0 - smoothstep(10.0, 15.5, bottom))
-          * (0.23 + 0.52 * rain) * mix(0.69, 1.0, variation);
-        vec3 tail = point - (velocity - motion) * mix(0.020, 0.046, rain) * mix(0.60, 1.12, variation);
+        alpha = smoothstep(0.9, 3.8, distance) * (1.0 - smoothstep(16.0, 38.0, distance))
+          * smoothstep(-0.18, 0.83, bottom) * (1.0 - smoothstep(10.0, 15.5, bottom))
+          * smoothstep(0.0, 5.0, min(edge.x, edge.y)) * (0.25 + 0.60 * rain) * mix(0.48, 1.0, size);
+        vec3 tail = point - (velocity - motion) * mix(0.012, 0.033, size);
         vec4 a = projectionMatrix * viewMatrix * vec4(tail, 1.0);
         vec4 b = projectionMatrix * eye;
         stripCoord = corner;
@@ -53,7 +60,8 @@ export function buildRain(capacity: number, night: boolean) {
         vec2 tangent = (b.xy / b.w - a.xy / a.w) * viewport;
         vec2 crosswise = vec2(-tangent.y, tangent.x) / max(0.1, length(tangent));
         vec4 clip = mix(a, b, corner.y);
-        float width = mix(0.95, 1.65, variation) * (0.85 + 0.42 * (1.0 - smoothstep(4., 18., distance)));
+        float diameter = mix(0.0013, 0.0047, size);
+        float width = clamp(0.85 + diameter * viewport.y * projectionMatrix[1][1] / max(1.0, 2.0 * distance), 0.9, 2.35);
         clip.xy += crosswise * corner.x * width * clip.w / viewport;
         gl_Position = clip;
       }
@@ -63,7 +71,9 @@ export function buildRain(capacity: number, night: boolean) {
       varying float alpha;
       varying vec2 stripCoord;
       void main() {
-        float coverage = (1.0 - smoothstep(0.08, 1.0, abs(stripCoord.x))) * smoothstep(0.02, 0.78, stripCoord.y);
+        float across = 1.0 - smoothstep(0.12, 1.0, abs(stripCoord.x));
+        float along = smoothstep(0.0, 0.76, stripCoord.y) * (1.0 - smoothstep(0.87, 1.0, stripCoord.y));
+        float coverage = across * along;
         gl_FragColor = vec4(vec3(0.79, 0.88, 0.95) * rainBrightness, alpha * coverage);
         #include <colorspace_fragment>
       }
@@ -72,6 +82,9 @@ export function buildRain(capacity: number, night: boolean) {
   const streaks = new Mesh(geometry, material);
   streaks.frustumCulled = false;
   streaks.renderOrder = 3;
+  let previousTime = 0;
+  let previousWind = 0;
+  let travel = 0;
   return {
     streaks,
     resize(width: number, height: number) { material.uniforms.viewport.value.set(width, height); },
@@ -83,7 +96,11 @@ export function buildRain(capacity: number, night: boolean) {
       material.uniforms.time.value = time;
       material.uniforms.rain.value = rain;
       material.uniforms.wind.value = wind;
-      material.uniforms.motion.value.set(0.26 * speed * Math.cos(heading), 0, -0.26 * speed * Math.sin(heading));
+      travel = time < previousTime ? time * wind * 0.76 : travel + (time - previousTime) * (previousWind + wind) * 0.38;
+      previousTime = time;
+      previousWind = wind;
+      material.uniforms.windTravel.value = travel;
+      material.uniforms.motion.value.set(0.54 * speed * Math.cos(heading), 0, -0.54 * speed * Math.sin(heading));
       return count;
     },
     dispose() { geometry.dispose(); material.dispose(); },

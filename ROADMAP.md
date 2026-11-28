@@ -50,3 +50,5 @@ Le réglage des limites de piste ajoute la sortie et le retour en conduite libre
 La révision du rendu et du pilotage vérifie la pluie en 2D et en 3D, le gel du rendu en pause, la réponse du clavier à 220 km/h et la dynamique des profils sonores V8 et V10.
 
 La calibration suivante utilise le freinage 2024 de Jeddah comme repère. La ligne est sélectionnée par comparaison en boucle fermée sur chaque circuit. Le résultat doit raccourcir les tours lancés, conserver les courses sur le sec et sous la pluie et maintenir une marge de dérive à 220 et 290 km/h.
+
+Le rendu de pluie vérifie la variation de taille et de vitesse des gouttes, les impacts sur l’asphalte et la distinction entre une averse active et une piste en assèchement. L’animation suit le pas simulé, y compris en pause et lors du pas individuel.
