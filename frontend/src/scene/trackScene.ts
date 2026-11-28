@@ -14,6 +14,7 @@ import { buildScenery } from './scenery';
 import { buildTrackMeshes } from './trackMeshes';
 import { WHEEL_RADIUS_M } from './vehiclePresentation';
 import { buildWheelSpray } from './wheelSprayScene';
+import { buildRain } from './rainScene';
 
 function skyDome(night: boolean, horizon: Color) {
   const material = new ShaderMaterial({
@@ -23,6 +24,7 @@ function skyDome(night: boolean, horizon: Color) {
       upper: { value: new Color(night ? '#142440' : '#5d9bcc') },
       glow: { value: new Color(night ? '#93acd7' : '#ffedc5').multiplyScalar(night ? 0.22 : 1) },
       sun: { value: new Vector3(-0.36, 0.42, -0.83).normalize() },
+      storm: { value: 0 }, time: { value: 0 },
     },
     vertexShader: `
       varying vec3 ray;
@@ -36,24 +38,39 @@ function skyDome(night: boolean, horizon: Color) {
       uniform vec3 upper;
       uniform vec3 glow;
       uniform vec3 sun;
+      uniform float storm;
+      uniform float time;
       varying vec3 ray;
+      float cloudHash(vec2 p) { return fract(sin(dot(p, vec2(27.1, 76.3))) * 43758.5453); }
+      float cloudNoise(vec2 p) {
+        vec2 i = floor(p), f = smoothstep(0.0, 1.0, fract(p));
+        return mix(mix(cloudHash(i), cloudHash(i + vec2(1., 0.)), f.x),
+          mix(cloudHash(i + vec2(0., 1.)), cloudHash(i + 1.), f.x), f.y);
+      }
       void main() {
         vec3 direction = normalize(ray);
         vec3 gradient = mix(horizon, upper, smoothstep(-0.03, 0.72, direction.y));
         float alignment = max(dot(direction, sun), 0.0);
         vec3 lighting = glow * (0.17 * pow(alignment, 12.0) + 0.65 * pow(alignment, 680.0));
-        gl_FragColor = vec4(gradient + lighting, 1.0);
+        vec2 wind = vec2(time * 0.008, time * -0.003);
+        vec2 layer = 2.8 * direction.xz / max(0.12, direction.y + 0.3) + wind;
+        float clouds = 0.62 * cloudNoise(layer) + 0.27 * cloudNoise(layer * 2.3) + 0.11 * cloudNoise(layer * 5.0);
+        float mask = smoothstep(0.57 - 0.40 * storm, 0.79 - 0.28 * storm, clouds)
+          * smoothstep(-0.025, 0.18, direction.y);
+        vec3 cloudColor = mix(horizon * (0.62 + clouds * 0.85), horizon * (0.25 + clouds * 0.49), storm);
+        gl_FragColor = vec4(mix(gradient + lighting * (1.0 - storm), cloudColor, mask), 1.0);
         #include <colorspace_fragment>
       }
     `,
   });
   const dome = new Mesh(new SphereGeometry(900, 24, 16), material);
   dome.renderOrder = -1;
-  return dome;
+  return { dome, uniforms: material.uniforms };
 }
 
 export function createTrackScene(track: CircuitTrack, onContextLost: () => void, quality: GraphicsQuality = 'medium') {
   const renderer = new WebGLRenderer({ antialias: quality !== 'low' });
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvas = renderer.domElement;
   function contextLost(event: Event) {
     event.preventDefault();
@@ -79,6 +96,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const datum = track.elevation?.datum_m ?? 0;
   const debug = buildSceneDiagnostics(datum);
   const spray = buildWheelSpray(quality === 'low' ? 48 : quality === 'high' ? 128 : 88, datum, night);
+  const rain = buildRain(quality === 'low' ? 1200 : quality === 'high' ? 3900 : 2450, night);
+  const wetness = { value: 0 };
   const daylight = night ? 0.55 : 1.8;
   const sunlight = new DirectionalLight(night ? '#9bbbf5' : '#fff0cb', daylight);
   function present(model: ReturnType<typeof buildCar>, frame: VehicleSnapshot) {
@@ -87,6 +106,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     const angle = elapsed < 0 ? 0 : ((previous?.angle ?? 0) - elapsed * frame.forward / WHEEL_RADIUS_M) % (2 * Math.PI);
     wheels.set(model, { tick: frame.tick, angle });
     poseCar(model, frame, angle, datum);
+    model.tailLight.emissiveIntensity = 0.12 + 2.2 * (frame.tyres?.water ?? 0) + 1.5 * frame.brake;
   }
 
   function dispose() {
@@ -94,7 +114,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     const geometries = new Set<BufferGeometry>();
     const materials = new Set<Material>();
     scene.traverse((object) => {
-      if (object instanceof Mesh || object instanceof Line) {
+      if ((object instanceof Mesh || object instanceof Line) && object !== rain.streaks) {
         geometries.add(object.geometry);
         const entries = Array.isArray(object.material) ? object.material : [object.material];
         entries.forEach((material) => materials.add(material));
@@ -104,6 +124,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     geometries.forEach((geometry) => geometry.dispose());
     materials.forEach((material) => material.dispose());
     spray.dispose();
+    rain.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
@@ -114,10 +135,10 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   try {
     sunlight.position.set(-140, 220, -335);
     const ambient = new HemisphereLight(night ? '#98aacc' : '#e3f4ff', night ? '#6f7791' : '#a19475', night ? 1.45 : 2.0);
-    scene.add(sky, car.root, debug.lines, spray.points, sunlight, ambient, ...lights);
+    scene.add(sky.dome, car.root, debug.lines, spray.points, rain.streaks, sunlight, ambient, ...lights);
     const scenery = buildScenery(track, night);
     lampPositions = scenery.lampPositions;
-    const trackMeshes = buildTrackMeshes(track, night);
+    const trackMeshes = buildTrackMeshes(track, night, wetness);
     barriers = trackMeshes.getObjectByName('track-barriers');
     scene.add(trackMeshes, scenery.group);
     if (stoppedCar) scene.add(stoppedCar.root);
@@ -135,6 +156,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       renderer.setSize(width, height, false);
       camera.resize(width, height);
       spray.resize(canvas.height);
+      rain.resize(canvas.width, canvas.height);
     },
     draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView,
       weather?: WeatherSnapshot, obstacle?: VehicleSnapshot, solidBoundary = false) {
@@ -171,17 +193,24 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
         });
         canvas.dataset.nightLights = String(lights.length);
       }
-      sky.position.copy(camera.camera.position);
+      sky.dome.position.copy(camera.camera.position);
+      const intensity = weather?.rain ?? 0;
+      const localWater = snapshot.tyres?.water ?? 0;
+      wetness.value = Math.max(localWater, (weather?.water ?? 0) * 0.65);
+      sky.uniforms.storm.value = intensity;
+      sky.uniforms.time.value = reduceMotion ? 0 : snapshot.time;
       if (scene.fog instanceof Fog) {
         const visibility = weather?.visibility ?? 1;
-        const localWater = snapshot.tyres?.water ?? 0;
-        horizon.copy(clearHorizon).lerp(wetHorizon, Math.max(weather?.rain ?? 0, 0.35 * localWater));
+        horizon.copy(clearHorizon).lerp(wetHorizon, Math.max(intensity, 0.35 * localWater));
         scene.fog.color.copy(horizon);
-        sunlight.intensity = daylight * (1 - 0.55 * (weather?.rain ?? 0));
+        sunlight.intensity = daylight * (1 - 0.70 * intensity);
         scene.fog.near = (night ? 85 : 125) * visibility;
         scene.fog.far = (night ? 370 : 690) * visibility;
       }
       debug.draw(snapshot, diagnostics);
+      canvas.dataset.rainDrops = String(rain.update(camera.camera, Math.max(subject.root.position.y, camera.camera.position.y - 10),
+        reduceMotion ? 0 : snapshot.time, intensity, weather?.wind ?? 0, snapshot.forward, snapshot.heading));
+      canvas.dataset.wetness = wetness.value.toFixed(3);
       canvas.dataset.sprayParticles = String(spray.update(race ? race.entries.map((entry) => entry.frame) : [snapshot]));
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);

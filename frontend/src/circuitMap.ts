@@ -280,6 +280,26 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     }
   }
   canvas.dataset.spraying = String(spraying);
+  const rain = view.weather?.rain ?? 0;
+  const drops = rain < 0.02 ? 0 : Math.round(Math.min(180, width * height / 5500) * Math.sqrt(rain));
+  if (drops) {
+    const wind = view.weather?.wind ?? 0;
+    const clock = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : (view.vehicle?.time ?? view.weather?.time ?? 0);
+    context.lineWidth = 0.8;
+    for (let layer = 0; layer < 3; layer++) {
+      const speed = 0.53 + 0.21 * layer;
+      context.strokeStyle = `rgba(188,217,243,${rain * (0.13 + 0.075 * layer)})`;
+      context.beginPath();
+      for (let drop = layer; drop < drops; drop += 3) {
+        const x = ((drop * 0.75487766625 + clock * wind * 0.018 * speed) % 1) * (width + 18) - 9;
+        const y = ((drop * 0.569840291 + clock * speed) % 1) * (height + 25) - 13;
+        context.moveTo(x, y);
+        context.lineTo(x + 0.7 + wind * 0.41 * speed, y + 5 + 5 * layer + 4 * rain);
+      }
+      context.stroke();
+    }
+  }
+  canvas.dataset.rainDrops = String(drops);
 
   if (view.marker !== undefined) {
     const [x, y] = project(pointAt(track, view.marker));

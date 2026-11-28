@@ -2,8 +2,9 @@ import type { VehicleSnapshot } from '../physics/wasmTypes';
 import type { CircuitCamera } from '../scene/cameraViews';
 import {
   audibleVolume, clamp01, listenerMix, soundGroups, SoundEvents, soundTelemetry,
-  type AudioSettings, type SoundEvent, type SoundGroup,
+  type AudioSettings, type EngineProfile, type SoundEvent, type SoundGroup,
 } from './acoustics';
+import { combustionWave } from './engineWaves';
 
 export const MAX_TRANSIENTS = 4;
 
@@ -33,6 +34,8 @@ export class RacingSound {
   private readonly engineCut: GainNode;
   private readonly engineFilter: BiquadFilterNode;
   private readonly tones: { source: OscillatorNode; gain: GainNode }[];
+  private readonly waves: Record<EngineProfile, [PeriodicWave, PeriodicWave]>;
+  private readonly grit: ReturnType<RacingSound['filteredNoise']>;
   private readonly texture: AudioBuffer;
   private readonly noise: AudioBufferSourceNode;
   private readonly road: ReturnType<RacingSound['filteredNoise']>;
@@ -43,6 +46,9 @@ export class RacingSound {
   private readonly events = new SoundEvents();
   private active = false;
   private attenuation = 1;
+  private profile: EngineProfile = 'v8';
+  private previousThrottle = 0;
+  private liftAt = -Infinity;
 
   constructor(context: BaseAudioContext) {
     this.context = context;
@@ -64,17 +70,29 @@ export class RacingSound {
     this.engineFilter = context.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
     this.engineFilter.Q.value = 0.55;
-    this.engineCut.connect(this.engineFilter).connect(this.groups.engine);
+    const saturation = context.createWaveShaper();
+    saturation.curve = Float32Array.from({ length: 512 }, (_, i) => Math.tanh(1.8 * (2 * i / 511 - 1)) / Math.tanh(1.8));
+    saturation.oversample = '2x';
+    const body = context.createBiquadFilter();
+    body.type = 'lowshelf';
+    body.frequency.value = 245;
+    body.gain.value = 3;
+    this.engineCut.connect(saturation).connect(body).connect(this.engineFilter).connect(this.groups.engine);
+    this.waves = {
+      v8: [combustionWave(context, 'v8', false), combustionWave(context, 'v8', true)],
+      v10: [combustionWave(context, 'v10', false), combustionWave(context, 'v10', true)],
+    };
     this.tones = [
-      this.tone([0, 1, 0.34, 0.16, 0.28, 0.13, 0.08, 0.06]),
-      this.tone([0, 0.82, 0.56, 0.48, 0.30, 0.23, 0.16, 0.10, 0.08, 0.06]),
-      this.tone([0, 0.68, 0.16, 0.67, 0.11, 0.31]),
+      this.tone(this.waves.v8[0]),
+      this.tone(this.waves.v8[1]),
+      this.tone(context.createPeriodicWave(new Float32Array(6), Float32Array.of(0, 0.7, 0.34, 0.10, 0.05, 0.02))),
     ];
 
     this.texture = makeNoise(context);
     this.noise = context.createBufferSource();
     this.noise.buffer = this.texture;
     this.noise.loop = true;
+    this.grit = this.filteredNoise('bandpass', 620, 0.9, this.engineCut);
     this.road = this.filteredNoise('lowpass', 275, 0.75, 'tyres');
     this.skid = this.filteredNoise('bandpass', 1100, 4.5, 'tyres');
     this.scrape = this.filteredNoise('bandpass', 420, 1.8, 'contacts');
@@ -82,10 +100,10 @@ export class RacingSound {
     this.noise.start();
   }
 
-  private tone(harmonics: number[]) {
+  private tone(wave: PeriodicWave) {
     const source = this.context.createOscillator();
     source.frequency.value = 205;
-    source.setPeriodicWave(this.context.createPeriodicWave(new Float32Array(harmonics.length), Float32Array.from(harmonics)));
+    source.setPeriodicWave(wave);
     const gain = this.context.createGain();
     gain.gain.value = 0;
     source.connect(gain).connect(this.engineCut);
@@ -93,14 +111,14 @@ export class RacingSound {
     return { source, gain };
   }
 
-  private filteredNoise(type: BiquadFilterType, hz: number, q: number, group: SoundGroup) {
+  private filteredNoise(type: BiquadFilterType, hz: number, q: number, group: SoundGroup | GainNode) {
     const filter = this.context.createBiquadFilter();
     filter.type = type;
     filter.frequency.value = hz;
     filter.Q.value = q;
     const gain = this.context.createGain();
     gain.gain.value = 0;
-    this.noise.connect(filter).connect(gain).connect(this.groups[group]);
+    this.noise.connect(filter).connect(gain).connect(typeof group === 'string' ? this.groups[group] : group);
     return { filter, gain };
   }
 
@@ -115,18 +133,31 @@ export class RacingSound {
       this.active = true;
     }
     const state = soundTelemetry(frame, camera, settings.profile);
+    if (settings.profile !== this.profile) {
+      this.profile = settings.profile;
+      this.tones[0].source.setPeriodicWave(this.waves[this.profile][0]);
+      this.tones[1].source.setPeriodicWave(this.waves[this.profile][1]);
+    }
+    if (this.previousThrottle > 0.55 && frame.throttle < 0.13 && state.rpm > 6900 && frame.tick - this.liftAt > 12) {
+      this.burst('engine', 390 + 0.042 * state.rpm, 0.11, 0.72, -0.15, frame.tick);
+      this.liftAt = frame.tick;
+    }
+    this.previousThrottle = frame.throttle;
     this.attenuation = state.attenuation;
     target(this.loudness.gain, settings.master, now);
     for (const group of soundGroups) target(this.groups[group].gain, audibleVolume(settings, group) * state.attenuation, now);
     const bright = clamp01((state.rpm - 3500) / 7700);
-    const level = 0.15 + 0.29 * state.load;
-    target(this.tones[0].source.frequency, state.firingHz, now, 0.022);
-    target(this.tones[1].source.frequency, state.firingHz, now, 0.022);
-    target(this.tones[2].source.frequency, state.firingHz * (settings.profile === 'v10' ? 0.4 : 0.5), now, 0.022);
-    target(this.tones[0].gain.gain, (1 - 0.75 * bright) * level, now);
-    target(this.tones[1].gain.gain, bright * level * 0.95, now);
-    target(this.tones[2].gain.gain, (1 - bright * 0.5) * (0.038 + state.load * 0.074), now);
-    target(this.engineFilter.frequency, Math.min(state.cutoff, 900 + state.firingHz * 5 + state.load * 1350), now);
+    const cycle = state.rpm / 120;
+    const level = 0.12 + 0.51 * state.load;
+    target(this.tones[0].source.frequency, cycle, now, 0.018);
+    target(this.tones[1].source.frequency, cycle * 1.003, now, 0.020);
+    target(this.tones[2].source.frequency, 2 * cycle, now, 0.022);
+    target(this.tones[0].gain.gain, (1 - 0.32 * bright) * level, now);
+    target(this.tones[1].gain.gain, (0.14 + 0.58 * bright) * level, now);
+    target(this.tones[2].gain.gain, (1 - bright * 0.55) * (0.025 + state.load * 0.092), now);
+    target(this.grit.filter.frequency, 380 + 0.95 * state.firingHz, now);
+    target(this.grit.gain.gain, 0.025 + state.load * (0.17 + 0.11 * bright), now);
+    target(this.engineFilter.frequency, Math.min(state.cutoff, 870 + state.firingHz * 5.4 + state.load * 1700), now);
 
     target(this.road.filter.frequency, 185 + 520 * state.roll, now);
     target(this.road.gain.gain, 0.11 * state.roll, now);
@@ -159,7 +190,8 @@ export class RacingSound {
       target(source.detune, down ? 210 : -52, now, 0.014);
       source.detune.setTargetAtTime(0, now + 0.067, 0.045);
     }
-    this.burst('engine', down ? 650 : 1280, down ? 0.14 : 0.085, down ? 0.50 : 0.34, 0, tick);
+    this.burst('engine', down ? 540 : 345, down ? 0.13 : 0.095, down ? 0.76 : 0.60, 0, tick);
+    this.burst('engine', down ? 1330 : 1730, 0.047, 0.37, 0.09, tick + 2);
   }
 
   private burst(group: SoundGroup, hz: number, duration: number, level: number, pan: number, tick: number) {
@@ -193,6 +225,8 @@ export class RacingSound {
   silence() {
     if (!this.active) return;
     this.active = false;
+    this.previousThrottle = 0;
+    this.liftAt = -Infinity;
     this.events.reset();
     const now = this.context.currentTime;
     target(this.loudness.gain, 0, now, 0.016);

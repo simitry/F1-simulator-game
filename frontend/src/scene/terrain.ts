@@ -1,5 +1,6 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshLambertMaterial } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh } from 'three';
 import type { CircuitTrack, Point } from '../circuitMap';
+import { groundMaterial } from './groundMaterial';
 
 export function buildTerrain(track: CircuitTrack) {
   if (!track.elevation) return undefined;
@@ -48,7 +49,7 @@ export function buildTerrain(track: CircuitTrack) {
   geometry.computeVertexNormals();
 
   return {
-    mesh: new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true })),
+    mesh: new Mesh(geometry, groundMaterial()),
     height(x: number, y: number) {
       const u = (x - east) / step;
       const v = (y - north) / step;

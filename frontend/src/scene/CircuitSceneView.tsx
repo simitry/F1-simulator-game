@@ -37,7 +37,7 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
   );
 }
 
-export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, playing, solidBoundary, quality, focusOnReady, backToMap }: {
+export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, quality, focusOnReady, backToMap }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
@@ -45,7 +45,6 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
   race?: RaceView;
   weather?: WeatherSnapshot;
   obstacle?: VehicleSnapshot;
-  playing: boolean;
   solidBoundary: boolean;
   quality: GraphicsQuality;
   focusOnReady: boolean;
@@ -120,9 +119,6 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
       )}
       {status === 'ready' && (
         <>
-          {weather && weather.rain >= 0.02 && (
-            <div className="scene-rain" style={{ opacity: weather.rain * 0.46, animationPlayState: playing ? 'running' : 'paused' }} aria-hidden="true" />
-          )}
           <div key={camera} className="scene-transition" aria-hidden="true" />
           <SceneHud vehicle={vehicle} cockpit={camera === 'cockpit'} />
         </>

@@ -1,6 +1,7 @@
 import {
   BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide,
-  Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, TorusGeometry, TubeGeometry, Vector3,
+  Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial,
+  MeshStandardMaterial, TorusGeometry, TubeGeometry, Vector3, type Material,
 } from 'three';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
 import { WHEEL_RADIUS_M } from './vehiclePresentation';
@@ -8,7 +9,7 @@ import { WHEEL_RADIUS_M } from './vehiclePresentation';
 type Profile = readonly [x: number, halfWidth: number, base: number, top: number];
 type Wheel = { pivot: Group; spin: Group; front: boolean };
 
-function hull(profiles: Profile[], material: MeshLambertMaterial) {
+function hull(profiles: Profile[], material: Material) {
   const positions: number[] = [];
   const indices: number[] = [];
   for (const [index, [x, width, base, top]] of profiles.entries()) {
@@ -39,17 +40,19 @@ function hull(profiles: Profile[], material: MeshLambertMaterial) {
 
 export function buildCar(paint = '#dd543e') {
   const root = new Group();
-  const livery = new MeshLambertMaterial({ color: paint, side: DoubleSide });
+  const livery = new MeshPhysicalMaterial({ color: paint, side: DoubleSide, roughness: 0.38, clearcoat: 0.85, clearcoatRoughness: 0.30 });
   const trim = new MeshLambertMaterial({ color: '#f7a46a', side: DoubleSide });
   const carbon = new MeshLambertMaterial({ color: '#242830', side: DoubleSide });
-  const rubber = new MeshLambertMaterial({ color: '#15181c' });
+  const rubber = new MeshStandardMaterial({ color: '#15181c', roughness: 0.82 });
   const alloy = new MeshLambertMaterial({ color: '#69717d' });
   const display = new MeshLambertMaterial({ color: '#94d3c6', emissive: '#3a9383', emissiveIntensity: 0.3 });
+  const tailLight = new MeshBasicMaterial({ color: '#620e15' });
+  const tailEmitter = new MeshLambertMaterial({ color: '#b62831', emissive: '#f82b30', emissiveIntensity: 0.12 });
   const wheels: Wheel[] = [];
 
   function box(
     parent: Group, dimensions: [number, number, number], position: [number, number, number],
-    material: MeshLambertMaterial,
+    material: Material,
   ) {
     const mesh = new Mesh(new BoxGeometry(...dimensions), material);
     mesh.position.set(...position);
@@ -93,6 +96,8 @@ export function buildCar(paint = '#dd543e') {
   box(root, [0.45, 0.065, 1.56], [-2.47, 1.04, 0], carbon);
   box(root, [0.35, 0.050, 1.53], [-2.42, 0.86, 0], trim);
   box(root, [0.11, 0.42, 0.12], [-2.37, 0.68, 0], carbon);
+  box(root, [0.08, 0.12, 0.16], [-2.56, 0.50, 0], tailLight);
+  for (const side of [-1, 0, 1]) box(root, [0.028, 0.073, 0.025], [-2.61, 0.50, side * 0.044], tailEmitter);
 
   const cockpit = new Mesh(new CylinderGeometry(0.41, 0.34, 0.068, 10), carbon);
   cockpit.position.set(-0.28, 0.722, 0);
@@ -144,7 +149,7 @@ export function buildCar(paint = '#dd543e') {
       wheels.push({ pivot, spin, front });
     }
   }
-  return { root, wheels, steeringWheel };
+  return { root, wheels, steeringWheel, tailLight: tailEmitter };
 }
 
 export function poseCar(

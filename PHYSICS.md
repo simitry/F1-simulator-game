@@ -77,7 +77,7 @@ Le dégagement est une estimation à partir des bords OSM 2024. En définissant 
 
 ## Pilotage au clavier
 
-Le clavier borne la consigne de braquage à `min(0,42, atan(A · g_rel · (empattement + 0,00050 · V²) / max(1, V²)))` en radians. `g_rel` associe l’adhérence relative du sol à celle de la gomme, bornée à 1. `A` diminue de 21 à 11,5 m/s² entre 16 et 30 m/s. Le filtre de braquage réagit plus vite à basse vitesse et la variation reste bornée à 0,05 rad par pas.
+Le clavier convertit la demande latérale `A · g_rel` en angle `atan(A · g_rel · (empattement + 0,00050 · V²) / max(1, V²))`. `g_rel` associe l’adhérence relative du sol à celle de la gomme, bornée à 1. Pour une vitesse `V` en m/s, `A = 11,5 + 9,5 · clamp((30 − V) / 14, 0, 1) + 8 · h` en m/s², avec `h = clamp((V − 26) / 42, 0, 1)`. Le clavier ajoute une correction de lacet `0,032 h · (r_cible − r)`, où `r_cible = ±A · g_rel / max(4, V)` sous la flèche engagée et vaut zéro au relâchement. L’angle reste borné à 0,42 rad et le filtre limite la variation à 0,05 rad par pas.
 
 La pression de freinage vise `0,96 μ N √(1 − l²) / 30 000`, plafonnée à 1. `μ = 1,65 · g_rel` et `N = 798 · g + appui` est la charge normale estimée. `l` est la part de capacité latérale déjà engagée d’après `max(|rV|, |a_y|)`, bornée à 0,94. Une demande de braquage réserve au moins 0,35 de capacité latérale. La pression monte de 0,105 par pas au plus et revient progressivement à zéro après relâchement. Le C++ applique ensuite son propre cercle de friction par essieu. [Aides au pilotage dans F1 25](https://www.ea.com/able/resources/f1-25) · [Comportement hors piste de F1 25](https://www.ea.com/games/f1/f1-25/news/f1-25-advancements-deep-dive)
 
@@ -101,7 +101,7 @@ En suivi normal, le contrôleur borne cette allure entre 89 % et 100 % de la vit
 
 ## Signaux de synthèse sonore
 
-Le régime estimé dérive de la vitesse longitudinale, du rayon de roue et du rapport sélectionné. Un ralenti dépendant de l’accélérateur évite une fréquence nulle à faible vitesse. Pour un moteur quatre temps, les impulsions sont modélisées à `RPM × cylindres / 120`. Les profils V8 et V10 modulent leurs harmoniques avec le régime et la charge estimée à partir de l’accélérateur et de l’effort de traction.
+Le régime estimé dérive de la vitesse longitudinale, du rayon de roue et du rapport sélectionné. Pour un moteur quatre temps, le cycle tourne à `RPM / 120` et chaque cylindre apporte une impulsion par cycle. Les tables d’ondes de l’admission et de l’échappement combinent les impulsions d’amplitudes et de phases légèrement différentes des deux bancs. Le mixage varie avec le régime et la charge estimée d’après l’accélérateur et l’effort de traction. Le passage de rapport interrompt brièvement le couple sonore, et le lever de pied à haut régime peut déclencher une impulsion d’échappement.
 
 Le bruit de roulement et le vent croissent avec la vitesse. Le crissement utilise les angles de dérive avant et arrière du modèle bicycle et l’effort de freinage publié. Les bruits de contact utilisent la norme de l’impulsion pour le choc et sa composante tangentielle pour le frottement. La surface sonore correspond à l’asphalte du modèle actuel. Ces estimations sont des paramètres du rendu, comme le régime et le rapport affichés dans le cockpit.
 

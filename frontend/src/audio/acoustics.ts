@@ -83,7 +83,8 @@ export class SoundEvents {
     if (frame.tick < this.tick) this.reset();
     const events: SoundEvent[] = [];
     const { gear } = estimatedTransmission(frame.forward, frame.throttle);
-    if (this.tick >= 0 && gear !== 'N' && this.gear !== 'N' && gear !== this.gear && frame.tick - this.shiftAt >= 8) {
+    if (this.tick >= 0 && Number.isInteger(Number(gear)) && Number.isInteger(Number(this.gear))
+      && gear !== this.gear && frame.tick - this.shiftAt >= 8) {
       events.push({ kind: Number(gear) > Number(this.gear) ? 'upshift' : 'downshift', tick: frame.tick, from: this.gear, to: gear });
       this.shiftAt = frame.tick;
     }

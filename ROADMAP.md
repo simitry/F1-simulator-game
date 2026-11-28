@@ -46,3 +46,5 @@ La phase 9 ajoute les profils sonores V8 et V10, les changements de rapport, les
 Le réglage après la phase 17 couvre le clavier, la reprise après choc, la pluie et la trajectoire de course. Critères suivis dans `PROGRESS.md` : passage du premier virage de Jeddah à environ 60 km/h sur le sec, brume de roue en 2D et en 3D, pointes au-delà de 200 km/h à Spa et Jeddah et tours sans contact. L’écart entre le tour lancé simulé et la pole de Jeddah reste le repère du prochain réglage de performance.
 
 Le réglage des limites de piste ajoute la sortie et le retour en conduite libre, la perte d’adhérence progressive en dégagement et le freinage au clavier selon l’adhérence. Les critères incluent la conservation du comportement des courses sur les quatre circuits et des barrières dans les exercices dédiés.
+
+La révision du rendu et du pilotage vérifie la pluie en 2D et en 3D, le gel du rendu en pause, la réponse du clavier à 220 km/h et la dynamique des profils sonores V8 et V10.

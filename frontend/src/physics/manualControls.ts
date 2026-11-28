@@ -7,11 +7,13 @@ export function manualControls(state: VehicleSnapshot, keys: ReadonlySet<string>
   const grip = Math.min(1, state.tyres?.grip ?? 1) * (state.terrain?.grip ?? 1);
   const wheelbase = state.frontAxle + state.rearAxle;
   const slowCorner = clamp((30 - speed) / 14, 0, 1);
-  const turnDemand = 11.5 + 9.5 * slowCorner;
-  const limit = Math.min(0.42, Math.atan(turnDemand * grip * (wheelbase + 0.00050 * speed ** 2) / Math.max(1, speed ** 2)));
+  const fastCorner = clamp((speed - 26) / 42, 0, 1);
+  const turnDemand = (11.5 + 9.5 * slowCorner + 8 * fastCorner) * grip;
+  const wheelAngle = Math.atan(turnDemand * (wheelbase + 0.00050 * speed ** 2) / Math.max(1, speed ** 2));
   const direction = Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'));
-  const target = direction * limit;
-  const sensitivity = direction === 0 ? 0.56 : 0.23 + 0.43 * slowCorner;
+  const yawCorrection = 0.032 * fastCorner * (direction * turnDemand / Math.max(4, speed) - state.yawRate);
+  const target = clamp(direction * wheelAngle + yawCorrection, -0.42, 0.42);
+  const sensitivity = direction === 0 ? 0.56 - 0.24 * fastCorner : 0.23 + 0.43 * slowCorner + 0.05 * fastCorner;
   const steering = state.steering + clamp((target - state.steering) * sensitivity, -0.050, 0.050);
   const reverse = keys.has('KeyR');
   const brake = keys.has('ArrowDown') || (reverse && state.forward > 0.4);

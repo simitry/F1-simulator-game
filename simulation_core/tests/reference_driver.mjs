@@ -193,6 +193,32 @@ function manualBrakeDistance(rain) {
   }
 }
 
+function manualFastTurn(rain) {
+  const car = module._f1_create_experiment(0, 0, 0, 220 / 3.6, 798, 550000, 1, 120);
+  const weather = module._f1_weather_create(1, 4, 2024, rain);
+  assert.ok(car && weather);
+  const keys = new Set(['ArrowUp', 'ArrowLeft']);
+  try {
+    assert.equal(module._f1_weather_apply(weather, car, 0), 1);
+    let slip = 0;
+    for (let tick = 0; tick < 105; tick++) {
+      if (tick === 45) keys.delete('ArrowLeft');
+      const frame = snapshot(car);
+      const angle = Math.abs(Math.atan2(frame.lateral, frame.forward));
+      slip = Math.max(slip, angle);
+      const input = manualControls(frame, keys);
+      assert.equal(module._f1_step(car, input.throttle, input.brake, input.steering), 1);
+    }
+    const end = snapshot(car);
+    assert.ok(Math.abs(end.yawRate) < 0.03, 'Le volant doit se recentrer après relâchement.');
+    assert.ok(slip < 0.07, 'Le braquage à 220 km/h doit conserver une dérive modérée.');
+    return { heading: end.heading, slip };
+  } finally {
+    module._f1_weather_destroy(weather);
+    module._f1_destroy(car);
+  }
+}
+
 const compareIndex = process.argv.indexOf('--compare');
 if (process.argv.includes('--neural') || compareIndex >= 0) {
   const require = createRequire(new URL('frontend/package.json', root));
@@ -245,4 +271,8 @@ if (process.argv.includes('--neural') || compareIndex >= 0) {
   const wet = manualBrakeDistance(0.90);
   assert.ok(dry > 55 && dry < 105 && wet > dry * 1.18 && wet < 200);
   console.log(`Freinage clavier de 200 à 80 km/h · ${dry.toFixed(1)} m sur sec · ${wet.toFixed(1)} m sous forte pluie, pneus Medium`);
+  const dryTurn = manualFastTurn(0);
+  const wetTurn = manualFastTurn(0.90);
+  assert.ok(dryTurn.heading > 0.15 && dryTurn.heading < 0.32 && wetTurn.heading > 0.075 && wetTurn.heading < dryTurn.heading);
+  console.log(`Braquage clavier à 220 km/h · cap ${(180 * dryTurn.heading / Math.PI).toFixed(1)}° sur sec · ${(180 * wetTurn.heading / Math.PI).toFixed(1)}° sous forte pluie`);
 }

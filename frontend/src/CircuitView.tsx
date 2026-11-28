@@ -155,7 +155,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             />
           ) : snapshot && (
             <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather} obstacle={obstacle}
-              playing={simulation.playing} solidBoundary={simulation.mode === 'exercise' || (sandbox && (track.id === 'monza' || track.id === 'jeddah'))}
+              solidBoundary={simulation.mode === 'exercise' || (sandbox && (track.id === 'monza' || track.id === 'jeddah'))}
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <figcaption>

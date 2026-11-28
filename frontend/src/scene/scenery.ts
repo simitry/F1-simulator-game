@@ -6,6 +6,7 @@ import type { CircuitTrack } from '../circuitMap';
 import { startingPose } from '../physics/referenceDriver';
 import { clearOf } from './trackMeshes';
 import { buildTerrain } from './terrain';
+import { groundMaterial } from './groundMaterial';
 
 function noise(seed: number) {
   const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
@@ -27,7 +28,7 @@ function ground(track: CircuitTrack, night: boolean) {
     colors.push(color.r * shade, color.g * shade, color.b * shade);
   }
   surface.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  const mesh = new Mesh(surface, new MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new Mesh(surface, groundMaterial());
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set((minX + maxX) / 2, -0.055, -(minY + maxY) / 2);
   return mesh;

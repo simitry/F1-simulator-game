@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial, MeshStandardMaterial,
 } from 'three';
 import type { CircuitTrack, Point } from '../circuitMap';
 import { roadHeight } from '../physics/roadProfile';
@@ -9,30 +9,70 @@ type SegmentColor = (index: number) => Color | undefined;
 class MeshStrip {
   private positions: number[] = [];
   private colors: number[] = [];
+  private pavement: number[] = [];
 
-  quad(a: Point, b: Point, c: Point, d: Point, low: number, high: number, color: Color, start = 0, end = start) {
+  quad(a: Point, b: Point, c: Point, d: Point, low: number, high: number, color: Color, start = 0, end = start, paved = false) {
     const corners = [a, b, c, b, d, c];
     const elevations = [start + low, start + high, end + low, start + high, end + high, end + low];
     for (const [index, point] of corners.entries()) {
       this.positions.push(point[0], elevations[index], -point[1]);
       this.colors.push(color.r, color.g, color.b);
+      this.pavement.push(Number(paved));
     }
   }
 
-  ribbon(first: Point[], second: Point[], height: number, color: SegmentColor, upperHeight = height, elevations?: number[]) {
+  ribbon(first: Point[], second: Point[], height: number, color: SegmentColor, upperHeight = height, elevations?: number[], paved = false) {
     for (let i = 0; i < first.length - 1; i++) {
       const paint = color(i);
       if (paint) this.quad(first[i], second[i], first[i + 1], second[i + 1], height, upperHeight, paint,
-        elevations?.[i], elevations?.[i + 1]);
+        elevations?.[i], elevations?.[i + 1], paved);
     }
   }
 
-  mesh() {
+  mesh(wetness?: { value: number }) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
     geometry.computeVertexNormals();
-    return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+    if (!wetness) return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+    geometry.setAttribute('pavement', new Float32BufferAttribute(this.pavement, 1));
+    const material = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.91 });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.trackWetness = wetness;
+      shader.vertexShader = 'attribute float pavement; varying vec3 trackSurface;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        trackSurface = vec3(position.xz, pavement);
+      `);
+      shader.fragmentShader = `
+        uniform float trackWetness;
+        varying vec3 trackSurface;
+        float roadHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float roadNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(roadHash(i), roadHash(i + vec2(1., 0.)), f.x),
+            mix(roadHash(i + vec2(0., 1.)), roadHash(i + 1.), f.x), f.y);
+        }
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        vec2 surfacePoint = trackSurface.xy;
+        float grain = mix(0.81, 1.24, roadNoise(surfacePoint * 15.0));
+        grain = mix(grain, 1.0, smoothstep(0.03, 0.19, length(fwidth(surfacePoint))));
+        float patches = roadNoise(surfacePoint * vec2(0.45, 0.31));
+        float wet = trackWetness * trackSurface.z;
+        float film = wet * smoothstep(0.20, 0.78, patches + wet * 0.32);
+        diffuseColor.rgb *= mix(1.0, grain * mix(0.90, 1.13, patches), trackSurface.z);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.49, 0.60, 0.72), wet * (0.72 + 0.28 * patches));
+      `).replace('#include <roughnessmap_fragment>', `
+        #include <roughnessmap_fragment>
+        roughnessFactor *= 1.0 - 0.83 * film;
+      `).replace('#include <opaque_fragment>', `
+        float glancing = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.8);
+        outgoingLight += vec3(0.20, 0.25, 0.31) * film * glancing * 0.37;
+        #include <opaque_fragment>
+      `);
+    };
+    return new Mesh(geometry, material);
   }
 }
 
@@ -83,7 +123,7 @@ function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: 
   }
 }
 
-export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
+export function buildTrackMeshes(track: CircuitTrack, night: boolean, wetness = { value: 0 }) {
   const group = new Group();
   const { centerline, left_boundary: left, right_boundary: right, stations_m, curvature_per_m } = track.geometry;
   const pit = track.pit_lane.centerline;
@@ -101,10 +141,10 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
   const inComplex = (index: number) => complex !== undefined
     && stations_m[index] >= complex.start_m && stations_m[index] < complex.end_m;
 
-  strip.ribbon(left, right, 0.022, (index) => index % 9 < 4 ? asphalt : asphaltVariation, undefined, roadElevation);
+  strip.ribbon(left, right, 0.022, (index) => index % 9 < 4 ? asphalt : asphaltVariation, undefined, roadElevation, true);
   if (pit.length > 1) {
     const [pitLeft, pitRight] = laneEdges(pit, track.pit_lane.width_m ?? 6);
-    strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, track.elevation?.pit_m);
+    strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, track.elevation?.pit_m, true);
   }
   for (const [side, sign] of [[left, 1], [right, -1]] as const) {
     const verge = offsetBoundary(centerline, side, 1.7);
@@ -117,7 +157,7 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
       const threshold = inComplex(index) ? 0.0038 : 0.009;
       return -sign * curvature_per_m[index] > threshold && clearOf(pit, x, y, 5)
         ? inComplex(index) ? pavedRunoff : runoff : undefined;
-    }, undefined, roadElevation);
+    }, undefined, roadElevation, true);
     strip.ribbon(side, offsetBoundary(centerline, side, -0.16), 0.046, () => paint, undefined, roadElevation);
     const kerb = offsetBoundary(centerline, side, 0.9);
     const wideKerb = offsetBoundary(centerline, side, 1.45);
@@ -128,7 +168,7 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
   }
   addGate(strip, track.control_line, true, roadHeight(track, track.control_line.s_m));
   if (track.start_line) addGate(strip, track.start_line, false, roadHeight(track, track.start_line.s_m));
-  group.add(strip.mesh());
+  group.add(strip.mesh(wetness));
 
   const rails = new MeshStrip();
   const railColor = new Color(night ? '#667385' : '#a9afa8');
