@@ -315,7 +315,7 @@ export class ReferenceDriver {
     const desiredOffset = (station: number) => clamp(weight * this.line.offset(station) + lane, -laneLimit, laneLimit);
     const lineError = projected.lateralError - desiredOffset(projected.station);
     const recovering = Math.abs(lineError) > (options ? 2.45 : 1.85)
-      || Math.abs(headingError) > 0.55 || Boolean(state.contact);
+      || Math.abs(headingError) > 0.55 || Boolean(state.contact) || (state.terrain?.outside ?? 0) > 0.1;
     this.stalledTime = speed < 0.4 && increment < 0.02 && (options?.limit ?? Infinity) > 2
       ? this.stalledTime + this.decisionSeconds : 0;
     const status: DriverStatus = this.stalledTime >= 2.5 ? 'blocked' : recovering ? 'recovering' : 'tracking';

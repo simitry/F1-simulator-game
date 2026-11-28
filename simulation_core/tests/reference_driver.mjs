@@ -10,7 +10,7 @@ import { NeuralRoute } from '../../frontend/src/physics/neuralRoute.ts';
 const root = new URL('../../', import.meta.url);
 const binary = await readFile(new URL('frontend/src/physics/generated/f1_engine.wasm', root));
 const module = await createModule({ wasmBinary: binary });
-assert.equal(module._f1_abi_version(), 7);
+assert.equal(module._f1_abi_version(), 8);
 
 function snapshot(handle) {
   const start = module._f1_snapshot(handle) / Float64Array.BYTES_PER_ELEMENT;
@@ -19,7 +19,9 @@ function snapshot(handle) {
   return {
     tick, time, x, y, heading, forward, lateral, drag, rolling, yawRate: values[7],
     throttle: values[8], brake: values[9], steering: values[10], tyres: values[71] ? { grip: values[77] } : undefined,
-    accelerationY: values[19], lateralTyreForce: values[22] * Math.sin(values[10]) + values[23] * Math.cos(values[10]) + values[24],
+    brakeForce: values[12], downforce: values[15], accelerationY: values[19],
+    terrain: { outside: values[84], grip: values[85] },
+    lateralTyreForce: values[22] * Math.sin(values[10]) + values[23] * Math.cos(values[10]) + values[24],
     frontAxle: values[25], rearAxle: values[26], contact: Boolean(values[28]), collisions: values[36],
   };
 }
@@ -36,7 +38,7 @@ function run(track, laps, displaced = false, neural) {
     const start = module._f1_track_buffer(handle, left_boundary.length, right_boundary.length) / Float64Array.BYTES_PER_ELEMENT;
     assert.ok(start);
     module.HEAPF64.set([...left_boundary, ...right_boundary].flat(), start);
-    assert.equal(module._f1_set_track(handle), 1);
+    assert.equal(module._f1_set_track(handle, 2), 1);
     const pilot = new ReferenceDriver(track, neural);
     const lapTimes = [];
     let brakes = false;
@@ -57,6 +59,7 @@ function run(track, laps, displaced = false, neural) {
       const input = pilot.drive(state);
       const { status, lateralError, laps: completed, lastLap } = pilot.telemetry;
       assert.equal(state.collisions, 0, `${track.name}, contact à ${state.time} s`);
+      assert.equal(state.terrain.outside, 0, `${track.name}, sortie de piste à ${state.time} s`);
       assert.notEqual(status, 'blocked', `${track.name}, pilote bloqué à ${state.time} s`);
       if (displaced && state.time < 5 && status === 'tracking'
         && Math.abs(lateralError - racingLine(track).offset(pilot.telemetry.station)) < 0.25) recovered = true;
@@ -125,14 +128,14 @@ async function readTrack(circuit) {
 function jeddahManualCorner(track) {
   // Entrée et sortie de T1 sur la géométrie partagée de Jeddah, en mètres depuis la ligne de contrôle.
   const pose = gridPose(track, 411, 0);
-  const car = module._f1_create_experiment(pose.x, pose.y, pose.heading, 60 / 3.6, 798, 550000, 1.65, 120);
+  const car = module._f1_create_experiment(pose.x, pose.y, pose.heading, 60 / 3.6, 798, 550000, 1, 120);
   const weather = module._f1_weather_create(1, 0, 2024, 0);
   assert.ok(car && weather);
   try {
     const { left_boundary, right_boundary } = track.geometry;
     const start = module._f1_track_buffer(car, left_boundary.length, right_boundary.length) / 8;
     module.HEAPF64.set([...left_boundary, ...right_boundary].flat(), start);
-    assert.equal(module._f1_set_track(car, 0), 1);
+    assert.equal(module._f1_set_track(car, 2), 1);
     assert.equal(module._f1_weather_apply(weather, car, 0), 1);
     let station = 411;
     let minimum = Infinity;
@@ -140,6 +143,7 @@ function jeddahManualCorner(track) {
     for (let tick = 0; tick < 600 && station < 468; tick++) {
       const frame = snapshot(car);
       assert.equal(frame.collisions, 0, 'Contact au premier virage de Jeddah');
+      assert.equal(frame.terrain.outside, 0, 'Sortie de piste au premier virage de Jeddah');
       station = projectPosition(track, frame.x, frame.y, station).station;
       const speed = Math.hypot(frame.forward, frame.lateral);
       if (station >= 435 && station <= 455) {
@@ -157,6 +161,32 @@ function jeddahManualCorner(track) {
     assert.ok(station >= 468 && minimum >= 55 && minimum <= 61 && fullSteering > 0.20,
       'Le clavier doit passer T1 à environ 60 km/h avec une marge de braquage');
     console.log(`Jeddah T1 au clavier · minimum ${minimum.toFixed(1)} km/h · braquage ${fullSteering.toFixed(3)} rad · 0 contact`);
+  } finally {
+    module._f1_weather_destroy(weather);
+    module._f1_destroy(car);
+  }
+}
+
+function manualBrakeDistance(rain) {
+  const car = module._f1_create_experiment(0, 0, 0, 200 / 3.6, 798, 550000, 1, 120);
+  const weather = module._f1_weather_create(1, 4, 2024, rain);
+  assert.ok(car && weather);
+  const keys = new Set(['ArrowDown']);
+  try {
+    assert.equal(module._f1_weather_apply(weather, car, 0), 1);
+    const first = manualControls(snapshot(car), keys);
+    assert.ok(first.brake > 0 && first.brake < 0.15 && first.throttle === 0);
+    let previousForce = 0;
+    for (let tick = 0; tick < 600; tick++) {
+      const frame = snapshot(car);
+      if (frame.forward <= 80 / 3.6) return frame.x;
+      const input = manualControls(frame, keys);
+      assert.equal(input.steering, 0);
+      if (tick < 4) assert.ok(frame.brakeForce >= previousForce, 'La pression doit monter progressivement');
+      previousForce = frame.brakeForce;
+      assert.equal(module._f1_step(car, input.throttle, input.brake, input.steering), 1);
+    }
+    throw new Error('Le freinage clavier doit atteindre 80 km/h.');
   } finally {
     module._f1_weather_destroy(weather);
     module._f1_destroy(car);
@@ -211,4 +241,8 @@ if (process.argv.includes('--neural') || compareIndex >= 0) {
     if (circuit === 'monza') run(track, 1, true);
     if (circuit === 'jeddah') jeddahManualCorner(track);
   }
+  const dry = manualBrakeDistance(0);
+  const wet = manualBrakeDistance(0.90);
+  assert.ok(dry > 55 && dry < 105 && wet > dry * 1.18 && wet < 200);
+  console.log(`Freinage clavier de 200 à 80 km/h · ${dry.toFixed(1)} m sur sec · ${wet.toFixed(1)} m sous forte pluie, pneus Medium`);
 }

@@ -5,15 +5,17 @@ import type { DriverInput, ExperimentVehicle, PhysicsModule, VehiclePose, Vehicl
 import type { WeatherSnapshot } from './weatherTypes';
 import { RoadProfile } from './roadProfile';
 
-const SNAPSHOT_SIZE = 84;
+const SNAPSHOT_SIZE = 86;
 const RAY_OFFSET = 37;
 const RACE_OFFSET = 61;
 let runtime: Promise<PhysicsModule> | undefined;
+const trackLayouts = { walls: 0, pit: 1, runoff: 2 } as const;
+type TrackLayout = keyof typeof trackLayouts;
 
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 7 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 8 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -35,10 +37,10 @@ export class WasmEngine {
     if (!this.handle) throw new Error('Le moteur a rejeté la pose initiale.');
   }
 
-  static async create(pose: VehiclePose, track: CircuitTrack, settings?: ExperimentVehicle): Promise<WasmEngine> {
+  static async create(pose: VehiclePose, track: CircuitTrack, settings?: ExperimentVehicle, layout: TrackLayout = 'runoff'): Promise<WasmEngine> {
     const engine = new WasmEngine(await loadRuntime(), pose, settings);
     try {
-      engine.loadTrack(track.geometry);
+      engine.loadTrack(track.geometry, layout);
       if (track.elevation) engine.road = new RoadProfile(track, settings?.station);
       engine.updateRoad(pose);
       return engine;
@@ -48,7 +50,7 @@ export class WasmEngine {
     }
   }
 
-  loadTrack({ left_boundary, right_boundary }: Pick<CircuitTrack['geometry'], 'left_boundary' | 'right_boundary'>, open = false) {
+  loadTrack({ left_boundary, right_boundary }: Pick<CircuitTrack['geometry'], 'left_boundary' | 'right_boundary'>, layout: TrackLayout = 'runoff') {
     const buffer = this.module._f1_track_buffer(this.handle, left_boundary.length, right_boundary.length);
     if (!buffer) throw new Error('Les limites de piste n’ont pas pu être chargées.');
     const heap = this.module.HEAPF64;
@@ -59,7 +61,7 @@ export class WasmEngine {
         heap[index++] = y;
       }
     }
-    if (!this.module._f1_set_track(this.handle, Number(open))) throw new Error('Géométrie des limites invalide.');
+    if (!this.module._f1_set_track(this.handle, trackLayouts[layout])) throw new Error('Géométrie des limites invalide.');
   }
 
   dispose() {
@@ -146,13 +148,14 @@ export class WasmEngine {
     const [contactOpponent, vehicleContactCount] = values.subarray(RACE_OFFSET);
     const [surface, water, compound, temperature, wear, age, grip, slip] = values.subarray(71);
     const [elevation, gradeX, gradeY, roadForceX, roadForceY] = values.subarray(79);
+    const [outside, groundGrip] = values.subarray(84);
     const tyres = surface ? { water, compound, temperature, wear, age, grip, slip } : undefined;
     const contact = hit ? { x: contactX, y: contactY, normalX, normalY, penetration, impulseX, impulseY,
       opponent: contactOpponent < 0 ? undefined : contactOpponent } : undefined;
     return { tick, time, x, y, heading, forward, lateral, yawRate, throttle, brake, steering,
       driveForce, brakeForce, drag, rolling, downforce, forceX, forceY, accelerationX, accelerationY,
       dragY, rollingY, frontTyreX, frontTyreY, rearTyreY, frontAxle, rearAxle, collisionRadius, collisionCount,
-      vehicleContactCount, contact, rays, tyres,
+      vehicleContactCount, contact, rays, tyres, terrain: { outside, grip: groundGrip },
       road: this.road ? { elevation, gradeX, gradeY, forceX: roadForceX, forceY: roadForceY } : undefined };
   }
 }

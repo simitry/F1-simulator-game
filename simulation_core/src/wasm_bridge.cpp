@@ -10,11 +10,11 @@
 
 namespace {
 
-constexpr int abi_version = 7;
+constexpr int abi_version = 8;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
-constexpr std::size_t snapshot_size = tyre_offset + 13;
+constexpr std::size_t snapshot_size = tyre_offset + 15;
 
 f1::VehicleState pose(double x, double y, double heading)
 {
@@ -81,9 +81,9 @@ double* f1_track_buffer(Context* context, unsigned int left, unsigned int right)
     }
 }
 
-int f1_set_track(Context* context, int open)
+int f1_set_track(Context* context, int layout)
 {
-    if (!context || context->track_points.empty()) return 0;
+    if (!context || context->track_points.empty() || layout < 0 || layout > 2) return 0;
     try {
         const auto count = context->track_points.size() / 2;
         std::vector<f1::Vec2> left;
@@ -94,7 +94,8 @@ int f1_set_track(Context* context, int open)
             auto& border = index < context->left_count ? left : right;
             border.push_back({context->track_points[2 * index], context->track_points[2 * index + 1]});
         }
-        context->engine.set_track(f1::TrackLimits(left, right, !open));
+        context->engine.set_track(f1::TrackLimits(left, right, layout != 1),
+            layout == 2 ? f1::TrackBoundary::runoff : f1::TrackBoundary::walls);
         std::vector<double>().swap(context->track_points);
         return 1;
     } catch (...) {
@@ -314,7 +315,9 @@ const double* f1_snapshot(Context* context)
     context->values[offset++] = sample.road.gradient.x;
     context->values[offset++] = sample.road.gradient.y;
     context->values[offset++] = forces.gravity_body_n.x;
-    context->values[offset] = forces.gravity_body_n.y;
+    context->values[offset++] = forces.gravity_body_n.y;
+    context->values[offset++] = sample.terrain.outside_m;
+    context->values[offset] = sample.terrain.grip_ratio;
     return context->values.data();
 }
 

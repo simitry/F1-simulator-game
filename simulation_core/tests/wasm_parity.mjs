@@ -9,8 +9,8 @@ assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exéc
 
 const wasmBinary = await readFile(new URL('../../frontend/src/physics/generated/f1_engine.wasm', import.meta.url));
 const engine = await createModule({ wasmBinary });
-assert.equal(engine._f1_abi_version(), 7);
-assert.equal(engine._f1_snapshot_size(), 84);
+assert.equal(engine._f1_abi_version(), 8);
+assert.equal(engine._f1_snapshot_size(), 86);
 assert.equal(engine._f1_create(NaN, 0, 0), 0);
 
 const pose = [123.4, -520.5, 0.6];
@@ -71,6 +71,15 @@ try {
   assert.equal(engine._f1_reset(otherCar, 0, 0, Math.PI / 2), 1);
   assert.equal(snapshot(otherCar)[36], 0);
   assert.equal(snapshot(otherCar)[38], 6);
+  const runoff = engine._f1_track_buffer(otherCar, 5, 5) / Float64Array.BYTES_PER_ELEMENT;
+  engine.HEAPF64.set(bounds.flat(), runoff);
+  assert.equal(engine._f1_set_track(otherCar, 2), 1);
+  for (let tick = 0; tick < 120 && snapshot(otherCar)[84] < 1; tick++) {
+    assert.equal(engine._f1_step(otherCar, 1, 0, 0), 1);
+  }
+  const offTrack = snapshot(otherCar);
+  assert.ok(offTrack[3] > 7 && offTrack[5] > 7 && offTrack[84] > 1 && offTrack[85] < 1);
+  assert.equal(offTrack[36], 0);
   assert.equal(engine._f1_set_road(car, 412, -0.17, 0), 1);
   assert.equal(engine._f1_step(car, 0, 0, 0), 1);
   assert.equal(snapshot(car)[79], 412);
@@ -99,4 +108,4 @@ try {
 }
 
 console.log(`${trace.length} instantanés comparés sur ${snapshotColumns.length} champs. Écart absolu maximal ${maximumError}.`);
-console.log('Transfert des bords, rayons et réponse du collider WebAssembly vérifiés.');
+console.log('Transfert des bords, rayons, dégagement franchissable et réponse du collider WebAssembly vérifiés.');

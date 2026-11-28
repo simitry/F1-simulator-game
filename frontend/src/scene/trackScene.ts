@@ -1,6 +1,6 @@
 import {
   BackSide, Color, DirectionalLight, Fog, HemisphereLight, InstancedMesh, Line, Mesh, PointLight, Scene,
-  ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type BufferGeometry, type Material,
+  ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
@@ -110,13 +110,16 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   }
 
   let lampPositions: Vector3[];
+  let barriers: Object3D | undefined;
   try {
     sunlight.position.set(-140, 220, -335);
     const ambient = new HemisphereLight(night ? '#98aacc' : '#e3f4ff', night ? '#6f7791' : '#a19475', night ? 1.45 : 2.0);
     scene.add(sky, car.root, debug.lines, spray.points, sunlight, ambient, ...lights);
     const scenery = buildScenery(track, night);
     lampPositions = scenery.lampPositions;
-    scene.add(buildTrackMeshes(track, night), scenery.group);
+    const trackMeshes = buildTrackMeshes(track, night);
+    barriers = trackMeshes.getObjectByName('track-barriers');
+    scene.add(trackMeshes, scenery.group);
     if (stoppedCar) scene.add(stoppedCar.root);
   } catch (error) {
     dispose();
@@ -134,8 +137,9 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       spray.resize(canvas.height);
     },
     draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView,
-      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot) {
+      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot, solidBoundary = false) {
       let subject = car;
+      if (barriers) barriers.visible = solidBoundary;
       car.root.visible = !race;
       for (const model of fleet.values()) model.root.visible = Boolean(race);
       if (race) {
@@ -181,6 +185,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       canvas.dataset.sprayParticles = String(spray.update(race ? race.entries.map((entry) => entry.frame) : [snapshot]));
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);
+      canvas.dataset.boundary = solidBoundary ? 'barriers' : 'runoff';
       canvas.dataset.cars = race ? String(race.entries.length) : obstacle ? '2' : '1';
       if (snapshot.road) canvas.dataset.elevation = String(snapshot.road.elevation);
     },

@@ -11,7 +11,7 @@ export interface PhysicsModule {
   _f1_step(handle: number, throttle: number, brake: number, steering: number): number;
   _f1_snapshot(handle: number): number;
   _f1_track_buffer(handle: number, leftCount: number, rightCount: number): number;
-  _f1_set_track(handle: number, open: number): number;
+  _f1_set_track(handle: number, layout: number): number;
   _f1_group_commands(first: number): number;
   _f1_group_step(first: number, second: number, third: number, fourth: number): number;
   _f1_weather_create(cells: number, mode: number, seed: number, rain: number): number;
@@ -95,5 +95,6 @@ export interface VehicleSnapshot extends VehiclePose, DriverInput {
   tyres?: TyreSnapshot;
   road?: { elevation: number; gradeX: number; gradeY: number; forceX: number; forceY: number };
   contact?: TrackContact;
+  terrain?: { outside: number; grip: number };
   rays: TrackRay[];
 }

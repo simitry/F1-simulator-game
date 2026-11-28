@@ -67,6 +67,30 @@ void collisions()
         && car.snapshot().state.position_m.y <= 3.5, "Un contact rasant conserve du mouvement tangent à la paroi.");
 }
 
+void runoff()
+{
+    const f1::TrackLimits limits(outer, inner);
+    require(near(limits.outside_distance({0, 0}), 0) && near(limits.outside_distance({0, 8}), 2)
+        && near(limits.outside_distance({-24, 0}), 4) && near(limits.outside_distance({500, 500}), 8),
+        "Distance au bord dans le dégagement intérieur et extérieur.");
+    f1::SimulationEngine car({}, {{0, 0}, pi / 2, 23, 0, 0});
+    car.set_track(limits, f1::TrackBoundary::runoff);
+    require(car.snapshot().rays[0].hit && near(car.snapshot().rays[0].distance_m, 6), "Le capteur voit la ligne franchissable.");
+    bool crossed = false;
+    for (int step = 0; step < 120 && car.snapshot().state.position_m.y < 25; ++step) {
+        car.step({0.3, 0, 0});
+        const auto& frame = car.snapshot();
+        require(!frame.contact && frame.collision_count == 0 && frame.state.forward_mps > 15,
+            "Une ligne blanche se franchit sans choc ni immobilisation.");
+        if (frame.terrain.outside_m > 6) {
+            require(near(frame.terrain.grip_ratio, 0.52) && near(frame.terrain.rolling_multiplier, 6), "Forces de dégagement meuble.");
+            crossed = true;
+        }
+    }
+    require(crossed && car.snapshot().state.position_m.y >= 25 && near(car.snapshot().terrain.grip_ratio, 1),
+        "Retour à l’adhérence normale après réentrée.");
+}
+
 void corner_occlusion()
 {
     const f1::TrackLimits bend({{-30, 6}, {24, 6}, {24, 45}}, {{-30, -6}, {36, -6}, {36, 45}}, false);
@@ -98,6 +122,7 @@ int main()
     try {
         sensors();
         collisions();
+        runoff();
         corner_occlusion();
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';

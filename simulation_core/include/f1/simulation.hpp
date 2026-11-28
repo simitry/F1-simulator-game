@@ -67,6 +67,14 @@ struct RoadReading {
     Vec2 gradient;
 };
 
+enum class TrackBoundary { walls, runoff };
+
+struct TerrainReading {
+    double outside_m = 0;
+    double grip_ratio = 1;
+    double rolling_multiplier = 1;
+};
+
 struct SimulationSnapshot {
     std::uint64_t tick = 0;
     double time_s = 0.0;
@@ -82,6 +90,7 @@ struct SimulationSnapshot {
     TyreState tyre;
     double grip_ratio = 1;
     RoadReading road;
+    TerrainReading terrain;
 };
 
 class SimulationEngine {
@@ -95,7 +104,7 @@ public:
     const SimulationSnapshot& snapshot() const noexcept { return snapshot_; }
 
     void reset(VehicleState initial_state = {});
-    void set_track(TrackLimits limits);
+    void set_track(TrackLimits limits, TrackBoundary boundary = TrackBoundary::walls);
     void set_surface(std::optional<SurfaceReading> conditions);
     void set_road(RoadReading road);
     void set_compound(Compound compound);
@@ -105,9 +114,11 @@ public:
     static void step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count);
 
 private:
+    TerrainReading terrain_at(Vec2 position) const;
     VehicleConfig config_;
     SimulationSnapshot snapshot_;
     TrackLimits limits_;
+    TrackBoundary boundary_ = TrackBoundary::walls;
     std::optional<SurfaceReading> surface_;
     TyreModel tyre_;
     RoadReading road_;

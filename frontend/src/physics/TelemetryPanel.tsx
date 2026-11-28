@@ -14,6 +14,7 @@ const metrics = {
   tyre_wear_fraction: ['Usure des pneus', '%', 100, 0], water_fraction: ['Eau sous la voiture', '%', 100, 0],
   rain_fraction: ['Pluie moyenne', '%', 100, 0], humidity_fraction: ['Humidité de l’air', '%', 100, 0],
   last_lap_s: ['Dernier tour', 's', 1, 0], gap_m: ['Écart au leader', 'm', 1, 0], inference_batch_ms: ['Inférence ONNX par lot', 'ms', 1, 0],
+  off_track_m_capped: ['Distance hors piste plafonnée', 'm', 1, 0], ground_grip_ratio: ['Adhérence relative du sol', '%', 100, 0],
 } as const;
 type Metric = keyof typeof metrics;
 type Slot = { x: number; y: number; station: number } | null;

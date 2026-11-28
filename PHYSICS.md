@@ -69,9 +69,17 @@ Au premier contact du pas avec un bord, le véhicule revient à sa dernière pos
 
 Huit rayons partent du centre à `0°, ±15°, ±45°, ±90°, 180°` par rapport au cap. Leur distance est celle de la première intersection avec un bord à 120 m ou moins. Quand un rayon atteint sa portée sans rencontrer de bord, l’instantané indique une distance de 120 m et un état libre.
 
+## Dégagement en conduite et en course
+
+Le moteur utilise la parité des intersections avec les deux anneaux pour déterminer si le centre de la monoplace est sur l’asphalte. Hors piste, `d` est la distance métrique au segment de bord le plus proche, plafonnée à 8 m. Les lignes restent détectables par les rayons. La pose et les vitesses continuent d’évoluer à 60 Hz quand le centre les franchit. Les exercices de choc et d’évitement utilisent la réponse de barrière décrite ci-dessus.
+
+Le dégagement est une estimation à partir des bords OSM 2024. En définissant `s(x) = t²(3 − 2t)` avec `t = clamp(x, 0, 1)`, le moteur multiplie l’adhérence des pneus par `1 − 0,10 s(d / 1,5) − 0,38 s((d − 2) / 4)` et le roulement par `1 + 0,30 s(d / 1,5) + 4,70 s((d − 2) / 4)`. Une bande proche du bord garde davantage d’adhérence que le terrain meuble. Ces coefficients sont simulés et la nature exacte de l’herbe et du gravier varie selon les portions réelles.
+
 ## Pilotage au clavier
 
-Le clavier borne la consigne de braquage à `min(0,42, atan(A · g_rel · (empattement + 0,00050 · V²) / max(1, V²)))` en radians. `A` diminue de 20 à 11,5 m/s² entre 16 et 30 m/s. La consigne varie de 0,045 rad au plus par pas à 60 Hz. La montée des pédales est progressive. Gaz et frein s’allègent en fonction de `|rV|`, de la vitesse latérale et de l’adhérence de la gomme pour laisser une réserve aux forces de braquage. Le moteur applique le cercle de friction aux forces résultantes.
+Le clavier borne la consigne de braquage à `min(0,42, atan(A · g_rel · (empattement + 0,00050 · V²) / max(1, V²)))` en radians. `g_rel` associe l’adhérence relative du sol à celle de la gomme, bornée à 1. `A` diminue de 21 à 11,5 m/s² entre 16 et 30 m/s. Le filtre de braquage réagit plus vite à basse vitesse et la variation reste bornée à 0,05 rad par pas.
+
+La pression de freinage vise `0,96 μ N √(1 − l²) / 30 000`, plafonnée à 1. `μ = 1,65 · g_rel` et `N = 798 · g + appui` est la charge normale estimée. `l` est la part de capacité latérale déjà engagée d’après `max(|rV|, |a_y|)`, bornée à 0,94. Une demande de braquage réserve au moins 0,35 de capacité latérale. La pression monte de 0,105 par pas au plus et revient progressivement à zéro après relâchement. Le C++ applique ensuite son propre cercle de friction par essieu. [Aides au pilotage dans F1 25](https://www.ea.com/able/resources/f1-25) · [Comportement hors piste de F1 25](https://www.ea.com/games/f1/f1-25/news/f1-25-advancements-deep-dive)
 
 ## Contacts en course
 
@@ -83,7 +91,7 @@ Le pilote de référence suit une trajectoire estimée propre à chaque circuit 
 
 La cible est située entre 6,2 et 28 m en aval. Dans le repère centré sur l’essieu arrière, ses coordonnées `(x, y)` donnent la courbure de visée `κ = 2y / (x² + y²)`. La commande ajoute un amortissement de lacet à `atan((empattement + 0,00068 · V²) · κ)`. L’amortissement vaut `0,10 · (V · κ − r)` pour le suivi de trajectoire en piste. [Rapport Pure Pursuit de R. Craig Coulter, Carnegie Mellon](https://publications.ri.cmu.edu/implementation-of-the-pure-pursuit-path-tracking-algorithm)
 
-La vitesse maximale au virage approxime `sqrt(13,8 · g_rel / max(0,0001, |κ_ligne| − 0,0022 · g_rel))` et se borne entre 5 et 94 m/s. Le calcul assure `v_amont² ≤ v_aval² + 2 · 12 · g_rel · distance`. Le PID module les pédales. Un écart à la trajectoire de 1,85 m en solo ou 2,45 m en course, un écart de cap de 0,55 rad ou un contact engage la récupération à 7 m/s au plus. L’immobilisation du pilote est déclarée après 2,5 s sans progrès à très basse vitesse hors limitation de trafic.
+La vitesse maximale au virage approxime `sqrt(13,8 · g_rel / max(0,0001, |κ_ligne| − 0,0022 · g_rel))` et se borne entre 5 et 94 m/s. Le calcul assure `v_amont² ≤ v_aval² + 2 · 12 · g_rel · distance`. Le PID module les pédales. Un écart à la trajectoire de 1,85 m en solo ou 2,45 m en course, un écart de cap de 0,55 rad, un contact ou une sortie de plus de 0,10 m engage la récupération à 7 m/s au plus. L’immobilisation du pilote est déclarée après 2,5 s sans progrès à très basse vitesse hors limitation de trafic.
 
 ## Allure issue des modèles neuronaux
 

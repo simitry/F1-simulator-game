@@ -21,6 +21,7 @@ Vec2 advance(Vec2 start, Vec2 direction, double distance)
 } // namespace
 
 TrackLimits::TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed)
+    : closed_(closed)
 {
     edges_.reserve(left.size() + right.size());
     for (const auto* loop : {&left, &right}) {
@@ -84,6 +85,27 @@ std::array<TrackRay, TrackLimits::ray_count> TrackLimits::sense(Vec2 position, d
         }
     }
     return rays;
+}
+
+double TrackLimits::outside_distance(Vec2 position) const
+{
+    if (!closed_) return 0;
+    bool inside = false;
+    double nearest = terrain_range_m * terrain_range_m;
+    const auto start = std::lower_bound(edges_.begin(), edges_.end(), position.x - terrain_range_m - max_width_,
+        [](const Edge& edge, double x) { return edge.low.x < x; });
+    for (auto i = start; i != edges_.end() && i->low.x <= position.x + terrain_range_m; ++i) {
+        const auto& edge = *i;
+        if (edge.low.x <= position.x && position.x < edge.high.x) {
+            const double crossing_y = edge.start.y + edge.delta.y * (position.x - edge.start.x) / edge.delta.x;
+            if (crossing_y > position.y) inside = !inside;
+        }
+        if (!edge.overlaps(position, position, terrain_range_m)) continue;
+        const double along = std::clamp(dot(difference(position, edge.start), edge.delta) / dot(edge.delta, edge.delta), 0.0, 1.0);
+        const auto offset = difference(position, advance(edge.start, edge.delta, along));
+        nearest = std::min(nearest, dot(offset, offset));
+    }
+    return inside ? 0 : std::sqrt(nearest);
 }
 
 std::optional<TrackContact> TrackLimits::contact(Vec2 from, Vec2 to, double radius_m) const

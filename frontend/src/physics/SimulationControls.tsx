@@ -109,10 +109,11 @@ export function SimulationControls({
         </p>
       )}
       {snapshot && (
-        <dl className="simulation-readout" data-tick={snapshot.tick} data-forward={snapshot.forward}>
+        <dl className="simulation-readout" data-tick={snapshot.tick} data-forward={snapshot.forward} data-outside={snapshot.terrain?.outside ?? 0}>
           <dt>Vitesse</dt><dd>{format.format(speed ?? 0)} km/h</dd>
           <dt>Temps simulé</dt><dd>{format.format(snapshot.time)} s</dd>
           <dt>Pas physique</dt><dd>{snapshot.tick.toLocaleString('fr-FR')}</dd>
+          {(snapshot.terrain?.outside ?? 0) > 0.1 && <><dt>Surface</dt><dd>Hors piste</dd></>}
         </dl>
       )}
       {reference && mode !== 'exercise' && (!sandbox || simulation.race?.laps === 2) && (

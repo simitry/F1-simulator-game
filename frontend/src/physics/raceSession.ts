@@ -190,7 +190,7 @@ export class RaceSession {
           limit: Math.min(this.targets[index].limit, Math.sqrt(17 ** 2 + 2 * 3.2 * remaining)) });
       }
       if (remaining > this.track.length_m - 20 || remaining <= 3) {
-        machine.loadTrack(this.pit, true);
+        machine.loadTrack(this.pit, 'pit');
         visit.status = 'Voie des stands';
         this.log(index, visit.status, visit.compound);
       } else {

@@ -101,6 +101,10 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
             <dt>Pas avec contact</dt><dd>{format(vehicle.collisionCount)}</dd>
             <dt>Contacts entre voitures</dt><dd>{format(vehicle.vehicleContactCount)}</dd>
             <dt>Contact à ce pas</dt><dd data-contact={Boolean(vehicle.contact)}>{vehicle.contact ? 'Actif' : 'Aucun'}</dd>
+            {(vehicle.terrain?.outside ?? 0) > 0.1 && vehicle.terrain && <>
+              <dt>Écart au bord plafonné</dt><dd>{format(vehicle.terrain.outside)} m</dd>
+              <dt>Adhérence relative du sol</dt><dd>{format(vehicle.terrain.grip * 100)} %</dd>
+            </>}
             {vehicle.contact && (
               <>
                 <dt>Point E / N</dt><dd>{format(vehicle.contact.x)} / {format(vehicle.contact.y)} m</dd>

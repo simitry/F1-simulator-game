@@ -13,7 +13,7 @@ export type RunSetup = { mode: string; weather?: WeatherSetup; scenario?: Sandbo
 export const columns = ['tick', 'time_s', 'station_estimated_m', 'east_m', 'north_m', 'speed_mps', 'throttle_fraction', 'brake_fraction',
   'steering_rad', 'rpm_estimated', 'gear_estimated', 'acceleration_x_mps2', 'acceleration_y_mps2', 'force_x_n', 'force_y_n',
   'water_fraction', 'rain_fraction', 'humidity_fraction', 'grip_ratio', 'tyre_compound', 'tyre_temperature_c', 'tyre_wear_fraction',
-  'lap', 'last_lap_s', 'gap_m', 'contacts', 'inference_batch_ms'] as const;
+  'lap', 'last_lap_s', 'gap_m', 'contacts', 'inference_batch_ms', 'off_track_m_capped', 'ground_grip_ratio'] as const;
 export const channel = Object.fromEntries(columns.map((name, index) => [name, index])) as Record<typeof columns[number], number>;
 export type Sample = (number | null)[];
 
@@ -76,11 +76,11 @@ export class TelemetryRecorder {
     }
     const { gear, rpm } = estimatedTransmission(frame.forward, frame.throttle);
     buffer.write([frame.tick, frame.time, station, frame.x, frame.y, Math.hypot(frame.forward, frame.lateral), frame.throttle,
-      frame.brake, frame.steering, rpm, gear === 'N' ? 0 : Number(gear), frame.accelerationX, frame.accelerationY,
+      frame.brake, frame.steering, rpm, gear === 'R' ? -1 : gear === 'N' ? 0 : Number(gear), frame.accelerationX, frame.accelerationY,
       frame.forceX, frame.forceY, frame.tyres?.water ?? null, weather?.rain ?? null, weather?.humidity ?? null,
       frame.tyres?.grip ?? null, frame.tyres?.compound ?? null, frame.tyres?.temperature ?? null, frame.tyres?.wear ?? null,
       guide ? guide.laps + 1 : null, guide?.lastLap ?? null, race?.gap ?? null, frame.collisionCount,
-      guide?.neural?.inference.inferenceMs ?? null], this.capacity);
+      guide?.neural?.inference.inferenceMs ?? null, frame.terrain?.outside ?? null, frame.terrain?.grip ?? null], this.capacity);
   }
 }
 

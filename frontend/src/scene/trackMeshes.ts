@@ -151,6 +151,8 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean) {
         (index) => clear(index) ? seam : undefined);
     }
   }
-  group.add(rails.mesh());
+  const barriers = rails.mesh();
+  barriers.name = 'track-barriers';
+  group.add(barriers);
   return group;
 }

@@ -40,11 +40,11 @@ export class JeddahExercise {
     const station = setup?.station ?? START;
     const parkedAt = setup?.obstacle ?? OBSTACLE;
     const car = await WasmEngine.create(gridPose(track, station - start, setup?.lane ?? 0), track,
-      setup && experimentVehicle(setup, station));
+      setup && experimentVehicle(setup, station), 'walls');
     let obstacle: WasmEngine | undefined;
     try {
       obstacle = await WasmEngine.create(gridPose(track, parkedAt - start, -1.15), track,
-        setup && experimentVehicle(setup, parkedAt, true));
+        setup && experimentVehicle(setup, parkedAt, true), 'walls');
       return new JeddahExercise(track, car, obstacle, setup);
     } catch (error) {
       obstacle?.dispose();

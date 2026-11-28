@@ -36,7 +36,7 @@ export class SandboxSession {
     try {
       if (setup.circuit === 'monza') {
         const distance = setup.station - (track.start_line ?? track.control_line).s_m;
-        const car = await WasmEngine.create(gridPose(track, distance, setup.lane), track, experimentVehicle(setup, setup.station));
+        const car = await WasmEngine.create(gridPose(track, distance, setup.lane), track, experimentVehicle(setup, setup.station), 'walls');
         experiment = { kind: 'brake', car };
         weather.prepare([car]);
         return new SandboxSession(track, setup, weather, experiment, car.snapshot());

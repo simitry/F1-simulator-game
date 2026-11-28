@@ -40,11 +40,15 @@ try {
     const start = engine._f1_snapshot(grid[index]) / 8;
     return Array.from(engine.HEAPF64.subarray(start, start + engine._f1_snapshot_size()));
   }
+  let sharedFields;
   if (baseline) {
-    for (let index = 0; index < 4; index++) assert.deepEqual(snapshot(versions[0], index), snapshot(versions[1], index));
+    sharedFields = Math.min(...versions.map(({ engine }) => engine._f1_snapshot_size()));
+    for (let index = 0; index < 4; index++) {
+      assert.deepEqual(snapshot(versions[0], index).slice(0, sharedFields), snapshot(versions[1], index).slice(0, sharedFields));
+    }
   }
   const medians = versions.map(({ times }) => times.sort((a, b) => a - b)[3]);
-  if (baseline) console.log(`Référence ${medians[0].toFixed(1)} ms · gain ×${(medians[0] / medians[1]).toFixed(2)} · instantanés identiques.`);
+  if (baseline) console.log(`Référence ${medians[0].toFixed(1)} ms · gain ×${(medians[0] / medians[1]).toFixed(2)} · ${sharedFields} champs communs identiques.`);
   console.log(`Moteur courant · ${medians.at(-1).toFixed(1)} ms pour 6 000 pas en groupe à Jeddah.`);
 } finally {
   for (const { engine, grid } of versions) grid.forEach((handle) => engine._f1_destroy(handle));

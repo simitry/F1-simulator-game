@@ -30,6 +30,7 @@ struct TrackContact {
 class TrackLimits {
 public:
     static constexpr double ray_range_m = 120.0;
+    static constexpr double terrain_range_m = 8.0;
     static constexpr int ray_count = 8;
 
     TrackLimits() = default;
@@ -37,6 +38,7 @@ public:
 
     std::array<TrackRay, ray_count> sense(Vec2 position, double heading_rad, double range = ray_range_m) const;
     std::optional<TrackContact> contact(Vec2 from, Vec2 to, double radius_m) const;
+    double outside_distance(Vec2 position) const;
 
 private:
     struct Edge {
@@ -51,6 +53,7 @@ private:
     };
     std::vector<Edge> edges_;
     double max_width_ = 0;
+    bool closed_ = false;
 };
 
 } // namespace f1
