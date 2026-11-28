@@ -10,10 +10,12 @@ import { RaceStandings } from './physics/RaceStandings';
 import { StrategyPanel } from './physics/StrategyPanel';
 import { SimulationControls } from './physics/SimulationControls';
 import { PerceptionPanel } from './physics/PerceptionPanel';
+import { SandboxPanel } from './physics/SandboxPanel';
 import { useSimulation } from './physics/useSimulation';
 import { WeatherControls, WeatherDiagnostics } from './physics/WeatherPanel';
 import type { CircuitCamera } from './scene/cameraViews';
 import { CircuitSceneView } from './scene/CircuitSceneView';
+import type { GraphicsQuality } from './scene/cameraViews';
 
 const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 5;
@@ -22,8 +24,9 @@ const cameras: [CircuitCamera, string][] = [
   ['map', 'Carte 2D'], ['follow', 'Suivi 2D'], ['cockpit', 'Cockpit'], ['chase', 'Poursuite'], ['aerial', 'Aérienne'],
 ];
 const ProfileComparison = lazy(() => import('./physics/ProfileComparison'));
+const TelemetryPanel = lazy(() => import('./physics/TelemetryPanel'));
 
-export function CircuitView({ track, audio }: { track: CircuitTrack; audio: RaceAudio }) {
+export function CircuitView({ track, audio, sandbox = false }: { track: CircuitTrack; audio: RaceAudio; sandbox?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<HTMLElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; pan: [number, number] }>(null);
@@ -34,6 +37,9 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const [showPit, setShowPit] = useState(true);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showComparison, setShowComparison] = useState(false);
+  const [showTelemetry, setShowTelemetry] = useState(false);
+  const [marker, setMarker] = useState<number>();
+  const [quality, setQuality] = useState<GraphicsQuality>('medium');
   const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
   const [vectorScale, setVectorScale] = useState(1);
   const simulation = useSimulation(track, audio.observe);
@@ -45,8 +51,8 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
 
   useEffect(() => () => resetAudio(), [resetAudio]);
   useEffect(() => {
-    syncAudio(snapshot, simulation.playing, camera);
-  }, [snapshot, simulation.playing, camera, syncAudio, audio.status]);
+    syncAudio(snapshot, simulation.playing && !simulation.headless, camera);
+  }, [snapshot, simulation.playing, simulation.headless, camera, syncAudio, audio.status]);
 
   function focusViewport() {
     viewportRef.current?.querySelector('canvas')?.focus({ preventScroll: true });
@@ -64,7 +70,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
-      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle,
+      zoom, pan, showCenter, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle, marker,
     });
   });
 
@@ -78,7 +84,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
 
   useEffect(() => {
     renderMap();
-  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics, race, weather, obstacle]);
+  }, [track, camera, zoom, pan, showCenter, showPit, snapshot, diagnostics, race, weather, obstacle, marker]);
 
   useEffect(() => {
     if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
@@ -105,6 +111,11 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
                 <button type="button" onClick={() => { setZoom(1); setPan([0, 0]); }}>Recentrer</button>
               </>
             )}
+            {!mapVisible && <label className="quality-choice">Qualité 3D
+              <select value={quality} onChange={(event) => setQuality(event.target.value as GraphicsQuality)}>
+                <option value="low">Économie</option><option value="medium">Standard</option><option value="high">Détaillée</option>
+              </select>
+            </label>}
             <button type="button" disabled={!snapshot} aria-pressed={showDiagnostics}
               onClick={() => setShowDiagnostics(!showDiagnostics)}>Diagnostic</button>
             <button type="button" aria-pressed={audio.status === 'on'} onClick={audio.toggle}>
@@ -143,7 +154,7 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
             />
           ) : snapshot && (
             <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather} obstacle={obstacle}
-              focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
+              quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <figcaption>
             <a href={track.source.attribution_url}>{track.source.attribution}</a>
@@ -153,9 +164,18 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
           </figcaption>
         </figure>
         <div className="lap-results circuit-info">
-          <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup}
-            locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />
-          <SimulationControls simulation={simulation} focusViewport={focusViewport} onExercise={track.id === 'jeddah' ? () => {
+          {sandbox ? <SandboxPanel track={track} locked={!simulation.ready || simulation.playing || simulation.loadingModel}
+            result={simulation.sandboxResult} start={(setup, headless) => {
+              void simulation.startSandbox(setup, headless).then((started) => {
+                if (started) {
+                  if (camera === 'map') selectCamera('follow');
+                  setShowDiagnostics(true);
+                  setMarker(undefined);
+                }
+              });
+            }} /> : <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup}
+            locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />}
+          <SimulationControls simulation={simulation} sandbox={sandbox} focusViewport={focusViewport} onExercise={track.id === 'jeddah' ? () => {
             void simulation.startExercise().then((started) => {
               if (started) {
                 if (camera === 'map') selectCamera('follow');
@@ -203,6 +223,15 @@ export function CircuitView({ track, audio }: { track: CircuitTrack; audio: Race
           </p>
         </div>
       </div>
+      <details className="diagnostics telemetry-lab" id="run-telemetry" onToggle={(event) => setShowTelemetry(event.currentTarget.open)}>
+        <summary>Télémétrie et comparaison historique</summary>
+        {showTelemetry && <Suspense fallback={<p role="status">Chargement des mesures…</p>}>
+          <TelemetryPanel track={track} recorder={simulation.recorder} version={simulation.traceVersion} pin={(station) => {
+            setMarker(station);
+            if (camera !== 'map') selectCamera('map');
+          }} />
+        </Suspense>}
+      </details>
       <details className="diagnostics profile-comparison" id="neural-comparison"
         onToggle={(event) => setShowComparison(event.currentTarget.open)}>
         <summary>Comparer les quatre pilotes</summary>

@@ -30,6 +30,8 @@ void sensors()
     require(rays[7].hit && near(rays[7].distance_m, 20), "Bord derrière");
     const auto rotated = limits.sense({0, 1}, pi / 2);
     require(rotated[0].hit && near(rotated[0].distance_m, 5), "Rayon tourné avec le cap");
+    const auto limited = limits.sense({0, 1}, pi / 2, 4);
+    require(!limited[0].hit && near(limited[0].distance_m, 4), "Portée du rayon configurable");
 }
 
 void collisions()

@@ -3,6 +3,7 @@ import { driverNames, type DriverCode } from './neuralRoute';
 import type { useSimulation } from './useSimulation';
 
 const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const timeRate = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 
 function lapTime(seconds?: number) {
   if (seconds === undefined) return '—';
@@ -16,34 +17,40 @@ export function SimulationControls({
   simulation,
   focusViewport,
   onExercise,
+  sandbox = false,
 }: {
   simulation: ReturnType<typeof useSimulation>;
   focusViewport: () => void;
   onExercise?: () => void;
+  sandbox?: boolean;
 }) {
   const { ready, snapshot, reference, mode, playing, error, finished } = simulation;
   const { loadingModel, modelError } = simulation;
   const [profile, setProfile] = useState<DriverCode>('VER');
-  const blocked = reference?.status === 'blocked';
+  const blocked = reference?.status === 'blocked' && mode !== 'race' && mode !== 'sandbox';
   const recovering = reference?.status === 'recovering';
-  const status = error ?? (ready
-    ? (finished ? mode === 'race' ? 'Course terminée' : mode === 'exercise' ? 'Exercice terminé' : 'Essai terminé'
-      : blocked && mode !== 'race' ? 'Pilote immobilisé' : playing ? recovering ? 'Retour vers l’axe' : 'En cours' : mode ? 'En pause' : 'Prêt')
+  const status = error ?? (loadingModel ? 'Préparation de la simulation…' : ready
+    ? (finished ? mode === 'race' ? 'Course terminée' : mode === 'exercise' ? 'Exercice terminé'
+      : mode === 'sandbox' ? 'Scénario terminé' : 'Essai terminé'
+      : blocked ? 'Pilote immobilisé' : playing ? simulation.headless ? 'Calcul sans animation'
+        : recovering ? 'Retour vers l’axe' : 'En cours' : mode ? 'En pause' : 'Prêt')
     : 'Chargement du moteur');
   const speed = snapshot ? Math.hypot(snapshot.forward, snapshot.lateral) * 3.6 : undefined;
+  const canStep = Boolean(mode && !playing && !finished && !blocked && !loadingModel && !error);
 
   return (
     <section className="simulation-controls" aria-labelledby="simulation-heading">
       <h3 id="simulation-heading">Monoplace WebAssembly</h3>
       <p role={error ? 'alert' : 'status'} className="simulation-status">{status}</p>
-      <label className="circuit-choice race-length">
+      {!sandbox && <label className="circuit-choice race-length">
         Durée de course
         <select value={simulation.raceLaps} disabled={playing || loadingModel}
           onChange={(event) => simulation.setRaceLaps(Number(event.target.value))}>
           {[1, 2, 3, 5].map((laps) => <option key={laps} value={laps}>{laps} tour{laps > 1 && 's'}</option>)}
         </select>
-      </label>
+      </label>}
       <div className="simulation-actions">
+        {!sandbox && <>
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace()}>
           Course à 4
         </button>
@@ -57,7 +64,8 @@ export function SimulationControls({
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => { simulation.start('manual'); focusViewport(); }}>
           Conduire au clavier
         </button>
-        <button type="button" disabled={!mode || finished || (blocked && mode !== 'race') || loadingModel || Boolean(error)} onClick={() => {
+        </>}
+        <button type="button" disabled={!mode || finished || blocked || loadingModel || Boolean(error)} onClick={() => {
           if (playing) simulation.pause();
           else {
             simulation.resume();
@@ -66,14 +74,23 @@ export function SimulationControls({
         }}>
           {playing ? 'Mettre en pause' : 'Reprendre'}
         </button>
-        <button type="button" disabled={!mode || playing || finished || (blocked && mode !== 'race') || loadingModel || Boolean(error)}
-          onClick={simulation.advanceOne}
+        <button type="button" disabled={!canStep}
+          onClick={() => simulation.advancePaused('tick')}
           title={mode === 'manual' ? 'Avancer de 1/60 s avec la dernière commande appliquée' : 'Avancer de 1/60 s'}>
           Avancer d’un pas
         </button>
+        {sandbox && <>
+          <button type="button" disabled={!canStep} onClick={() => simulation.advancePaused('second')}>Avancer d’une seconde</button>
+          <button type="button" disabled={!canStep || !reference} onClick={() => simulation.advancePaused('decision')}>Avancer d’une décision</button>
+        </>}
         <button type="button" disabled={!ready || !mode} onClick={simulation.reset}>Réinitialiser</button>
       </div>
-      <div className="neural-controls">
+      <label className="circuit-choice simulation-rate">Vitesse de lecture
+        <select value={simulation.rate} disabled={simulation.headless && playing} onChange={(event) => simulation.setRate(Number(event.target.value))}>
+          {[0.25, 0.5, 1, 2, 5].map((rate) => <option key={rate} value={rate}>×{timeRate.format(rate)}</option>)}
+        </select>
+      </label>
+      {!sandbox && <div className="neural-controls">
         <label className="circuit-choice">
           Profil de télémétrie
           <select value={profile} disabled={playing || loadingModel} onChange={(event) => setProfile(event.target.value as DriverCode)}>
@@ -82,9 +99,8 @@ export function SimulationControls({
         </label>
         <button type="button" disabled={!ready || playing || loadingModel}
           onClick={() => void simulation.startNeural(profile)}>Pilote neuronal</button>
-        {loadingModel && <p role="status">Préparation de la simulation…</p>}
-        {modelError && <p role="alert">{modelError}</p>}
-      </div>
+      </div>}
+      {modelError && <p role="alert">{modelError}</p>}
       {mode === 'manual' && <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer</p>}
       {mode === 'reference' && <p className="simulation-hint">Pilote de référence à règles</p>}
       {reference?.neural && (
@@ -99,7 +115,7 @@ export function SimulationControls({
           <dt>Pas physique</dt><dd>{snapshot.tick.toLocaleString('fr-FR')}</dd>
         </dl>
       )}
-      {reference && mode !== 'exercise' && (
+      {reference && mode !== 'exercise' && (!sandbox || simulation.race?.laps === 2) && (
         <dl className="reference-readout" data-laps={reference.laps}>
           <dt>Progression du tour</dt>
           <dd>{format.format(100 * (reference.progress % simulation.trackLength) / simulation.trackLength)} %</dd>

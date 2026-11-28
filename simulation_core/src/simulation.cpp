@@ -36,12 +36,13 @@ void validate_config(const VehicleConfig& config)
     const std::initializer_list<double> nonnegative = {
         config.drag_area_m2, config.downforce_area_m2, config.air_density_kg_per_m3, config.rolling_coefficient,
         config.max_drive_force_n, config.max_wheel_power_w, config.max_brake_force_n,
-        config.front_brake_fraction, config.max_steering_rad,
+        config.front_brake_fraction, config.max_steering_rad, config.sensor_range_m,
     };
     if (!finite(positive) || !finite(nonnegative)
         || std::any_of(positive.begin(), positive.end(), [](double value) { return value <= 0.0; })
         || std::any_of(nonnegative.begin(), nonnegative.end(), [](double value) { return value < 0.0; })
-        || config.front_brake_fraction > 1.0 || config.max_steering_rad >= two_pi / 4.0) {
+        || config.front_brake_fraction > 1.0 || config.max_steering_rad >= two_pi / 4.0
+        || config.sensor_range_m < 1 || config.sensor_range_m > TrackLimits::ray_range_m) {
         throw std::invalid_argument("Paramètres physiques du véhicule invalides.");
     }
 }
@@ -247,14 +248,14 @@ void SimulationEngine::reset(VehicleState initial_state)
     initial_state.heading_rad = std::remainder(initial_state.heading_rad, two_pi);
     tyre_.reset(tyre_.state().compound);
     snapshot_ = sample(0, initial_state, {}, config_, tyre_, surface_, road_);
-    snapshot_.rays = limits_.sense(initial_state.position_m, initial_state.heading_rad);
+    snapshot_.rays = limits_.sense(initial_state.position_m, initial_state.heading_rad, config_.sensor_range_m);
 }
 
 void SimulationEngine::set_track(TrackLimits limits)
 {
     limits_ = std::move(limits);
     const auto& state = snapshot_.state;
-    snapshot_.rays = limits_.sense(state.position_m, state.heading_rad);
+    snapshot_.rays = limits_.sense(state.position_m, state.heading_rad, config_.sensor_range_m);
     snapshot_.contact.reset();
 }
 
@@ -265,11 +266,23 @@ void SimulationEngine::set_surface(std::optional<SurfaceReading> conditions)
         throw std::invalid_argument("Conditions de piste invalides.");
     }
     surface_ = conditions;
+    if (snapshot_.tick == 0) {
+        snapshot_.surface = surface_;
+        snapshot_.grip_ratio = surface_ ? tyre_.grip(*surface_, snapshot_.state.forward_mps) : 1.0;
+    }
 }
 
 void SimulationEngine::set_compound(Compound compound)
 {
     tyre_.reset(compound);
+}
+
+void SimulationEngine::set_tyre_condition(double temperature_c, double wear)
+{
+    if (snapshot_.tick != 0) throw std::invalid_argument("État initial des gommes seulement.");
+    tyre_.set_condition(temperature_c, wear);
+    snapshot_.tyre = tyre_.state();
+    if (surface_) snapshot_.grip_ratio = tyre_.grip(*surface_, snapshot_.state.forward_mps);
 }
 
 void SimulationEngine::set_road(RoadReading road)
@@ -382,7 +395,7 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
                          std::max(inputs[i].throttle, inputs[i].brake));
         }
         next[i] = sample(tick + 1, state, inputs[i], engine.config_, tyres[i], engine.surface_, engine.road_);
-        next[i].rays = engine.limits_.sense(state.position_m, state.heading_rad);
+        next[i].rays = engine.limits_.sense(state.position_m, state.heading_rad, engine.config_.sensor_range_m);
         for (std::size_t j = 0; j < count; ++j) {
             if (i != j) sense_cars(next[i], states[j], static_cast<int>(j));
         }

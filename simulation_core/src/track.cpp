@@ -37,9 +37,11 @@ TrackLimits::TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>&
                 throw std::invalid_argument("Segment de bord invalide.");
             }
             edges_.push_back({a, delta, {std::min(a.x, b.x), std::min(a.y, b.y)},
-                              {std::max(a.x, b.x), std::max(a.y, b.y)}});
+                              {std::max(a.x, b.x), std::max(a.y, b.y)}, edges_.size()});
+            max_width_ = std::max(max_width_, std::abs(delta.x));
         }
     }
+    std::sort(edges_.begin(), edges_.end(), [](const Edge& a, const Edge& b) { return a.low.x < b.low.x; });
 }
 
 bool TrackLimits::Edge::overlaps(Vec2 from, Vec2 to, double padding) const
@@ -59,21 +61,24 @@ std::optional<double> TrackLimits::Edge::intersect(Vec2 origin, Vec2 direction) 
     return along;
 }
 
-std::array<TrackRay, TrackLimits::ray_count> TrackLimits::sense(Vec2 position, double heading_rad) const
+std::array<TrackRay, TrackLimits::ray_count> TrackLimits::sense(Vec2 position, double heading_rad, double range) const
 {
     std::array<TrackRay, ray_count> rays{};
     for (std::size_t index = 0; index < rays.size(); ++index) {
         const double angle = angles[index] * radians_per_degree;
         const double bearing = heading_rad + angle;
-        const Vec2 direction = {ray_range_m * std::cos(bearing), ray_range_m * std::sin(bearing)};
+        const Vec2 direction = {range * std::cos(bearing), range * std::sin(bearing)};
         const Vec2 end = advance(position, direction, 1.0);
         auto& ray = rays[index];
-        ray = {angle, ray_range_m, false};
-        for (const auto& edge : edges_) {
+        ray = {angle, range, false};
+        const auto start = std::lower_bound(edges_.begin(), edges_.end(), std::min(position.x, end.x) - max_width_,
+            [](const Edge& edge, double x) { return edge.low.x < x; });
+        for (auto i = start; i != edges_.end() && i->low.x <= std::max(position.x, end.x); ++i) {
+            const auto& edge = *i;
             if (!edge.overlaps(position, end)) continue;
             const auto hit = edge.intersect(position, direction);
-            if (hit && *hit * ray_range_m <= ray.distance_m) {
-                ray.distance_m = *hit * ray_range_m;
+            if (hit && *hit * range <= ray.distance_m) {
+                ray.distance_m = *hit * range;
                 ray.hit = true;
             }
         }
@@ -87,7 +92,11 @@ std::optional<TrackContact> TrackLimits::contact(Vec2 from, Vec2 to, double radi
     std::optional<TrackContact> contact;
     double deepest = 0.0;
     double earliest_crossing = 2.0;
-    for (const auto& edge : edges_) {
+    auto order = edges_.size();
+    const auto start = std::lower_bound(edges_.begin(), edges_.end(), std::min(from.x, to.x) - radius_m - max_width_,
+        [](const Edge& edge, double x) { return edge.low.x < x; });
+    for (auto i = start; i != edges_.end() && i->low.x <= std::max(from.x, to.x) + radius_m; ++i) {
+        const auto& edge = *i;
         if (!edge.overlaps(from, to, radius_m)) continue;
         const double length_squared = dot(edge.delta, edge.delta);
         const double station = std::clamp(dot(difference(to, edge.start), edge.delta) / length_squared, 0.0, 1.0);
@@ -96,13 +105,15 @@ std::optional<TrackContact> TrackLimits::contact(Vec2 from, Vec2 to, double radi
         const double penetration = radius_m - std::hypot(offset.x, offset.y);
         const auto intersection = edge.intersect(from, movement);
         if (intersection) {
-            if (*intersection >= earliest_crossing) continue;
+            if (*intersection > earliest_crossing || (*intersection == earliest_crossing && edge.order >= order)) continue;
             earliest_crossing = *intersection;
             point = advance(from, movement, *intersection);
         } else {
-            if (earliest_crossing <= 1.0 || penetration <= deepest) continue;
+            if (earliest_crossing <= 1.0 || penetration <= 0.0 || penetration < deepest
+                || (penetration == deepest && edge.order >= order)) continue;
             deepest = penetration;
         }
+        order = edge.order;
         const Vec2 outward = {-edge.delta.y, edge.delta.x};
         auto normal = intersection ? outward : offset;
         auto magnitude = std::hypot(normal.x, normal.y);

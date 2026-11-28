@@ -10,7 +10,7 @@
 
 namespace {
 
-constexpr int abi_version = 6;
+constexpr int abi_version = 7;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
@@ -47,6 +47,21 @@ Context* f1_create(double x, double y, double heading)
 {
     try {
         return new Context{f1::SimulationEngine({}, pose(x, y, heading)), {}, {}, 0};
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+Context* f1_create_experiment(double x, double y, double heading, double speed, double mass, double power,
+                              double grip, double sensor_range)
+{
+    try {
+        f1::VehicleConfig config;
+        config.mass_kg = mass;
+        config.max_wheel_power_w = power;
+        config.friction_coefficient *= grip;
+        config.sensor_range_m = sensor_range;
+        return new Context{f1::SimulationEngine(config, {{x, y}, heading, speed}), {}, {}, 0};
     } catch (...) {
         return nullptr;
     }
@@ -159,6 +174,17 @@ WeatherContext* f1_weather_create(int cells, int mode, std::uint32_t seed, doubl
 
 void f1_weather_destroy(WeatherContext* weather) { delete weather; }
 
+int f1_weather_experiment(WeatherContext* weather, double humidity, double rain, double delay)
+{
+    if (!weather) return 0;
+    try {
+        weather->agent.set_experiment(humidity, rain, delay);
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
 double* f1_weather_records(WeatherContext* weather, int count)
 {
     if (!weather || count < 1 || count > 5000) return nullptr;
@@ -208,6 +234,17 @@ int f1_tyre_set(Context* car, int compound)
     if (!car) return 0;
     try {
         car->engine.set_compound(static_cast<f1::Compound>(compound));
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int f1_tyre_condition(Context* car, double temperature, double wear)
+{
+    if (!car) return 0;
+    try {
+        car->engine.set_tyre_condition(temperature, wear);
         return 1;
     } catch (...) {
         return 0;

@@ -25,6 +25,7 @@ struct VehicleConfig {
     double max_brake_force_n = 30000.0;
     double front_brake_fraction = 0.58;
     double max_steering_rad = 0.42;
+    double sensor_range_m = TrackLimits::ray_range_m;
 };
 
 struct DriverInput {
@@ -98,6 +99,7 @@ public:
     void set_surface(std::optional<SurfaceReading> conditions);
     void set_road(RoadReading road);
     void set_compound(Compound compound);
+    void set_tyre_condition(double temperature_c, double wear);
     std::array<double, 6> preview_grip(double water, double speed_mps) const;
     void step(DriverInput input);
     static void step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count);

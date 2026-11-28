@@ -1,7 +1,7 @@
 import createModule from './generated/f1_engine.mjs';
 import wasmUrl from './generated/f1_engine.wasm?url';
 import type { CircuitTrack } from '../circuitMap';
-import type { DriverInput, PhysicsModule, VehiclePose, VehicleSnapshot } from './wasmTypes';
+import type { DriverInput, ExperimentVehicle, PhysicsModule, VehiclePose, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSnapshot } from './weatherTypes';
 import { RoadProfile } from './roadProfile';
 
@@ -13,7 +13,7 @@ let runtime: Promise<PhysicsModule> | undefined;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 6 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 7 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -29,16 +29,17 @@ export class WasmEngine {
   private handle: number;
   private road?: RoadProfile;
 
-  private constructor(private readonly module: PhysicsModule, pose: VehiclePose) {
-    this.handle = module._f1_create(pose.x, pose.y, pose.heading);
+  private constructor(private readonly module: PhysicsModule, pose: VehiclePose, settings?: ExperimentVehicle) {
+    this.handle = settings ? module._f1_create_experiment(pose.x, pose.y, pose.heading,
+      settings.speed, settings.mass, settings.power, settings.grip, settings.range) : module._f1_create(pose.x, pose.y, pose.heading);
     if (!this.handle) throw new Error('Le moteur a rejeté la pose initiale.');
   }
 
-  static async create(pose: VehiclePose, track: CircuitTrack): Promise<WasmEngine> {
-    const engine = new WasmEngine(await loadRuntime(), pose);
+  static async create(pose: VehiclePose, track: CircuitTrack, settings?: ExperimentVehicle): Promise<WasmEngine> {
+    const engine = new WasmEngine(await loadRuntime(), pose, settings);
     try {
       engine.loadTrack(track.geometry);
-      if (track.elevation) engine.road = new RoadProfile(track);
+      if (track.elevation) engine.road = new RoadProfile(track, settings?.station);
       engine.updateRoad(pose);
       return engine;
     } catch (error) {
@@ -112,6 +113,10 @@ export class WasmEngine {
     if (!this.module._f1_tyre_set(this.handle, compound)) throw new Error('Composé indisponible.');
   }
 
+  setTyreCondition(temperature: number, wear: number) {
+    if (!this.module._f1_tyre_condition(this.handle, temperature, wear)) throw new Error('État des pneus invalide.');
+  }
+
   previewGrip(water: number, speed: number) {
     const pointer = this.module._f1_tyre_grips(this.handle, water, speed);
     if (!pointer) throw new Error('Prévision d’adhérence indisponible.');
@@ -162,6 +167,10 @@ export class WasmWeather {
 
   dispose() {
     this.module._f1_weather_destroy(this.handle);
+  }
+
+  prepareExperiment(humidity: number, rain: number, delay: number) {
+    if (!this.module._f1_weather_experiment(this.handle, humidity, rain, delay)) throw new Error('Météo du scénario invalide.');
   }
 
   load(records: number[][]) {

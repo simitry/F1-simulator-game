@@ -17,8 +17,8 @@ export function roadHeight(track: CircuitTrack, station: number) {
 export class RoadProfile {
   private station: number;
 
-  constructor(private readonly track: CircuitTrack) {
-    this.station = (track.start_line ?? track.control_line).s_m;
+  constructor(private readonly track: CircuitTrack, station?: number) {
+    this.station = station ?? (track.start_line ?? track.control_line).s_m;
   }
 
   reset() {

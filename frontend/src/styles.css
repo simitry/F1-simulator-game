@@ -816,6 +816,34 @@ h2 {
 .comparison-scroll { overflow-x: auto; }
 .profile-comparison-table { min-width: 34rem; }
 
+.mode-controls { margin: 1.1rem 0 0.8rem; }
+.quality-choice, .telemetry-tools, .telemetry-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.quality-choice select, .sandbox-fields input, .sandbox-import input {
+  font: inherit;
+  color: inherit;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--surface);
+  min-width: 0;
+  max-width: 100%;
+}
+.simulation-rate { margin: 0.7rem 0; }
+.sandbox-panel fieldset { border: 1px solid var(--border); border-radius: 0.5rem; min-width: 0; margin: 0; padding: 0.6rem; }
+.sandbox-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 0.55rem; }
+.sandbox-panel h3 { margin-top: 0; }
+.sandbox-tools, .sandbox-import, .sandbox-options, .sandbox-options .sandbox-fields { margin-top: 0.7rem; }
+.sandbox-options summary, .telemetry-lab summary { color: #8fdcff; cursor: pointer; }
+.sandbox-import { font-size: 0.85rem; }
+.telemetry-lab .telemetry-tools, .telemetry-checks, .telemetry-figure { margin-top: 0.75rem; }
+.telemetry-tools > label { min-width: min(100%, 10rem); }
+.telemetry-tools select { max-width: 100%; }
+.telemetry-cursor { margin: 0.7rem 0; max-width: 22rem; }
+.telemetry-figure canvas { cursor: crosshair; width: 100%; height: clamp(13rem, 36vw, 20rem); }
+.export-controls button { background: var(--surface); border: 1px solid var(--border); border-radius: 0.45rem; color: inherit;
+  padding: 0.55rem 0.7rem; font: inherit; cursor: pointer; align-self: end; }
+.export-controls button:hover { border-color: #8fdcff; }
+
 .neural-correction,
 .neural-profile summary {
   color: #8fdcff;

@@ -252,4 +252,18 @@ Les quatre MLP passent à une architecture 15 → 48 → 24 → 3 et observent l
 - L’inspecteur expose les connexions positives ou négatives, les activations, les contributions, les biais et les corrections successives. Le comparatif et l’inspecteur ont été vérifiés dans Chrome sur la version de production, dont l’affichage à 390 px. Les quatre nouveaux profils ont également terminé les courses sur le sec sur tous les circuits, puis deux tours sous forte pluie à Monza avec un arrêt chacun.
 - Les 15 tests Python, les 14 tests C++, les 13 tests Vitest et le build Vite ont réussi. L’écart absolu maximal PyTorch/ONNX vaut 1,53 × 10⁻⁵. Le fichier de comparaison WebAssembly se régénère à l’octet près.
 
-La phase 17 portera sur les scénarios du sandbox, les exports, l’optimisation et le déploiement.
+## Phase 17 · Finalisation et livraison Web
+
+Le sandbox permet de régler et sauvegarder les conditions initiales des quatre circuits. L’animation et le calcul par lots utilisent les mêmes pas de 1/60 s. Le comparateur superpose des essais, des tours et des télémétries de véhicules distincts. Les 16 courbes observées proviennent des qualifications OpenF1 2024. Les stations s’appuient sur une projection estimée. Les exports CSV et JSON identifient les mesures simulées et conservent les valeurs manquantes.
+
+| Scénario simulé | Résultat du préréglage |
+| --- | --- |
+| Monza · freinage tardif | Contact après 73,0 m et 1,50 s à partir de 255 km/h, effort maximal de 25,36 kN |
+| Spa · averse | Départ sec, pluie à partir de 35 s, quatre changements de pneus suivis d’une arrivée |
+| Silverstone · duel | Les deux voitures franchissent l’enchaînement sans contact en 39,30 et 40,40 s |
+| Jeddah · obstacle | Détection à 18,61 m et passage à gauche sans contact |
+
+- Le moteur WebAssembly passe de 1 321 à 321 ms de médiane pour 6 000 pas groupés à Jeddah sur cette machine, soit ×4,1. La comparaison `node simulation_core/tests/wasm_performance.mjs <module-de-la-phase-16.mjs>` utilise quatre voitures immobilisées, sept passages mesurés après échauffement et vérifie les 84 champs des instantanés. Les réglages Économie, Standard et Détaillée agissent sur le rendu 3D.
+- `ctest --test-dir build/windows --output-on-failure`, `npm.cmd --prefix frontend test` et `python -m pytest -q` ont réussi avec 14, 15 et 15 tests. La parité sur 601 instantanés garde un écart maximal de 5,09 × 10⁻¹¹. Le benchmark des profils se reproduit à l’octet près.
+- Le build statique a été construit avec `npm ci` depuis une copie des fichiers versionnés. Il inclut le moteur, les modèles ONNX et les courbes historiques intégrées. Le workflow GitHub Pages prépare la publication sur déclenchement manuel. Ce dépôt local ne possède aucun dépôt distant configuré.
+- Chrome a ouvert la production sous `/f1-sim/`. Il a vérifié le pas et la seconde en pause, le réglage Économie, la restauration d’une configuration, le repère de comparaison, la largeur de 390 px et les téléchargements CSV et JSON. Les deux exécutions de Monza, animée et calculée par lots, ont terminé au même pas 90. L’averse de Spa a donné quatre arrêts et quatre arrivées dans la version statique.

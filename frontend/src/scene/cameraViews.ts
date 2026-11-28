@@ -1,5 +1,6 @@
 export type SceneCamera = 'cockpit' | 'chase' | 'aerial';
 export type CircuitCamera = 'map' | 'follow' | SceneCamera;
+export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 type Rig = { position: [number, number, number]; target: [number, number, number]; fov: number; near: number };
 export const cameraRigs: Record<SceneCamera, Rig> = {

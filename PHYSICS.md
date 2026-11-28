@@ -130,3 +130,7 @@ Le diagnostic utilise `a_y / 9,80665` pour exprimer l’accélération latérale
 ## Perception en virage à Jeddah
 
 Les rayons s’arrêtent à leur première intersection avec un bord ou une voiture. Quand l’obstacle apparaît sur un des cinq rayons avant, l’estimation du temps avant impact vaut `d / (v_longitudinale cos θ)` si la vitesse de rapprochement dépasse 0,5 m/s. La vitesse cible descend selon `√(2,2 × max(0, d − 5))`, plafonnée à 6,8 m/s pendant l’approche de l’obstacle. Le pilote engage un décalage latéral lorsque la vitesse et le rayon latéral le permettent. Le frein et le braquage restent appliqués par le moteur C++.
+
+## Paramètres du sandbox
+
+Les réglages d’expérience alimentent les mêmes équations. La masse et la puissance remplacent leurs valeurs de référence. Le coefficient de friction nominal vaut `1,65 × multiplicateur` avant l’effet des gommes et de l’eau. Le composé choisi reçoit la température et l’usure réglées au pas zéro. La pluie simulée démarre au délai demandé, converge progressivement vers l’intensité cible et remplit les zones par l’équation météo existante. La portée des huit rayons est bornée par la longueur configurée. La fréquence du contrôleur change l’intervalle de maintien des commandes, avec un pas physique de 1/60 s pour chaque réglage.

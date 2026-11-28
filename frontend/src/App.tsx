@@ -83,6 +83,8 @@ export function App({
         </details>
       )}
     </>
+  ) : track && !telemetry ? (
+    <p>Les courbes de qualifications 2024 sont intégrées au panneau <a href="#run-telemetry">Télémétrie et comparaison historique</a>.</p>
   ) : (
     <section aria-labelledby="monza-heading">
       <h2 id="monza-heading">Qualifications de Monza 2024</h2>

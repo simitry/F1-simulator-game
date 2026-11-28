@@ -7,7 +7,7 @@ import type { VehicleSnapshot } from '../physics/wasmTypes';
 import type { RaceView } from '../physics/raceSession';
 import type { WeatherSnapshot } from '../physics/weatherTypes';
 import { CameraManager } from './CameraManager';
-import type { SceneCamera } from './cameraViews';
+import type { GraphicsQuality, SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
 import { buildSceneDiagnostics } from './sceneDiagnostics';
 import { buildScenery } from './scenery';
@@ -51,8 +51,8 @@ function skyDome(night: boolean, horizon: Color) {
   return dome;
 }
 
-export function createTrackScene(track: CircuitTrack, onContextLost: () => void) {
-  const renderer = new WebGLRenderer({ antialias: true });
+export function createTrackScene(track: CircuitTrack, onContextLost: () => void, quality: GraphicsQuality = 'medium') {
+  const renderer = new WebGLRenderer({ antialias: quality !== 'low' });
   const canvas = renderer.domElement;
   function contextLost(event: Event) {
     event.preventDefault();
@@ -60,6 +60,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
   }
   canvas.addEventListener('webglcontextlost', contextLost);
   canvas.tabIndex = 0;
+  canvas.dataset.quality = quality;
   canvas.setAttribute('role', 'img');
   const camera = new CameraManager();
   const scene = new Scene();
@@ -69,7 +70,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
   const sky = skyDome(night, horizon);
   const car = buildCar();
   const stoppedCar = night ? buildCar('#ffbc65') : undefined;
-  const lights = night ? Array.from({ length: 3 }, () => new PointLight('#dbe9ff', 0, 62, 2)) : [];
+  const lights = night ? Array.from({ length: quality === 'low' ? 2 : 3 }, () => new PointLight('#dbe9ff', 0, 62, 2)) : [];
   const fleet = new Map<string, ReturnType<typeof buildCar>>();
   const wheels = new Map<ReturnType<typeof buildCar>, { tick: number; angle: number }>();
   const datum = track.elevation?.datum_m ?? 0;
@@ -120,7 +121,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void)
     canvas,
     resize(width: number, height: number) {
       if (!width || !height) return;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      const limit = quality === 'low' ? 1 : quality === 'high' ? 2 : 1.5;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit));
       renderer.setSize(width, height, false);
       camera.resize(width, height);
     },

@@ -72,8 +72,28 @@ export interface MapView {
   follow?: boolean;
   race?: RaceView;
   obstacle?: VehicleSnapshot;
+  marker?: number;
   weather?: WeatherSnapshot;
   diagnostics?: { layers: DiagnosticLayers; history: VehicleSnapshot[]; scale: number; reference?: ReferenceTelemetry };
+}
+
+const extents = new WeakMap<CircuitTrack, { lowX: number; lowY: number; highX: number; highY: number }>();
+
+function circuitExtent(track: CircuitTrack) {
+  const cached = extents.get(track);
+  if (cached) return cached;
+  const { geometry, pit_lane } = track;
+  const extent = { lowX: Infinity, lowY: Infinity, highX: -Infinity, highY: -Infinity };
+  for (const boundary of [geometry.left_boundary, geometry.right_boundary, pit_lane.centerline]) {
+    for (const [x, y] of boundary) {
+      extent.lowX = Math.min(extent.lowX, x);
+      extent.highX = Math.max(extent.highX, x);
+      extent.lowY = Math.min(extent.lowY, y);
+      extent.highY = Math.max(extent.highY, y);
+    }
+  }
+  extents.set(track, extent);
+  return extent;
 }
 
 export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view: MapView) {
@@ -95,13 +115,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   context.fillRect(0, 0, width, height);
 
   const { geometry, pit_lane: pit } = track;
-  const outer = [...geometry.left_boundary, ...geometry.right_boundary, ...pit.centerline];
-  const x = outer.map(([east]) => east);
-  const y = outer.map(([, north]) => north);
-  const lowX = Math.min(...x);
-  const highX = Math.max(...x);
-  const lowY = Math.min(...y);
-  const highY = Math.max(...y);
+  const { lowX, highX, lowY, highY } = circuitExtent(track);
   const padding = Math.min(width, height) * 0.1;
   const overview = Math.min(
     (width - 2 * padding) / (highX - lowX),
@@ -241,6 +255,18 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
       car(vehicle, '#ff8d79');
     }
   }
+
+  if (view.marker !== undefined) {
+    const [x, y] = project(pointAt(track, view.marker));
+    context.beginPath();
+    context.arc(x, y, 7, 0, Math.PI * 2);
+    context.fillStyle = '#ffe08c';
+    context.fill();
+    context.strokeStyle = '#172026';
+    context.lineWidth = 2;
+    context.stroke();
+    canvas.dataset.telemetryMarker = String(view.marker);
+  } else delete canvas.dataset.telemetryMarker;
 
   const scaleMeters = [500, 200, 100, 50, 20, 10, 5, 2, 1].find((meters) => meters * scale <= 94) ?? 1;
   const bar = scaleMeters * scale;

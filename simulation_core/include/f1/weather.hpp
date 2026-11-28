@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace f1 {
@@ -27,6 +28,7 @@ class WeatherAgent {
 public:
     WeatherAgent(int cells, WeatherMode mode, std::uint32_t seed, double rain);
     void set_history(std::vector<WeatherRecord> records);
+    void set_experiment(double humidity, double rain, double delay_s);
     void step(const std::array<int, 4>& passages);
     SurfaceReading at(int cell) const;
     SurfaceReading mean() const;
@@ -43,6 +45,8 @@ private:
     SurfaceReading climate_;
     std::vector<double> water_;
     std::vector<WeatherRecord> history_;
+    struct Experiment { double humidity; double rain; double delay_s; };
+    std::optional<Experiment> experiment_;
 
     double rain_at(int cell) const;
     double draw();
@@ -58,6 +62,7 @@ struct TyreState {
 class TyreModel {
 public:
     void reset(Compound compound);
+    void set_condition(double temperature_c, double wear);
     double grip(const SurfaceReading& surface, double speed) const;
     void step(const SurfaceReading& surface, double distance, double speed, double slip, double effort);
     const TyreState& state() const { return state_; }

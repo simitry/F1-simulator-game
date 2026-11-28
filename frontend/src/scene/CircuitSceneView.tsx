@@ -3,7 +3,7 @@ import type { CircuitTrack, MapView } from '../circuitMap';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
 import type { RaceView } from '../physics/raceSession';
 import type { WeatherSnapshot } from '../physics/weatherTypes';
-import type { SceneCamera } from './cameraViews';
+import type { GraphicsQuality, SceneCamera } from './cameraViews';
 import type { createTrackScene } from './trackScene';
 import { estimatedTransmission } from './vehiclePresentation';
 
@@ -37,7 +37,7 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
   );
 }
 
-export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, focusOnReady, backToMap }: {
+export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, quality, focusOnReady, backToMap }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
@@ -45,6 +45,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
   race?: RaceView;
   weather?: WeatherSnapshot;
   obstacle?: VehicleSnapshot;
+  quality: GraphicsQuality;
   focusOnReady: boolean;
   backToMap: () => void;
 }) {
@@ -68,12 +69,13 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
     let cancelled = false;
     let scene: ReturnType<typeof createTrackScene> | undefined;
     let observer: ResizeObserver | undefined;
+    setStatus('loading');
     void import('./trackScene').then(({ createTrackScene }) => {
       if (cancelled) return;
       scene = createTrackScene(track, () => {
         sceneRef.current = null;
         setStatus('lost');
-      });
+      }, quality);
       sceneRef.current = scene;
       surface.appendChild(scene.canvas);
       const resize = () => {
@@ -99,7 +101,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
       sceneRef.current = null;
       scene?.dispose();
     };
-  }, [track]);
+  }, [track, quality]);
 
   useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather, obstacle]);
   useEffect(() => { focus(); }, [camera, focusOnReady]);

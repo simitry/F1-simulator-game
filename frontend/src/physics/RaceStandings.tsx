@@ -1,6 +1,5 @@
 import { driverNames, type DriverCode } from './neuralRoute';
 import type { RaceView } from './raceSession';
-import { raceGrid } from './raceTactics';
 import { compounds } from './weatherTypes';
 
 const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -8,12 +7,12 @@ const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 export function RaceStandings({ race, onFocus }: { race: RaceView; onFocus: (code: DriverCode) => void }) {
   const focus = race.entries.find((car) => car.code === race.selected);
   const ahead = focus?.frame.rays[0];
-  const aheadCode = ahead?.opponent === undefined ? undefined : raceGrid[ahead.opponent]?.code;
+  const aheadCode = ahead?.opponent === undefined ? undefined : race.grid[ahead.opponent];
   const opponent = race.entries.find((entry) => entry.code === aheadCode);
   const closing = focus && opponent ? focus.frame.forward - opponent.frame.forward : 0;
   return (
     <section className="race-standings" aria-labelledby="race-heading">
-      <h3 id="race-heading">Course simulée · {race.laps} tour{race.laps > 1 && 's'}</h3>
+      <h3 id="race-heading">{race.section ?? `Course simulée · ${race.laps} tour${race.laps > 1 ? 's' : ''}`}</h3>
       <table>
         <thead><tr><th scope="col">Pos.</th><th scope="col">Pilote suivi</th><th scope="col">Arrêts</th><th scope="col">Écart / temps</th></tr></thead>
         <tbody>

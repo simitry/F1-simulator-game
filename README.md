@@ -49,6 +49,20 @@ Ouvre **Météo et pneus** avant de partir pour choisir le scénario et le compo
 
 À Jeddah, **Obstacle en virage** démarre un exercice dans le premier enchaînement, avec une monoplace arrêtée. Le suivi 2D affiche les rayons et le panneau mesure le moment de la détection, le freinage et l’évitement. **Cockpit** permet d’observer le même exercice avec les murs et l’éclairage nocturne.
 
+### Sandbox et télémétrie
+
+Passe dans **Sandbox**, puis choisis le circuit. Monza propose un freinage tardif, Spa une averse et des changements de pneus, Silverstone un duel dans l’enchaînement rapide, et Jeddah une voiture arrêtée. Les réglages avancés couvrent notamment la masse, la puissance, l’état des pneus, l’humidité, la portée des capteurs et la fréquence du pilote. **Sauvegarder** conserve un scénario par circuit dans le navigateur. Le fichier JSON permet de le restaurer et de le partager.
+
+**Lancer le scénario** permet de suivre l’essai en direct. **Calculer sans animation** exécute les mêmes pas physiques jusqu’au résultat. En pause, tu peux avancer d’un pas, d’une seconde ou d’une décision pour les scénarios pilotés. La vitesse de lecture agit uniquement sur le temps d’affichage. En 3D, **Qualité 3D** indique les trois niveaux de rendu.
+
+Ouvre **Télémétrie et comparaison historique** pour superposer deux véhicules, deux tours ou les deux derniers essais du même écran. L’axe de position permet de comparer la vitesse, les pédales et le frein observé et de reporter un point sur la carte. Les exports CSV et JSON contiennent les échantillons simulés. Le JSON inclut le réglage de l’essai et les unités figurent dans les noms de colonnes.
+
+Les courbes historiques intégrées se régénèrent depuis le jeu de données des qualifications.
+
+```powershell
+.\.venv\Scripts\python.exe -m experiments.export_historical_traces data/processed/qualifying-2024/v1-bcda6921b388
+```
+
 ### Géométrie de Monza
 
 La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse dans le dépôt. La commande la reconstruit hors ligne à partir de l’instantané OSM versionné.
@@ -145,6 +159,18 @@ Les quatre fichiers ONNX et le manifeste d’évaluation sont livrés dans `fron
 .\.venv\Scripts\python.exe -X utf8 -m ai_training.neural.train --dataset data/processed/qualifying-2024/v1-bcda6921b388
 node simulation_core/tests/reference_driver.mjs --compare frontend/src/physics/models/benchmark.json
 ```
+
+## Livraison Web
+
+La sortie `frontend/dist/` est autonome pour les simulations et les courbes historiques intégrées. Les rapports détaillés locaux restent facultatifs. Pour construire et tester le site depuis la racine du dépôt.
+
+```powershell
+npm.cmd ci --prefix frontend
+npm.cmd run build --prefix frontend
+npm.cmd --prefix frontend exec vite preview -- --host 127.0.0.1
+```
+
+Les URL relatives permettent de déposer le contenu de `dist/` dans un sous-répertoire servi en HTTP ou HTTPS. Le workflow **Version Web** vérifie le build et prépare un artefact. Une exécution manuelle sur `main` peut publier l’artefact avec GitHub Pages après sélection de **GitHub Actions** comme source de publication du dépôt. [Workflow](.github/workflows/web.yml) · [Configuration de GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 ## Documentation
 

@@ -10,6 +10,7 @@ export const raceGrid = [
 ] as const;
 
 export type RaceCode = typeof raceGrid[number]['code'];
+export type GridEntry = { code: RaceCode; color: string; distance: number; side: number; pace: number };
 export type RaceAction = 'Libre' | 'Suit' | 'Dépasse' | 'Défend';
 export type DriverTarget = DriveOptions & { action: RaceAction; side: number };
 export type RaceObservation = { frame: VehicleSnapshot; guide: ReferenceTelemetry };
@@ -18,7 +19,7 @@ export function gridLane(track: CircuitTrack) {
   return Math.min(1.83, (track.geometry.width_m / 2 - 2.5) * 0.68);
 }
 
-export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: DriverTarget[]) {
+export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: DriverTarget[], grid: readonly GridEntry[] = raceGrid) {
   return cars.map(({ frame, guide }, index): DriverTarget => {
     const cosine = Math.cos(frame.heading);
     const sine = Math.sin(frame.heading);
@@ -68,6 +69,6 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
       const speed = cars[front.opponent].frame.forward;
       limit = Math.min(limit, Math.max(0, speed + (front.distance - (lowGrip ? 10 : 6)) * 0.47));
     }
-    return { side, lane, pace: raceGrid[index].pace * (singleLine || lowGrip ? 0.79 : 1), limit, action };
+    return { side, lane, pace: grid[index].pace * (singleLine || lowGrip ? 0.79 : 1), limit, action };
   });
 }

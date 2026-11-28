@@ -83,3 +83,7 @@ Le diagnostic s’étend de l’entrée du segment OSM Maggotts au raccordement 
 ## Murs et éclairage de Jeddah
 
 L’axe OSM 2024 se reconstruit sur 6 169,449 m, à 4,551 m de la longueur de 6 174 m indiquée par la FIA. Le diagnostic repère le premier enchaînement sur cet axe. Les murs rendus suivent les limites décalées par la largeur estimée de 12 m, avec des ouvertures visuelles aux raccordements de la voie des stands. Les hauteurs, les réflecteurs et l’implantation des lampes sont des paramètres du décor. [Tracé versionné](data/circuits/jeddah/2024/circuit.json) · [Plan FIA 2024](https://www.fia.com/sites/default/files/decision-document/2024%20Jeddah%20Event%20-%20Circuit%20Map%20-%20Jeddah%202024.pdf)
+
+## Courbes historiques intégrées
+
+Un extrait des qualifications 2024 accompagne la version statique pour ce projet éducatif. Pour chaque pilote et circuit, le générateur choisit le tour le plus rapide de la cohorte alignée couvrant au moins 80 % des 144 portions. Pour chaque portion, il conserve la mesure la plus proche de son milieu et étiquette le type de position utilisé pour le rattachement à l’axe. Les portions vides restent sans valeur. La vitesse, l’accélérateur et le frein binaire sont observés via OpenF1. La station repose sur les positions estimées ou interpolées et sur la projection OSM. [Présentation et usages d’OpenF1](https://openf1.org/) · [Schéma des mesures](https://openf1.org/docs/)

@@ -5,6 +5,7 @@ export interface PhysicsModule {
   _f1_abi_version(): number;
   _f1_snapshot_size(): number;
   _f1_create(x: number, y: number, heading: number): number;
+  _f1_create_experiment(x: number, y: number, heading: number, speed: number, mass: number, power: number, grip: number, range: number): number;
   _f1_destroy(handle: number): void;
   _f1_reset(handle: number, x: number, y: number, heading: number): number;
   _f1_step(handle: number, throttle: number, brake: number, steering: number): number;
@@ -15,12 +16,14 @@ export interface PhysicsModule {
   _f1_group_step(first: number, second: number, third: number, fourth: number): number;
   _f1_weather_create(cells: number, mode: number, seed: number, rain: number): number;
   _f1_weather_destroy(weather: number): void;
+  _f1_weather_experiment(weather: number, humidity: number, rain: number, delay: number): number;
   _f1_weather_records(weather: number, count: number): number;
   _f1_weather_use_records(weather: number): number;
   _f1_weather_step(weather: number, a: number, b: number, c: number, d: number): void;
   _f1_weather_apply(weather: number, car: number, zone: number): number;
   _f1_weather_snapshot(weather: number): number;
   _f1_tyre_set(car: number, compound: number): number;
+  _f1_tyre_condition(car: number, temperature: number, wear: number): number;
   _f1_tyre_grips(car: number, water: number, speed: number): number;
   _f1_set_road(car: number, elevation: number, gradeX: number, gradeY: number): number;
 }
@@ -29,6 +32,15 @@ export interface VehiclePose {
   x: number;
   y: number;
   heading: number;
+}
+
+export interface ExperimentVehicle {
+  speed: number;
+  mass: number;
+  power: number;
+  grip: number;
+  range: number;
+  station: number;
 }
 
 export interface DriverInput {

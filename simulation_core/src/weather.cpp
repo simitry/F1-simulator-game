@@ -63,6 +63,18 @@ void WeatherAgent::set_history(std::vector<WeatherRecord> records)
     std::fill(water_.begin(), water_.end(), climate_.rain * 0.95);
 }
 
+void WeatherAgent::set_experiment(double humidity, double rain, double delay_s)
+{
+    if (mode_ != WeatherMode::custom || tick_ != 0 || !(humidity >= 0 && humidity <= 1 && rain >= 0 && rain <= 1)
+        || !std::isfinite(delay_s) || delay_s < 0) throw std::invalid_argument("Conditions de scénario invalides.");
+    experiment_ = Experiment{humidity, rain, delay_s};
+    target_rain_ = delay_s > 0 ? 0 : rain;
+    climate_.rain = target_rain_;
+    climate_.humidity = humidity;
+    climate_.track_c = 36 - 14 * humidity;
+    for (int i = 0; i < cells(); ++i) water_[i] = 0.72 * rain_at(i);
+}
+
 double WeatherAgent::draw()
 {
     random_ ^= random_ << 13;
@@ -83,6 +95,7 @@ double WeatherAgent::rain_at(int cell) const
 void WeatherAgent::step(const std::array<int, 4>& passages)
 {
     ++tick_;
+    if (experiment_ && time_s() >= experiment_->delay_s) target_rain_ = experiment_->rain;
     if (mode_ == WeatherMode::dynamic && tick_ % (42 * 60) == 0) {
         const double future = draw();
         target_rain_ = unit(target_rain_ + (future > 0.60 ? 0.33 : future < 0.32 ? -0.32 : 0));
@@ -97,7 +110,8 @@ void WeatherAgent::step(const std::array<int, 4>& passages)
                     mix(a.reading.rain, b.reading.rain, t), 0};
     } else {
         climate_.rain += (target_rain_ - climate_.rain) * dt / 16;
-        climate_.humidity = 0.46 + 0.43 * std::max(climate_.rain, mode_ == WeatherMode::wet ? 0.60 : 0.0);
+        climate_.humidity = experiment_ ? experiment_->humidity
+            : 0.46 + 0.43 * std::max(climate_.rain, mode_ == WeatherMode::wet ? 0.60 : 0.0);
         climate_.track_c = 36 - 14 * climate_.humidity;
         climate_.air_c = 25 - 7 * climate_.rain;
         climate_.wind_mps = 2 + 3.3 * climate_.rain;
@@ -135,6 +149,15 @@ void TyreModel::reset(Compound compound)
 {
     if (compound < Compound::soft || compound > Compound::wet) throw std::invalid_argument("Gomme inconnue.");
     state_ = {compound, profiles[static_cast<int>(compound)].optimal - 8, 0, 0};
+}
+
+void TyreModel::set_condition(double temperature_c, double wear)
+{
+    if (!(temperature_c >= -5 && temperature_c <= 145 && wear >= 0 && wear <= 1)) {
+        throw std::invalid_argument("État initial de gomme invalide.");
+    }
+    state_.temperature_c = temperature_c;
+    state_.wear = wear;
 }
 
 double TyreModel::grip(const SurfaceReading& surface, double speed) const

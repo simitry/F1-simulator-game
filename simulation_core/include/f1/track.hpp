@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -34,7 +35,7 @@ public:
     TrackLimits() = default;
     TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed = true);
 
-    std::array<TrackRay, ray_count> sense(Vec2 position, double heading_rad) const;
+    std::array<TrackRay, ray_count> sense(Vec2 position, double heading_rad, double range = ray_range_m) const;
     std::optional<TrackContact> contact(Vec2 from, Vec2 to, double radius_m) const;
 
 private:
@@ -43,11 +44,13 @@ private:
         Vec2 delta;
         Vec2 low;
         Vec2 high;
+        std::size_t order;
 
         bool overlaps(Vec2 from, Vec2 to, double padding = 0.0) const;
         std::optional<double> intersect(Vec2 origin, Vec2 direction) const;
     };
     std::vector<Edge> edges_;
+    double max_width_ = 0;
 };
 
 } // namespace f1

@@ -2,8 +2,7 @@ import type { CircuitTrack, Point } from '../circuitMap';
 import type { NeuralRoute, NeuralTelemetry, PaceIntervention } from './neuralRoute';
 import type { DriverInput, VehiclePose, VehicleSnapshot } from './wasmTypes';
 
-const DECISION_TICKS = 3;
-const DECISION_SECONDS = DECISION_TICKS / 60;
+export const DEFAULT_DECISION_TICKS = 3;
 const TOP_SPEED = 62;
 const LATERAL_ACCELERATION = 6;
 const PLANNED_BRAKING = 5;
@@ -168,17 +167,21 @@ export class ReferenceDriver {
   private previousSpeed = 0;
   private acceleration = 0;
   private stalledTime = 0;
+  private readonly decisionTicks: number;
+  private readonly decisionSeconds: number;
   private neuralDecisions = 0;
   private neuralApplied = 0;
   private action: DriverInput = { throttle: 0, brake: 0, steering: 0 };
   telemetry: ReferenceTelemetry;
 
-  constructor(track: CircuitTrack, neural?: NeuralRoute, gridDistance?: number) {
+  constructor(track: CircuitTrack, neural?: NeuralRoute, gridDistance?: number, decisionTicks = DEFAULT_DECISION_TICKS) {
     this.track = track;
     this.neural = neural;
     this.start = (track.start_line ?? track.control_line).s_m;
     this.previousStation = wrap(this.start + (gridDistance ?? 0), track.length_m);
     this.progress = gridDistance ?? 0;
+    this.decisionTicks = decisionTicks;
+    this.decisionSeconds = decisionTicks / 60;
     this.squaredSpeed = speedProfile(track);
     const point = pointAt(track, this.start);
     this.telemetry = {
@@ -205,7 +208,7 @@ export class ReferenceDriver {
     const { laps, lastLap, bestLap } = this.telemetry;
     const crossed = this.progress >= (laps + 1) * length;
     const lapTime = crossed
-      ? state.time - DECISION_SECONDS * (this.progress - (laps + 1) * length) / increment - this.lapStarted
+      ? state.time - this.decisionSeconds * (this.progress - (laps + 1) * length) / increment - this.lapStarted
       : lastLap;
     if (crossed && lapTime !== undefined) this.lapStarted += lapTime;
     return { increment, laps: laps + Number(crossed), lastLap: lapTime,
@@ -213,7 +216,7 @@ export class ReferenceDriver {
   }
 
   observePit(state: VehicleSnapshot, station: number, target: Point, projection: Point, targetSpeed: number) {
-    if (state.tick % DECISION_TICKS !== 0 || state.tick === this.lastDecisionTick) return;
+    if (state.tick % this.decisionTicks !== 0 || state.tick === this.lastDecisionTick) return;
     this.lastDecisionTick = state.tick;
     const { laps, lastLap, bestLap } = this.clock(state, station);
     this.stalledTime = 0;
@@ -225,7 +228,7 @@ export class ReferenceDriver {
   }
 
   drive(state: VehicleSnapshot, options?: DriveOptions): DriverInput {
-    if (state.tick % DECISION_TICKS !== 0 || state.tick === this.lastDecisionTick || this.telemetry.status === 'blocked') {
+    if (state.tick % this.decisionTicks !== 0 || state.tick === this.lastDecisionTick || this.telemetry.status === 'blocked') {
       return this.action;
     }
     this.lastDecisionTick = state.tick;
@@ -239,7 +242,7 @@ export class ReferenceDriver {
     const recovering = Math.abs(projected.lateralError - lane) > (options ? 2.5 : 1.65)
       || Math.abs(headingError) > 0.55 || Boolean(state.contact);
     this.stalledTime = speed < 0.4 && increment < 0.02 && (options?.limit ?? Infinity) > 2
-      ? this.stalledTime + DECISION_SECONDS : 0;
+      ? this.stalledTime + this.decisionSeconds : 0;
     const status: DriverStatus = this.stalledTime >= 2.5 ? 'blocked' : recovering ? 'recovering' : 'tracking';
 
     const lookahead = recovering ? 6.2 : clamp(4.5 + 0.19 * speed, 6.2, 16.5);
@@ -289,8 +292,8 @@ export class ReferenceDriver {
       neural.applied = this.neuralApplied;
     }
     const error = targetSpeed - speed;
-    this.integral = Math.abs(error) > 10 ? 0 : clamp(this.integral + error * DECISION_SECONDS, -8, 8);
-    this.acceleration = lerp(this.acceleration, (speed - this.previousSpeed) / DECISION_SECONDS, 0.25);
+    this.integral = Math.abs(error) > 10 ? 0 : clamp(this.integral + error * this.decisionSeconds, -8, 8);
+    this.acceleration = lerp(this.acceleration, (speed - this.previousSpeed) / this.decisionSeconds, 0.25);
     this.previousSpeed = speed;
     const request = 1.35 * error + 0.22 * this.integral - 0.10 * this.acceleration;
     const accelerationPedal = request / 8 - (state.drag + state.rolling + (state.road?.forceX ?? 0)) / 13000;

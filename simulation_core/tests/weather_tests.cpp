@@ -29,10 +29,23 @@ int main()
         for (int step = 0; step < 15 * 60; ++step) replay.step({-1, -1, -1, -1});
         require(replay.mean().rain > 0.29 && replay.mean().rain < 0.31, "Interpolation du relevé météo.");
 
+        WeatherAgent scenario(5, WeatherMode::custom, 2024, 0.8);
+        scenario.set_experiment(0.82, 0.8, 10);
+        for (int step = 0; step < 599; ++step) scenario.step({-1, -1, -1, -1});
+        require(scenario.mean().rain == 0 && scenario.mean().water == 0, "La pluie doit attendre le délai du scénario.");
+        for (int step = 0; step < 1800; ++step) scenario.step({-1, -1, -1, -1});
+        require(scenario.mean().rain > 0.55 && scenario.mean().water > 0.12 && scenario.mean().humidity == 0.82,
+                "L’averse doit mouiller le circuit en conservant l’humidité réglée.");
+
         const VehicleState speeding{{0, 0}, 0, 45};
         SimulationEngine dry({}, speeding);
         SimulationEngine wet_slick({}, speeding);
         SimulationEngine wet_tyre({}, speeding);
+        SimulationEngine configured({}, speeding);
+        configured.set_surface(SurfaceReading{});
+        configured.set_tyre_condition(65, 0.35);
+        require(configured.snapshot().tyre.temperature_c == 65 && configured.snapshot().tyre.wear == 0.35
+            && configured.snapshot().grip_ratio < 0.85, "L’état initial des gommes modifie l’adhérence.");
         SurfaceReading wet;
         wet.water = 0.78;
         wet.rain = 0.35;

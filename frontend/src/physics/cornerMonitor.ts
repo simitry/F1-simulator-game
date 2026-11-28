@@ -37,8 +37,8 @@ export class CornerMonitor {
   private previous?: CornerPass;
   private previousTime = 0;
 
-  constructor(private readonly track: CircuitTrack, private readonly section: CircuitSection) {
-    this.station = (track.start_line ?? track.control_line).s_m;
+  constructor(private readonly track: CircuitTrack, private readonly section: CircuitSection, station?: number) {
+    this.station = station ?? (track.start_line ?? track.control_line).s_m;
   }
 
   sample(frame: CornerSample) {

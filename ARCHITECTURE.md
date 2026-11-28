@@ -8,11 +8,11 @@ L’API native de `SimulationEngine` reçoit la configuration initiale et une co
 
 `f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
 
-`f1_snapshot` écrit 84 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 6. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact, les rayons, ainsi que l’état de la gomme et de la surface sous la voiture. L’altitude, le gradient horizontal et la force tangentielle de gravité occupent les cinq derniers champs. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois.
+`f1_snapshot` écrit 84 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 7. L’ordre est défini dans [le pont C++](simulation_core/src/wasm_bridge.cpp) et [son adaptateur TypeScript](frontend/src/physics/wasmEngine.ts). L’adaptateur fournit la pose, les forces, le contact, les rayons, ainsi que l’état de la gomme et de la surface sous la voiture. L’altitude, le gradient horizontal et la force tangentielle de gravité occupent les cinq derniers champs. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois. L’ABI ajoute les conditions initiales des expériences lors de la création d’un moteur.
 
 Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
 
-L’adaptateur transfère les deux anneaux de bord une fois par carte dans un tampon linéaire. `TrackLimits` conserve l’enveloppe de chaque segment pour rejeter rapidement les segments hors de portée. Le moteur résout les contacts pendant l’intégration et calcule les rayons à partir de la pose publiée. Le frontend projette les résultats dans Canvas et conserve jusqu’à 60 s d’instantanés échantillonnés pour les graphes et la trajectoire.
+L’adaptateur transfère les deux anneaux de bord dans un tampon linéaire. `TrackLimits` trie les segments par abscisse minimale. La largeur maximale des segments borne la recherche par dichotomie, puis le test des enveloppes filtre les intersections. Le moteur résout les contacts pendant l’intégration et calcule les rayons à partir de la pose publiée. L’ordre d’origine départage les intersections et pénétrations égales.
 
 ## Pilote de référence
 
@@ -33,6 +33,12 @@ Le comparatif repose sur un rapport généré avec le moteur WebAssembly et le m
 `RaceSession` charge les quatre profils et leur attribue une place sur la grille simulée. Un appel WebAssembly avance les quatre monoplaces ensemble à chaque pas. Le C++ résout les contacts et attribue les intersections de rayons. Les règles de course limitent la vitesse de suivi et autorisent un changement de ligne lorsqu’un espace est libre. Le classement suit la distance projetée, puis le temps de passage à l’arrivée. Le changement de pilote suivi sélectionne l’instantané à afficher et à sonoriser.
 
 Chaque pilote de course possède un `StrategyAgent` évalué à 1 Hz. Il demande au C++ l’adhérence prévisionnelle du train actuel et des cinq gommes neuves. Une fois un arrêt décidé, `PitLane` pilote les raccordements et le passage aux stands à partir de la position physique. Le moteur reçoit les bords ouverts de la branche durant ce passage et retrouve les bords de la piste à la sortie. Le chronomètre reporte la position dans la voie sur l’anneau principal, avec un repère de passage au droit de la ligne. Les commandes de pédales et le remplacement de la gomme sont appliqués dans le moteur.
+
+## Sandbox et télémétrie
+
+Le sandbox possède sa propre session d’écran et crée des instances C++ temporaires. `SandboxSession` réutilise `RaceSession` pour l’averse de Spa et le duel de Silverstone, `JeddahExercise` pour l’obstacle, et le pas individuel pour l’essai de freinage. La configuration JSON versionnée se valide à l’import et se sauvegarde dans le navigateur. La lecture de ×0,25 à ×5 multiplie le temps accumulé par le navigateur. Le calcul sans animation avance les mêmes pas par tranches de 12 ms de calcul et publie l’instantané lorsqu’il s’arrête ou passe en pause.
+
+`TelemetryRecorder` garde deux essais consécutifs par écran et jusqu’à 18 001 échantillons récents par véhicule et par essai. Les courbes échantillonnent à 10 Hz et conservent des états de fin et de pause supplémentaires. Les exports contiennent le temps physique, la provenance et les colonnes en SI. Le JSON contient en plus la configuration et distingue les valeurs manquantes. Le graphique de comparaison relie la station à l’axe commun du circuit. Le diagnostic temps réel garde son propre historique recentré sur 60 s.
 
 ## Météo et pneumatiques
 

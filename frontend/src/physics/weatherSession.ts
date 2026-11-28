@@ -4,6 +4,7 @@ import type { WasmEngine, WasmWeather } from './wasmEngine';
 import type { VehicleSnapshot } from './wasmTypes';
 import archive from './weather-history.json';
 import { weatherModes, type WeatherSetup } from './weatherTypes';
+import type { SandboxSetup } from './sandboxConfig';
 
 const history = archive.circuits as Record<string, { records: number[][] }>;
 
@@ -13,11 +14,12 @@ export class WeatherSession {
   private readonly compound: number;
   private readonly stations = new WeakMap<WasmEngine, number>();
 
-  constructor(track: CircuitTrack, car: WasmEngine, setup: WeatherSetup) {
+  constructor(track: CircuitTrack, car: WasmEngine, setup: WeatherSetup, private readonly experiment?: SandboxSetup) {
     this.track = track;
     this.compound = setup.compound;
     this.model = car.createWeather(Math.ceil(track.length_m / 220), weatherModes[setup.mode].value, setup.seed, setup.rain);
     try {
+      if (experiment) this.model.prepareExperiment(experiment.humidity / 100, experiment.rain / 100, experiment.delay);
       if (setup.mode === 'historical') {
         const records = history[track.id]?.records;
         if (!records?.length) throw new Error('Relevé météo absent.');
@@ -29,8 +31,21 @@ export class WeatherSession {
     }
   }
 
-  prepare(cars: readonly WasmEngine[]) {
-    for (const car of cars) car.setTyres(this.compound);
+  prepare(cars: readonly WasmEngine[], starts?: number[]) {
+    cars.forEach((car, index) => {
+      car.setTyres(this.compound);
+      if (this.experiment) {
+        const station = starts?.[index] ?? this.experiment.station;
+        this.stations.set(car, station);
+        car.setWeather(this.model, this.zone(station));
+        car.setTyreCondition(this.experiment.temperature, this.experiment.wear / 100);
+      }
+    });
+  }
+
+  private zone(station: number) {
+    const normalized = ((station % this.track.length_m) + this.track.length_m) % this.track.length_m;
+    return Math.min(this.model.zones - 1, Math.floor(normalized / this.track.length_m * this.model.zones));
   }
 
   step(cars: readonly WasmEngine[], frames: readonly VehicleSnapshot[], pitStations?: (number | undefined)[]) {
@@ -39,7 +54,7 @@ export class WeatherSession {
       const frame = frames[i];
       const station = pitStations?.[i] ?? projectPosition(this.track, frame.x, frame.y, this.stations.get(car) ?? seed).station;
       this.stations.set(car, station);
-      return Math.min(this.model.zones - 1, Math.floor(station / this.track.length_m * this.model.zones));
+      return this.zone(station);
     });
     this.model.step(zones);
     cars.forEach((car, i) => car.setWeather(this.model, zones[i]));

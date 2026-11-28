@@ -1,12 +1,13 @@
 import type { CircuitTrack } from '../circuitMap';
 import type { DriverCode } from './neuralRoute';
-import { gridLane, raceGrid, raceTargets, type DriverTarget, type RaceAction } from './raceTactics';
-import { gridPose, ReferenceDriver, wrap, type ReferenceTelemetry } from './referenceDriver';
+import { gridLane, raceGrid, raceTargets, type DriverTarget, type GridEntry, type RaceAction } from './raceTactics';
+import { clamp, DEFAULT_DECISION_TICKS, gridPose, ReferenceDriver, wrap, type ReferenceTelemetry } from './referenceDriver';
 import { PitLane } from './pitLane';
 import { StrategyAgent, type StrategyDecision } from './strategyAgent';
 import { WasmEngine } from './wasmEngine';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSession } from './weatherSession';
+import { experimentVehicle, type SandboxSetup } from './sandboxConfig';
 
 export type PitStatus = 'Entrée prévue' | 'Voie des stands' | 'Changement de pneus' | 'Sortie des stands';
 
@@ -49,6 +50,8 @@ export interface RaceView {
   finished: boolean;
   laps: number;
   events: readonly PitEvent[];
+  grid: DriverCode[];
+  section?: string;
 }
 
 export class RaceSession {
@@ -58,40 +61,59 @@ export class RaceSession {
   private readonly passes = new Map<number, number>();
   private frames: VehicleSnapshot[];
   private targets: DriverTarget[];
-  private finishes: (number | undefined)[] = Array(4).fill(undefined);
+  private readonly finishes: (number | undefined)[];
   private readonly retirements = new Set<number>();
-  private readonly agents = raceGrid.map(() => new StrategyAgent());
-  private readonly choices: (StrategyDecision | undefined)[] = raceGrid.map(() => undefined);
-  private readonly visits: (PitVisit | undefined)[] = raceGrid.map(() => undefined);
-  private readonly stops = raceGrid.map(() => 0);
-  private readonly lastStop = raceGrid.map(() => -Infinity);
-  private readonly lastMoving = raceGrid.map(() => 0);
+  private readonly agents: StrategyAgent[];
+  private readonly choices: (StrategyDecision | undefined)[];
+  private readonly visits: (PitVisit | undefined)[];
+  private readonly stops: number[];
+  private readonly lastStop: number[];
+  private readonly lastMoving: number[];
   private readonly pit: PitLane;
+  private readonly sectionGoal?: number;
   private events: PitEvent[] = [];
   private overtakes = 0;
   private followed = 0;
 
-  private constructor(track: CircuitTrack, cars: WasmEngine[], drivers: ReferenceDriver[], private readonly laps: number) {
+  private constructor(track: CircuitTrack, cars: WasmEngine[], drivers: ReferenceDriver[], private readonly laps: number,
+    private readonly grid: readonly GridEntry[], private readonly setup?: SandboxSetup) {
     this.track = track;
     this.cars = cars;
     this.drivers = drivers;
     this.pit = new PitLane(track);
+    if (setup?.circuit === 'silverstone' && track.focusSection) {
+      const gate = track.focusSection.end_m + 45;
+      this.sectionGoal = gate + (setup.station >= gate ? track.length_m : 0) - (track.start_line ?? track.control_line).s_m;
+    }
     this.frames = cars.map((car) => car.snapshot());
-    this.targets = raceGrid.map(({ side, pace }) => ({ side, pace, lane: side * gridLane(track), limit: Infinity, action: 'Libre' }));
+    this.targets = grid.map(({ side, pace }) => ({ side, pace, lane: side * gridLane(track), limit: Infinity, action: 'Libre' }));
+    this.finishes = grid.map(() => undefined);
+    this.agents = grid.map(() => new StrategyAgent());
+    this.choices = grid.map(() => undefined);
+    this.visits = grid.map(() => undefined);
+    this.stops = grid.map(() => 0);
+    this.lastStop = grid.map(() => -Infinity);
+    this.lastMoving = grid.map(() => 0);
   }
 
-  static async create(track: CircuitTrack, laps: number) {
+  static async create(track: CircuitTrack, laps: number, setup?: SandboxSetup) {
     const { loadNeuralRoute } = await import('./neuralInference');
     const cars: WasmEngine[] = [];
     const drivers: ReferenceDriver[] = [];
+    const grid: readonly GridEntry[] = setup?.circuit === 'silverstone' ? [
+      { ...raceGrid[0], pace: 0.94 }, { ...raceGrid[3], distance: -13, pace: 0.98 },
+    ] : raceGrid;
+    const origin = (track.start_line ?? track.control_line).s_m;
     try {
-      for (const driver of raceGrid) {
+      for (const driver of grid) {
         const model = await loadNeuralRoute(track, driver.code);
-        const pose = gridPose(track, driver.distance, driver.side * gridLane(track));
-        cars.push(await WasmEngine.create(pose, track));
-        drivers.push(new ReferenceDriver(track, model, driver.distance));
+        const distance = (setup ? setup.station - origin : 0) + driver.distance;
+        const lane = clamp((setup?.lane ?? 0) + driver.side * gridLane(track), -2.9, 2.9);
+        const pose = gridPose(track, distance, lane);
+        cars.push(await WasmEngine.create(pose, track, setup && experimentVehicle(setup, wrap(origin + distance, track.length_m))));
+        drivers.push(new ReferenceDriver(track, model, distance, setup ? 60 / setup.decisionHz : DEFAULT_DECISION_TICKS));
       }
-      return new RaceSession(track, cars, drivers, laps);
+      return new RaceSession(track, cars, drivers, laps, grid, setup);
     } catch (error) {
       cars.forEach((car) => car.dispose());
       throw error;
@@ -111,19 +133,21 @@ export class RaceSession {
   }
 
   select(code: DriverCode) {
-    this.followed = raceGrid.findIndex((driver) => driver.code === code);
+    const index = this.grid.findIndex((driver) => driver.code === code);
+    if (index >= 0) this.followed = index;
   }
 
   private distance(index: number) {
-    return this.drivers[index].telemetry.raceDistance ?? raceGrid[index].distance;
+    return this.drivers[index].telemetry.raceDistance ?? this.grid[index].distance;
   }
 
   prepareWeather(weather: WeatherSession) {
-    weather.prepare(this.cars);
+    weather.prepare(this.cars, this.drivers.map((driver) => driver.telemetry.station));
+    if (this.setup) this.frames = this.cars.map((car) => car.snapshot());
   }
 
   private log(index: number, status: PitEvent['status'], compound: number) {
-    this.events = [...this.events.slice(-39), { time: this.frames[index].time, code: raceGrid[index].code, status, compound }];
+    this.events = [...this.events.slice(-39), { time: this.frames[index].time, code: this.grid[index].code, status, compound }];
   }
 
   private distanceToEntry(index: number) {
@@ -212,9 +236,10 @@ export class RaceSession {
   }
 
   step(weather?: WeatherSession | null) {
-    if (weather && this.frames[0].tick % 60 === 0) this.updateStrategy(weather);
-    if (this.frames[0].tick % 3 === 0) {
-      this.targets = raceTargets(this.track, this.frames.map((frame, i) => ({ frame, guide: this.drivers[i].telemetry })), this.targets);
+    if (weather && this.setup?.circuit !== 'silverstone' && this.frames[0].tick % 60 === 0) this.updateStrategy(weather);
+    const decisionTicks = this.setup ? 60 / this.setup.decisionHz : DEFAULT_DECISION_TICKS;
+    if (this.frames[0].tick % decisionTicks === 0) {
+      this.targets = raceTargets(this.track, this.frames.map((frame, i) => ({ frame, guide: this.drivers[i].telemetry })), this.targets, this.grid);
     }
     const commands = this.drivers.map((driver, i) => {
       if (this.retirements.has(i)) return { throttle: 0, brake: 1, steering: 0 };
@@ -225,7 +250,10 @@ export class RaceSession {
       const choice = this.choices[i]?.choice.action;
       const pace = target.pace * (choice === 'manage' ? 0.965 : choice === 'push' ? 1.015 : 1);
       const action = pitCommand ?? driver.drive(frame, { ...target, pace });
-      if (this.finishes[i] === undefined && driver.telemetry.laps >= this.laps) this.finishes[i] = driver.completedTime;
+      if (this.finishes[i] === undefined) {
+        if (this.sectionGoal === undefined && driver.telemetry.laps >= this.laps) this.finishes[i] = driver.completedTime;
+        if (this.sectionGoal !== undefined && this.distance(i) >= this.sectionGoal) this.finishes[i] = frame.time;
+      }
       if (visit || Math.hypot(frame.forward, frame.lateral) > 0.6) this.lastMoving[i] = frame.time;
       if (!pitCommand && this.finishes[i] === undefined
         && (driver.telemetry.status === 'blocked' || frame.time - this.lastMoving[i] > 24)) this.retirements.add(i);
@@ -236,9 +264,9 @@ export class RaceSession {
     weather?.step(this.cars, this.frames, pitStations);
     WasmEngine.stepGroup(this.cars, commands);
     this.frames = this.cars.map((car) => car.snapshot());
-    for (let i = 0; i < 4; i++) {
-      for (let j = i + 1; j < 4; j++) {
-        const key = i * 4 + j;
+    for (let i = 0; i < this.grid.length; i++) {
+      for (let j = i + 1; j < this.grid.length; j++) {
+        const key = i * this.grid.length + j;
         const first = this.distance(i);
         const second = this.distance(j);
         const delta = first - second;
@@ -265,12 +293,13 @@ export class RaceSession {
     const leader = Math.min(this.distance(order[0]), this.track.length_m * this.laps);
     return {
       entries: order.map((index, rank) => ({
-        code: raceGrid[index].code, color: raceGrid[index].color,
+        code: this.grid[index].code, color: this.grid[index].color,
         frame: this.frames[index], guide: this.drivers[index].telemetry, action: this.targets[index].action,
         rank: rank + 1, gap: Math.max(0, leader - this.distance(index)), finish: this.finishes[index],
         retired: this.retirements.has(index), pit: this.visits[index]?.status, stops: this.stops[index], strategy: this.choices[index],
       })),
-      selected: raceGrid[this.followed].code, overtakes: this.overtakes, finished: this.finished, laps: this.laps, events: this.events,
+      selected: this.grid[this.followed].code, overtakes: this.overtakes, finished: this.finished, laps: this.laps, events: this.events,
+      grid: this.grid.map(({ code }) => code), section: this.setup?.circuit === 'silverstone' ? this.track.focusSection?.label : undefined,
     };
   }
 }
