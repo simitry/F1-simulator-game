@@ -9,8 +9,8 @@ assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exéc
 
 const wasmBinary = await readFile(new URL('../../frontend/src/physics/generated/f1_engine.wasm', import.meta.url));
 const engine = await createModule({ wasmBinary });
-assert.equal(engine._f1_abi_version(), 11);
-assert.equal(engine._f1_snapshot_size(), 92);
+assert.equal(engine._f1_abi_version(), 12);
+assert.equal(engine._f1_snapshot_size(), 96);
 assert.equal(engine._f1_create(NaN, 0, 0), 0);
 
 const pose = [123.4, -520.5, 0.6];
@@ -125,6 +125,35 @@ try {
   } finally {
     engine._f1_destroy(power);
   }
+
+  const follower = engine._f1_create_experiment(0, 0, 0, 55, 798, 550000, 1, 120);
+  const leader = engine._f1_create_experiment(25, 0, 0, 55, 798, 550000, 1, 120);
+  const launcher = engine._f1_create_experiment(0, 0, 0, 5, 798, 550000, 1, 120);
+  try {
+    assert.ok(follower && leader && launcher);
+    for (const handle of [follower, leader]) {
+      const pointer = engine._f1_track_buffer(handle, 5, 5) / Float64Array.BYTES_PER_ELEMENT;
+      engine.HEAPF64.set(bounds.flat(), pointer);
+      assert.equal(engine._f1_set_track(handle, 2), 1);
+    }
+    const commands = engine._f1_group_commands(follower) / Float64Array.BYTES_PER_ELEMENT;
+    engine.HEAPF64.set([1, 0, 0, 1, 0, 0], commands);
+    assert.equal(engine._f1_group_step(follower, leader, 0, 0), 1);
+    const trailing = snapshot(follower), leading = snapshot(leader);
+    assert.ok(Math.abs(trailing[92] - 40 / 51) < 1e-9);
+    assert.equal(leading[92], 0);
+    assert.ok(Math.abs(trailing[13]) < Math.abs(leading[13]));
+    assert.ok(trailing[15] < leading[15]);
+    assert.equal(trailing[95], 0);
+    engine._f1_power_aids(launcher, 0, 0, 1);
+    assert.equal(engine._f1_step(launcher, 1, 0, 0), 1);
+    assert.ok(snapshot(launcher)[95] > 0.2);
+    engine._f1_power_aids(launcher, 0, 0, 0);
+    assert.equal(engine._f1_step(launcher, 1, 0, 0), 1);
+    assert.equal(snapshot(launcher)[95], 0);
+  } finally {
+    for (const handle of [follower, leader, launcher]) engine._f1_destroy(handle);
+  }
 } finally {
   engine._f1_destroy(otherCar);
   engine._f1_destroy(car);
@@ -132,3 +161,4 @@ try {
 
 console.log(`${trace.length} instantanés comparés sur ${snapshotColumns.length} champs. Écart absolu maximal ${maximumError}.`);
 console.log('Transfert des bords, rayons, dégagement franchissable et réponse du collider WebAssembly vérifiés.');
+console.log('Traînée et appui dans le sillage, ainsi que le patinage transitoire au départ, vérifiés.');

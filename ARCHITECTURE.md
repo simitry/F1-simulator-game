@@ -8,7 +8,7 @@ L’API native de `SimulationEngine` reçoit la configuration initiale et une co
 
 `f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
 
-`f1_snapshot` écrit 92 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 11. Les dégâts suivent la distance hors piste et l’adhérence relative du terrain. La charge ERS, l’ouverture DRS et le déploiement ERS occupent les trois derniers champs. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois. [Pont C++](simulation_core/src/wasm_bridge.cpp) · [Adaptateur TypeScript](frontend/src/physics/wasmEngine.ts)
+`f1_snapshot` écrit 96 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 12. Quatre champs suivent les données ERS et DRS. Ils donnent l’intensité du sillage, les angles de dérive avant et arrière en radians et la fraction estimée de patinage au départ. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois. [Pont C++](simulation_core/src/wasm_bridge.cpp) · [Adaptateur TypeScript](frontend/src/physics/wasmEngine.ts)
 
 Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
 
@@ -45,6 +45,10 @@ Le fantôme de qualification utilise les temps estimés et les coordonnées Open
 Chaque pilote de course possède un `StrategyAgent` évalué à 1 Hz. Il demande au C++ l’adhérence prévisionnelle du train actuel et des cinq gommes neuves. Une fois un arrêt décidé, `PitLane` pilote les raccordements et le passage aux stands à partir de la position physique. Le moteur reçoit les bords ouverts de la branche durant ce passage et retrouve les bords de la piste à la sortie. Le chronomètre reporte la position dans la voie sur l’anneau principal, avec un repère de passage au droit de la ligne. Les commandes de pédales et le remplacement de la gomme sont appliqués dans le moteur.
 
 En course contre l’IA, la voiture sélectionnée accepte le clavier ou une manette standard. Un arrêt demandé est pris en charge à l’approche de l’entrée et relaie la conduite au joueur à la sortie. Un véhicule immobilisé peut déclencher un drapeau jaune dans sa zone. Le contrôle IA baisse alors sa vitesse d’approche. Le replay conserve quinze secondes d’instantanés et mémorise la séquence qui précède le dernier choc ou dépassement détecté.
+
+Le C++ calcule le sillage depuis les positions du début du pas, puis applique la variation de traînée et d’appui avant d’intégrer les voitures. `RaceSession` pilote les feux et compare le déplacement réel au seuil de départ anticipé. Il projette les positions sur la voie des stands pour détecter les excès de vitesse et ajoute les pénalités aux temps d’arrivée. Les zones de contrôle, les emplacements d’arrêt, les panneaux et les garages partagent la géométrie de `PitLane`. Les deux vues animent les mécaniciens à partir de la progression du service.
+
+La stratégie propose la gomme la moins coûteuse parmi les options d’arrêt et peut programmer l’arrêt du joueur sur demande. Le HUD interprète les angles de dérive et le sillage. La radio lit les événements de course, les écarts et l’état simulé des pneus et de la météo. Sa voix utilise une synthèse française locale lorsqu’elle est disponible.
 
 ## Sandbox et télémétrie
 

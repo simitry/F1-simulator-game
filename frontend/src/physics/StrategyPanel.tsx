@@ -28,6 +28,8 @@ export function StrategyPanel({ race }: { race: RaceView }) {
             <dt>Tours restants · horizon du calcul</dt><dd>{number.format(decision.remaining)} / {number.format(Math.min(2, decision.remaining))}</dd>
             <dt>Temps au tour de référence</dt><dd>{number.format(decision.lapEstimate)} s</dd>
             <dt>Perte estimée aux stands · trafic</dt><dd>{number.format(decision.pitLoss)} s · {number.format(decision.trafficLoss)} s</dd>
+            {decision.estimatedTyreLaps !== undefined && <><dt>Tours avant une forte usure (estimés)</dt><dd>{number.format(decision.estimatedTyreLaps)}</dd></>}
+            {decision.bestStop && <><dt>Meilleur composé en cas d’arrêt</dt><dd>{compounds[decision.bestStop.compound!]}</dd></>}
           </dl>
           <table>
             <thead><tr><th scope="col">Option évaluée</th><th scope="col">Temps estimé sur l’horizon</th></tr></thead>

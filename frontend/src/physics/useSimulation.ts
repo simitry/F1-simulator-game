@@ -613,7 +613,19 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     loadingModel, modelError, startNeural, startRace, race: raceView, raceLaps, setRaceLaps,
     weather, weatherSetup, setWeatherSetup, cornerPass, startExercise, obstacle, perception,
     vehicleSetup, setVehicleSetup, startPractice, practice: practiceView,
-    requestService(compound: number, repair: boolean) { race.current?.requestService(compound, repair); },
+    requestService(compound: number, repair: boolean) {
+      if (!race.current) return;
+      race.current.requestService(compound, repair);
+      setRaceView(race.current.view());
+    },
+    setPitLimiter(on: boolean) {
+      race.current?.setPitLimiter(on);
+      if (race.current) setRaceView(race.current.view());
+    },
+    setAutoStrategy(on: boolean) {
+      race.current?.setAutoStrategy(on);
+      if (race.current) setRaceView(race.current.view());
+    },
     hasReplay: replay.current.length > 0, hasIncidentReplay: incidentReplay.current.length > 0,
     readReplay(incident: boolean) { return (incident ? incidentReplay.current : replay.current).slice(); },
     rate, setRate, startSandbox, sandboxResult, recorder, traceVersion, headless, trial: trialView,
@@ -665,6 +677,13 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     },
     clearKeys() { keys.current.clear(); },
     key(code: string, down: boolean) {
+      if (code === 'KeyP' && raceView?.player && playing) {
+        if (down && !keys.current.has(code)) {
+          keys.current.add(code);
+          race.current?.setPitLimiter(!raceView.pitLimiter);
+        } else if (!down) keys.current.delete(code);
+        return true;
+      }
       if ((mode !== 'manual' && mode !== 'trial' && mode !== 'practice' && !raceView?.player) || !playing || !drivingKeys.has(code)) return false;
       if (down) keys.current.add(code);
       else keys.current.delete(code);

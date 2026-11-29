@@ -179,6 +179,18 @@ Vec2 scaled(Vec2 v, double factor) { return {v.x * factor, v.y * factor}; }
 double dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
 Vec2 velocity(const VehicleState& state) { return rotate({state.forward_mps, state.lateral_mps}, state.heading_rad); }
 
+double wake_from(const VehicleState& follower, const VehicleState& leader)
+{
+    if (leader.forward_mps < 17 || follower.forward_mps < 12
+        || std::cos(follower.heading_rad - leader.heading_rad) < 0.88) return 0;
+    const auto offset = rotate({leader.position_m.x - follower.position_m.x, leader.position_m.y - follower.position_m.y},
+                               -leader.heading_rad);
+    if (offset.x <= 3 || offset.x >= 65) return 0;
+    const double side = std::clamp(1 - std::abs(offset.y) / (2.4 + 0.034 * offset.x), 0.0, 1.0);
+    const double length = std::clamp((65 - offset.x) / 51, 0.0, 1.0);
+    return length * side * side * std::clamp((leader.forward_mps - 17) / 14, 0.0, 1.0);
+}
+
 VehicleDamage impact_damage(VehicleDamage damage, const TrackContact& contact, double heading, double mass)
 {
     const double delta_v = std::abs(dot(contact.impulse_ns, contact.normal)) / mass;
@@ -267,7 +279,7 @@ void SimulationEngine::reset(VehicleState initial_state)
         throw std::invalid_argument("L’état initial doit être fini et en marche avant.");
     }
     initial_state.heading_rad = std::remainder(initial_state.heading_rad, two_pi);
-    drs_requested_ = boost_requested_ = false;
+    drs_requested_ = boost_requested_ = launch_requested_ = false;
     tyre_.reset(tyre_.state().compound);
     snapshot_ = sample(0, initial_state, {}, config_, tyre_, surface_, road_, terrain_at(initial_state.position_m), {});
     snapshot_.rays = sense(initial_state);
@@ -349,10 +361,11 @@ void SimulationEngine::set_setup(double wing, double front_bias)
     config_.front_brake_fraction = front_bias;
 }
 
-void SimulationEngine::request_power_aids(bool drs, bool boost)
+void SimulationEngine::request_power_aids(bool drs, bool boost, bool launch)
 {
     drs_requested_ = drs;
     boost_requested_ = boost;
+    launch_requested_ = launch;
 }
 
 void SimulationEngine::repair_front_wing()
@@ -403,6 +416,8 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
     std::array<DriverInput, 4> inputs{};
     std::array<VehicleConfig, 4> configurations{};
     std::array<EnergyRecovery, 4> energy{};
+    std::array<double, 4> wake{};
+    std::array<double, 4> launch_spin{};
     std::array<std::optional<TrackContact>, 4> contacts{};
     std::array<bool, 4> wall{};
     std::array<bool, 4> touched_car{};
@@ -419,6 +434,12 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
         config.drag_area_m2 *= 1 + 0.36 * (engine.wing_ - 1);
         const auto& input = inputs[i];
         const double forward = states[i].forward_mps;
+        if (engine.launch_requested_ && input.brake == 0 && forward >= 0) {
+            const double grip = engine.surface_ ? engine.tyre_.grip(*engine.surface_, forward) : 1.0;
+            launch_spin[i] = std::clamp((input.throttle - 0.75) / 0.25, 0.0, 1.0)
+                * std::clamp((18 - forward) / 18, 0.0, 1.0) * std::clamp(1.36 - grip, 0.20, 1.0);
+            config.max_drive_force_n *= 1 - 0.48 * launch_spin[i];
+        }
         auto& recovery = energy[i];
         recovery = engine.snapshot_.energy;
         recovery.drs = engine.drs_requested_ && forward >= 24 && input.brake == 0 && input.throttle > 0.2
@@ -435,6 +456,14 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
         } else if (forward > 9 && input.brake > 0) {
             recovery.joules = std::min(4e6, recovery.joules + 75000 * input.brake * step_s);
         }
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        if (engines[i]->boundary_ != TrackBoundary::runoff) continue;
+        for (std::size_t j = 0; j < count; ++j) {
+            if (i != j && engines[j]->boundary_ == TrackBoundary::runoff) wake[i] = std::max(wake[i], wake_from(states[i], states[j]));
+        }
+        configurations[i].drag_area_m2 *= 1 - 0.17 * wake[i];
+        configurations[i].downforce_area_m2 *= 1 - 0.13 * wake[i];
     }
     for (int index = 0; index < substeps; ++index) {
         for (std::size_t i = 0; i < count; ++i) {
@@ -516,6 +545,8 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
         }
         next[i] = sample(tick + 1, state, inputs[i], configurations[i], tyres[i], engine.surface_, engine.road_, terrain, damage);
         next[i].energy = energy[i];
+        next[i].wake = wake[i];
+        next[i].launch_spin = launch_spin[i];
         next[i].rays = engine.sense(state);
         for (std::size_t j = 0; j < count; ++j) {
             if (i != j) sense_cars(next[i], states[j], static_cast<int>(j));

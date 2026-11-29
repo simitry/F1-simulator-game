@@ -18,6 +18,8 @@ export interface StrategyDecision {
   lapEstimate: number;
   pitLoss: number;
   trafficLoss: number;
+  bestStop?: StrategyOption;
+  estimatedTyreLaps?: number;
 }
 
 interface StrategyInput {
@@ -35,7 +37,7 @@ interface StrategyInput {
 }
 
 export class StrategyAgent {
-  private sample?: { time: number; water: number; trend: number };
+  private sample?: { time: number; water: number; trend: number; wear: number; wearRate: number };
 
   evaluate(input: StrategyInput): StrategyDecision {
     const { time, weather, wear, slip, nextEntry, remaining, lapEstimate, pitLoss, trafficLoss } = input;
@@ -43,7 +45,10 @@ export class StrategyAgent {
     const previous = this.sample;
     const trend = previous && time > previous.time
       ? 0.83 * previous.trend + 0.17 * (water - previous.water) / (time - previous.time) : 0;
-    this.sample = { time, water, trend };
+    const elapsed = time - (previous?.time ?? time);
+    const wearRate = previous && elapsed > 0 && wear >= previous.wear
+      ? 0.86 * previous.wearRate + 0.14 * (wear - previous.wear) / elapsed : 0;
+    this.sample = { time, water, trend, wear, wearRate };
     const forecast = clamp(water + clamp(25 * trend, -0.14, 0.14), 0, 1);
     const grip = input.preview(forecast, 42);
     const horizon = Math.min(2, remaining);
@@ -66,6 +71,8 @@ export class StrategyAgent {
       }
     }
     const choice = options.reduce((best, option) => option.cost < best.cost ? option : best);
-    return { time, options, choice, water, forecast, wear, remaining, lapEstimate, pitLoss, trafficLoss };
+    const bestStop = options.filter(({ action }) => action === 'pit').sort((a, b) => a.cost - b.cost)[0];
+    const estimatedTyreLaps = wearRate > 0.00006 ? Math.max(0, 0.76 - wear) / (wearRate * lapEstimate) : undefined;
+    return { time, options, choice, water, forecast, wear, remaining, lapEstimate, pitLoss, trafficLoss, bestStop, estimatedTyreLaps };
   }
 }

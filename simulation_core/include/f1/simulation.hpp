@@ -105,6 +105,8 @@ struct SimulationSnapshot {
     TerrainReading terrain;
     VehicleDamage damage;
     EnergyRecovery energy;
+    double wake = 0;
+    double launch_spin = 0;
 };
 
 class SimulationEngine {
@@ -125,7 +127,7 @@ public:
     void set_compound(Compound compound);
     void set_tyre_condition(double temperature_c, double wear);
     void set_setup(double wing, double front_bias);
-    void request_power_aids(bool drs, bool boost);
+    void request_power_aids(bool drs, bool boost, bool launch = false);
     void repair_front_wing();
     std::array<double, 6> preview_grip(double water, double speed_mps) const;
     void step(DriverInput input);
@@ -137,6 +139,7 @@ private:
     double wing_ = 1;
     bool drs_requested_ = false;
     bool boost_requested_ = false;
+    bool launch_requested_ = false;
     SimulationSnapshot snapshot_;
     TrackLimits limits_;
     std::optional<TrackLimits> barriers_;

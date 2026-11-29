@@ -18,6 +18,9 @@ const metrics = {
   front_wing_damage: ['Dégâts de l’aileron avant', '%', 100, 0], suspension_damage: ['Dégâts de suspension', '%', 100, 0],
   powertrain_damage: ['Dégâts du groupe moteur', '%', 100, 0],
   ers_charge_fraction: ['Charge ERS', '%', 100, 0], drs_open: ['DRS ouvert', '', 1, 0], ers_deploying: ['Déploiement ERS', '', 1, 0],
+  wake_estimated_fraction: ['Intensité estimée du sillage', '%', 100, 0], front_slip_rad: ['Dérive avant', '°', 180 / Math.PI, 0],
+  rear_slip_rad: ['Dérive arrière', '°', 180 / Math.PI, 0], launch_spin_estimated_fraction: ['Patinage estimé au départ', '%', 100, 0],
+  pit_speed_mps: ['Vitesse aux stands', 'km/h', 3.6, 0], race_penalty_s: ['Pénalité cumulée', 's', 1, 0],
 } as const;
 type Metric = keyof typeof metrics;
 type Slot = { x: number; y: number; station: number } | null;

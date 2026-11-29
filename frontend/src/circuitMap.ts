@@ -10,6 +10,7 @@ import type { GuidePoint } from './physics/drivingGuide';
 import type { TrialGhost } from './physics/timeTrial';
 import { lateralPoint, trackSurroundings } from './trackSurroundings';
 import { brakingMarkers } from './trackMarkers';
+import { pitCrewActivity, pitLaneFor, pitLimitKmh } from './physics/pitLane';
 
 export type Point = readonly number[];
 
@@ -286,6 +287,42 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   }
   canvas.dataset.guide = String(view.guidePoints?.length ?? 0);
   if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
+  if (scale >= 1) {
+    const lane = pitLaneFor(track);
+    const toSide = ({ x, y, heading }: { x: number; y: number; heading: number }, offset: number) =>
+      project([x + offset * Math.sin(heading), y - offset * Math.cos(heading)]);
+    context.save();
+    context.font = '700 9px system-ui';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    for (const garage of lane.garages) {
+      const [x, y] = toSide(garage, garage.side * 8.1);
+      if (x < -40 || x > width + 40 || y < -20 || y > height + 20) continue;
+      const labelWidth = Math.max(context.measureText(garage.name).width + 8, 32);
+      context.fillStyle = garage.color;
+      context.fillRect(x - labelWidth / 2, y - 7, labelWidth, 14);
+      context.fillStyle = '#fff';
+      context.fillText(garage.name, x, y);
+      const progress = view.race?.entries.find((entry) => entry.code === garage.code)?.serviceProgress;
+      const work = pitCrewActivity(progress);
+      if (scale < 2) continue;
+      for (const end of [-1, 1]) for (const side of [-1, 1]) {
+        const along = end * 2.3;
+        const person = { ...garage, x: garage.x + along * Math.cos(garage.heading), y: garage.y + along * Math.sin(garage.heading) };
+        const [px, py] = toSide(person, garage.side * (5.3 + 0.5 * side) * (1 - work) + side * 1.72 * work);
+        context.fillRect(px - 1.5, py - 1.5, 3, 3);
+      }
+    }
+    for (const [index, gate] of lane.gates.entries()) {
+      const [x, y] = toSide(gate, gate.side * 3.9);
+      if (x < -22 || x > width + 22 || y < -12 || y > height + 12) continue;
+      context.fillStyle = index === 0 ? '#a0252a' : '#434a50';
+      context.fillRect(x - 17, y - 7, 34, 14);
+      context.fillStyle = '#fff';
+      context.fillText(index === 0 ? String(pitLimitKmh) : 'Fin ' + pitLimitKmh, x, y);
+    }
+    context.restore();
+  }
   if (view.follow) {
     for (const marker of brakingMarkers(track)) {
       const [x, y] = project(marker.point);

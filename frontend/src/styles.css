@@ -857,5 +857,18 @@ h2 {
 }
 .guide-key { display: block; margin-bottom: 0.375rem; color: #dbe6ef; }
 .race-yellow { color: #ffdf83; font-weight: 700; }
+.circuit-figure { position: relative; }
+.race-signal-overlay { position: absolute; inset: 0.85rem auto auto 0.85rem; z-index: 1; display: grid; justify-items: start; gap: 0.35rem; pointer-events: none; }
+.race-start, .drive-signal { background: #14202aee; color: #edf5fb; border: 1px solid #546777; border-radius: 6px; padding: 0.43rem 0.64rem; }
+.race-start { display: flex; align-items: center; gap: 0.32rem; }
+.race-start strong { font-size: 0.8rem; margin-left: 0.35rem; }
+.race-light { width: 0.65rem; height: 0.65rem; border-radius: 50%; background: #5b272c; }
+.race-light.lit { background: #ff4f55; box-shadow: 0 0 0.38rem #ff414866; }
+.race-start[data-green='true'] strong { color: #7ef0a8; }
+.grip-warning { color: #ffda86; }
+.over-limit, .pit-penalty { color: #ffaba3; }
+.penalty-list, .race-radio ul { padding-left: 1.2rem; }
+.race-radio { padding-bottom: 0.75rem; }
+.race-radio h3 { margin: 0; }
 .replay-panel { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
 .replay-panel input[type='range'] { width: 100%; }

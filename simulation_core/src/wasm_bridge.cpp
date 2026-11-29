@@ -10,11 +10,11 @@
 
 namespace {
 
-constexpr int abi_version = 11;
+constexpr int abi_version = 12;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
-constexpr std::size_t snapshot_size = tyre_offset + 21;
+constexpr std::size_t snapshot_size = tyre_offset + 25;
 
 f1::VehicleState pose(double x, double y, double heading)
 {
@@ -267,9 +267,9 @@ int f1_setup_vehicle(Context* car, double wing, double front_bias)
     catch (...) { return 0; }
 }
 
-void f1_power_aids(Context* car, int drs, int boost)
+void f1_power_aids(Context* car, int drs, int boost, int launch)
 {
-    if (car) car->engine.request_power_aids(drs != 0, boost != 0);
+    if (car) car->engine.request_power_aids(drs != 0, boost != 0, launch != 0);
 }
 
 int f1_repair_front_wing(Context* car)
@@ -373,7 +373,11 @@ const double* f1_snapshot(Context* context)
     context->values[offset++] = sample.damage.powertrain;
     context->values[offset++] = sample.energy.joules / 4e6;
     context->values[offset++] = sample.energy.drs;
-    context->values[offset] = sample.energy.deploying;
+    context->values[offset++] = sample.energy.deploying;
+    context->values[offset++] = sample.wake;
+    context->values[offset++] = forces.front.slip_angle_rad;
+    context->values[offset++] = forces.rear.slip_angle_rad;
+    context->values[offset] = sample.launch_spin;
     return context->values.data();
 }
 

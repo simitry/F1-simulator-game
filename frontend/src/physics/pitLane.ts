@@ -4,8 +4,29 @@ import type { DriverInput, VehicleSnapshot } from './wasmTypes';
 
 const APPROACH = 64;
 const EXTENSION = 42;
-const PIT_LIMIT = 80 / 3.6;
+export const pitLimitKmh = 80;
+export const pitLimitMps = pitLimitKmh / 3.6;
 const SAMPLE = 3;
+const teams = [
+  { code: 'VER', name: 'Red Bull', color: '#315b9b' },
+  { code: 'HAM', name: 'Mercedes', color: '#237b73' },
+  { code: 'LEC', name: 'Ferrari', color: '#b82d35' },
+  { code: 'NOR', name: 'McLaren', color: '#af5e19' },
+] as const;
+const lanes = new WeakMap<CircuitTrack, PitLane>();
+
+export function pitLaneFor(track: CircuitTrack) {
+  let lane = lanes.get(track);
+  if (!lane) {
+    lane = new PitLane(track);
+    lanes.set(track, lane);
+  }
+  return lane;
+}
+
+export function pitCrewActivity(progress = 0) {
+  return clamp(Math.min(progress, 1 - progress) * 5, 0, 1);
+}
 
 function interpolate(a: Point, b: Point, ratio: number): Point {
   return [a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio];
@@ -60,12 +81,15 @@ export class PitLane {
   readonly pitLoss: number;
   private readonly distances: number[];
   private readonly limits: number[];
+  private readonly openLimits: number[];
   private readonly entryStation: number;
   private readonly timingDistance: number;
   private readonly timingStation: number;
   private readonly exitStation: number;
   private readonly laneStart: number;
   private readonly laneEnd: number;
+  readonly garages;
+  readonly gates;
 
   constructor(private readonly track: CircuitTrack) {
     const axis = track.pit_lane.centerline;
@@ -97,7 +121,7 @@ export class PitLane {
     this.timingStation = this.entryStation + wrap(startLine - this.entryStation, track.length_m);
     this.timingDistance = project(this.points, this.distances, pointAt(track, startLine)).along;
     this.pitLoss = 2.8 + Math.max(8, (this.laneEnd - this.laneStart) / 18 - (this.exitStation - this.entryStation) / 33);
-    this.limits = this.points.map((point, i) => {
+    const curvatureLimits = this.points.map((point, i) => {
       const distance = this.distances[i];
       const before = this.points[Math.max(0, i - 2)];
       const after = this.points[Math.min(this.points.length - 1, i + 2)];
@@ -111,11 +135,28 @@ export class PitLane {
       const a = length(before, point);
       const b = length(point, after);
       const curvature = a && b ? 2 * Math.abs((point[0] - before[0]) * dy - (point[1] - before[1]) * dx) / (a * b * chord) : 0;
-      return Math.min((PIT_LIMIT - 0.65) ** 2, 2.65 / Math.max(0.0001, curvature));
+      return 2.65 / Math.max(0.0001, curvature);
     });
-    for (let i = this.limits.length - 2; i >= 0; i--) {
-      this.limits[i] = Math.min(this.limits[i], this.limits[i + 1] + 2.9 * (this.distances[i + 1] - this.distances[i]));
-    }
+    const brakes = (cap: number) => {
+      const limits = curvatureLimits.map((limit) => Math.min(cap ** 2, limit));
+      for (let i = limits.length - 2; i >= 0; i--) {
+        limits[i] = Math.min(limits[i], limits[i + 1] + 2.9 * (this.distances[i + 1] - this.distances[i]));
+      }
+      return limits;
+    };
+    this.limits = brakes(pitLimitMps - 0.65);
+    this.openLimits = brakes(110 / 3.6);
+    const facility = (along: number) => {
+      const pose = this.pose(along);
+      const distanceToTrack = (side: number) => {
+        const x = pose.x + side * Math.sin(pose.heading) * 7;
+        const y = pose.y - side * Math.cos(pose.heading) * 7;
+        return project(main.centerline, main.stations_m, [x, y]).error;
+      };
+      return { ...pose, side: distanceToTrack(1) > distanceToTrack(-1) ? 1 : -1 };
+    };
+    this.garages = teams.map((team, index) => ({ ...team, ...facility(this.box(index)) }));
+    this.gates = [facility(this.laneStart), facility(this.laneEnd)] as const;
   }
 
   station(along: number) {
@@ -127,7 +168,7 @@ export class PitLane {
     return wrap(station, this.track.length_m);
   }
 
-  locate(frame: VehicleSnapshot, hint?: number) {
+  locate(frame: Pick<VehicleSnapshot, 'x' | 'y'>, hint?: number) {
     return project(this.points, this.distances, [frame.x, frame.y], hint);
   }
 
@@ -135,14 +176,22 @@ export class PitLane {
     return this.laneStart + 0.60 * (this.laneEnd - this.laneStart) - 15 * index;
   }
 
+  pose(along: number) {
+    const [x, y] = sample(this.points, this.distances, along);
+    const a = sample(this.points, this.distances, along - 2), b = sample(this.points, this.distances, along + 2);
+    return { x, y, heading: Math.atan2(b[1] - a[1], b[0] - a[0]), station: this.station(along) };
+  }
+
+  inSpeedZone(along: number) { return along >= this.laneStart && along <= this.laneEnd; }
+
   released(along: number) {
     return along >= this.laneEnd + 24;
   }
 
-  command(frame: VehicleSnapshot, location: ReturnType<PitLane['locate']>, stop: number, queue: number) {
+  command(frame: VehicleSnapshot, location: ReturnType<PitLane['locate']>, stop: number, queue: number, limiter = true) {
     const speed = Math.max(0, frame.forward);
     const ahead = Math.min(this.limits.length - 1, location.segment + 2);
-    const targetSpeed = Math.min(Math.sqrt(this.limits[ahead]), queue,
+    const targetSpeed = Math.min(Math.sqrt((limiter ? this.limits : this.openLimits)[ahead]), queue,
       Math.sqrt(2.7 * Math.max(0, stop - location.along)));
     const target = sample(this.points, this.distances, location.along + clamp(4 + 0.21 * speed, 5, 9));
     const steering = pursuitSteering(frame, target, speed);

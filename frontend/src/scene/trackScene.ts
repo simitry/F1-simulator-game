@@ -21,6 +21,7 @@ import type { TrialGhost } from '../physics/timeTrial';
 import { trackSurroundings } from '../trackSurroundings';
 import { buildFloodlightGlows, buildFloodlightMap } from './floodlightMap';
 import { buildTrackDetails } from './trackDetails';
+import { buildPitCrew } from './pitCrewScene';
 
 function skyDome(night: boolean, horizon: Color) {
   const material = new ShaderMaterial({
@@ -93,6 +94,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const floodlights = fixtures.length ? buildFloodlightMap(fixtures) : undefined;
   let lampGlows: ReturnType<typeof buildFloodlightGlows> | undefined;
   let details: ReturnType<typeof buildTrackDetails> | undefined;
+  let pitCrew: ReturnType<typeof buildPitCrew> | undefined;
   const horizon = new Color(night ? '#192845' : '#d5e2d9');
   const clearHorizon = horizon.clone();
   const wetHorizon = new Color(night ? '#28374e' : '#a6b4bc');
@@ -140,6 +142,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     floodlights?.dispose();
     lampGlows?.dispose();
     details?.dispose();
+    pitCrew?.dispose();
     spray.dispose();
     rain.dispose();
     renderer.dispose();
@@ -165,6 +168,9 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     scene.add(trackMeshes, scenery.group);
     details = buildTrackDetails(track);
     scene.add(details.group);
+    pitCrew = buildPitCrew(track);
+    scene.add(pitCrew.group);
+    canvas.dataset.pitCrew = String(pitCrew.count);
     if (stoppedCar) scene.add(stoppedCar.root);
     floodlights?.apply(scene);
   } catch (error) {
@@ -239,6 +245,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       roadWeather.intensity.value = intensity;
       roadWeather.time.value = clock;
       details?.update(weather);
+      pitCrew?.update(race);
       sky.uniforms.storm.value = intensity;
       sky.uniforms.time.value = clock;
       if (lampGlows) lampGlows.uniforms.visibility.value = weather?.visibility ?? 1;

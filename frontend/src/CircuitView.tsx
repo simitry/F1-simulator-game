@@ -7,6 +7,7 @@ import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
 import { CornerPassPanel } from './physics/CornerPassPanel';
 import { NeuralInspector } from './physics/NeuralInspector';
 import { RaceStandings } from './physics/RaceStandings';
+import { RaceRadio, RaceSignals } from './physics/RaceSignals';
 import { StrategyPanel } from './physics/StrategyPanel';
 import { SimulationControls } from './physics/SimulationControls';
 import { PerceptionPanel } from './physics/PerceptionPanel';
@@ -216,6 +217,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
               solidBoundary={solidBoundary}
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
+          <RaceSignals frame={snapshot} race={race} />
           <figcaption>
             {guidePoints && <span className="guide-key">Vert · allure adaptée. Orange · relâche. Rouge · freine.</span>}
             {race?.yellow?.local && <span className="guide-key race-yellow" role="status">Drapeau jaune · voiture immobilisée</span>}
@@ -273,7 +275,10 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             <Suspense fallback={<p role="status">Chargement des chronos…</p>}><TrialPanel track={track} trial={trial} ghostSource={ghostSource} /></Suspense>
           </>}
           {perception && <PerceptionPanel reading={perception} />}
-          {race && <RaceStandings race={race} requestService={selectedReplay ? undefined : (compound, repair) => {
+          {race && <RaceStandings race={race} onLimiter={selectedReplay ? undefined : (on) => {
+            simulation.setPitLimiter(on);
+            focusViewport();
+          }} onAutoStrategy={selectedReplay ? undefined : simulation.setAutoStrategy} requestService={selectedReplay ? undefined : (compound, repair) => {
             simulation.requestService(compound, repair);
             focusViewport();
           }} onFocus={(code) => {
@@ -281,6 +286,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             if (code !== race.selected) resetAudio();
             simulation.selectDriver(code);
           }} />}
+          {race && !selectedReplay && <RaceRadio race={race} weather={weather} track={track} playing={simulation.playing} />}
           <AudioControls audio={audio} />
           {showDiagnostics && <a className="diagnostic-jump" href="#diagnostics">Voir les mesures et les graphiques</a>}
           <h3>{track.name}</h3>
