@@ -5,7 +5,7 @@ import type { RaceView } from './physics/raceSession';
 import type { VehicleSnapshot } from './physics/wasmTypes';
 import type { WeatherSnapshot } from './physics/weatherTypes';
 import { sprayStrength } from './physics/wheelSpray';
-import { indexAt, pointAt, racingLine } from './physics/referenceDriver';
+import { clamp, indexAt, pointAt, racingLine } from './physics/referenceDriver';
 import type { GuidePoint } from './physics/drivingGuide';
 import type { TrialGhost } from './physics/timeTrial';
 import { lateralPoint, trackSurroundings } from './trackSurroundings';
@@ -156,7 +156,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   context.fillStyle = '#11171b';
   context.fillRect(0, 0, width, height);
 
-  const { geometry, pit_lane: pit } = track;
+  const { geometry } = track;
   const { lowX, highX, lowY, highY } = circuitExtent(track);
   const padding = Math.min(width, height) * 0.1;
   const overview = Math.min(
@@ -290,9 +290,15 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     }
   }
   canvas.dataset.guide = String(view.guidePoints?.length ?? 0);
-  if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
+  const lane = pitLaneFor(track);
+  if (view.showPit || scale >= 1) {
+    context.beginPath();
+    path(lane.surface.outline, true);
+    context.fillStyle = '#454b53';
+    context.fill();
+  }
+  if (view.showPit) line(lane.surface.points, '#ffbb74', 1.2, [6, 4]);
   if (scale >= 1) {
-    const lane = pitLaneFor(track);
     const toSide = ({ x, y, heading }: { x: number; y: number; heading: number }, offset: number) =>
       project([x + offset * Math.sin(heading), y - offset * Math.cos(heading)]);
     context.save();
@@ -300,22 +306,28 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     for (const garage of lane.garages) {
-      const [x, y] = toSide(garage, garage.side * 8.1);
+      const apron = Math.abs(garage.offset);
+      const [x, y] = toSide(garage, garage.side * (8.1 - apron));
       if (x < -40 || x > width + 40 || y < -20 || y > height + 20) continue;
+      context.beginPath();
+      path(garage.outline, true);
+      context.strokeStyle = garage.accent;
+      context.lineWidth = 1.2;
+      context.stroke();
       const labelWidth = Math.max(context.measureText(garage.name).width + 8, 32);
       context.fillStyle = garage.color;
       context.fillRect(x - labelWidth / 2, y - 7, labelWidth, 14);
       context.fillStyle = '#fff';
       context.fillText(garage.name, x, y);
-      const entry = view.pit && driverProfile(view.pit.code).team === garage.team ? view.pit : view.race?.entries.find((car) =>
-        (car.serviceTime !== undefined || car.distanceToBox !== undefined && car.distanceToBox < 19)
-        && driverProfile(car.code).team === garage.team);
+      const team = view.race?.entries.filter((car) => car.pit && driverProfile(car.code).team === garage.team);
+      const entry = view.pit && driverProfile(view.pit.code).team === garage.team ? view.pit
+        : team?.find((car) => car.serviceTime !== undefined) ?? team?.find((car) => (car.distanceToBox ?? Infinity) < 19);
       const motion = serviceMotion(entry?.serviceTime);
       if (scale < 2) continue;
       for (const end of [-1, 1]) for (const side of [-1, 1]) {
         const along = end * 2.3;
         const person = { ...garage, x: garage.x + along * Math.cos(garage.heading), y: garage.y + along * Math.sin(garage.heading) };
-        const [px, py] = toSide(person, garage.side * (5.3 + 0.5 * side) * (1 - motion.tyre) + side * 1.72 * motion.tyre);
+        const [px, py] = toSide(person, garage.side * (5.3 - apron + 0.5 * side) * (1 - motion.tyre) + side * 1.72 * motion.tyre);
         context.fillRect(px - 1.5, py - 1.5, 3, 3);
         if (motion.wheelOff) {
           const [wx, wy] = toSide(person, side * (1.28 + 1.15 * motion.remove));
@@ -332,7 +344,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
       }
       if (entry?.distanceToBox !== undefined && entry.distanceToBox < 19) {
         const marshal = { ...garage, x: garage.x + 4.3 * Math.cos(garage.heading), y: garage.y + 4.3 * Math.sin(garage.heading) };
-        const lateral = garage.side * (2.6 + 2.4 * Math.max(0, entry.distanceToBox) / 19);
+        const lateral = garage.side * (0.4 + 1.6 * clamp(entry.distanceToBox / 19, 0, 1));
         const [px, py] = toSide(marshal, lateral);
         context.fillStyle = '#ff9a70';
         context.fillRect(px - 2, py - 2, 4, 4);

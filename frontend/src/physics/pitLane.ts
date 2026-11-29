@@ -8,7 +8,12 @@ const EXTENSION = 42;
 export const pitLimitKmh = 80;
 export const pitLimitMps = pitLimitKmh / 3.6;
 const SAMPLE = 3;
+const SERVICE_OFFSET = 3.75;
+const SERVICE_EDGE = 7.15;
+export const pitQueueGap = 8;
 const lanes = new WeakMap<CircuitTrack, PitLane>();
+
+export type PitBox = { along: number; offset: number };
 
 export function pitLaneFor(track: CircuitTrack) {
   let lane = lanes.get(track);
@@ -25,6 +30,16 @@ function interpolate(a: Point, b: Point, ratio: number): Point {
 
 function length(a: Point, b: Point) {
   return Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
+function ease(value: number) {
+  const t = clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function offsetPoint({ x, y, heading }: { x: number; y: number; heading: number }, lateral: number, forward = 0): Point {
+  return [x + lateral * Math.sin(heading) + forward * Math.cos(heading),
+    y - lateral * Math.cos(heading) + forward * Math.sin(heading)];
 }
 
 function stations(points: Point[]) {
@@ -82,6 +97,7 @@ export class PitLane {
   private readonly laneEnd: number;
   readonly garages;
   readonly gates;
+  readonly surface: { points: Point[]; left: Point[]; right: Point[]; outline: Point[]; elevations?: number[] };
 
   constructor(private readonly track: CircuitTrack) {
     const axis = track.pit_lane.centerline;
@@ -118,6 +134,22 @@ export class PitLane {
       this.mergePriority = { hold: this.laneEnd - 82, station: project(main.centerline, main.stations_m, [merge.x, merge.y]).along };
     }
     this.pitLoss = 2.8 + Math.max(8, (this.laneEnd - this.laneStart) / 18 - (this.exitStation - this.entryStation) / 33);
+    const facility = (along: number) => {
+      const pose = this.pose(along);
+      const distance = (side: number) => project(main.centerline, main.stations_m, offsetPoint(pose, side * 7)).error;
+      return { ...pose, side: distance(1) > distance(-1) ? 1 : -1 };
+    };
+    const garageSide = facility(this.box(4)).side;
+    const firstBox = this.box(teamOrder.length - 1);
+    const lastBox = this.box(0);
+    const axisDistances = stations(axis);
+    const elevationAt = (point: Point) => {
+      const elevations = track.elevation?.pit_m;
+      if (!elevations) return 0;
+      const { along, segment } = project(axis, axisDistances, point);
+      const fraction = (along - axisDistances[segment]) / (axisDistances[segment + 1] - axisDistances[segment]);
+      return elevations[segment] + fraction * (elevations[segment + 1] - elevations[segment]);
+    };
     const curvatureLimits = this.points.map((point, i) => {
       const distance = this.distances[i];
       const before = this.points[Math.max(0, i - 2)];
@@ -127,8 +159,11 @@ export class PitLane {
       const chord = Math.hypot(dx, dy);
       const halfWidth = Math.max(4.65, Math.min(main.width_m / 2,
         4.65 + Math.max(this.laneStart - distance, distance - this.laneEnd, 0) / 8));
-      this.left_boundary.push([point[0] - dy / chord * halfWidth, point[1] + dx / chord * halfWidth]);
-      this.right_boundary.push([point[0] + dy / chord * halfWidth, point[1] - dx / chord * halfWidth]);
+      const apron = (SERVICE_EDGE - 4.65) * Math.min(ease((distance - firstBox + 48) / 19), ease((lastBox + 43 - distance) / 19));
+      const leftWidth = halfWidth + (garageSide < 0 ? apron : 0);
+      const rightWidth = halfWidth + (garageSide > 0 ? apron : 0);
+      this.left_boundary.push([point[0] - dy / chord * leftWidth, point[1] + dx / chord * leftWidth]);
+      this.right_boundary.push([point[0] + dy / chord * rightWidth, point[1] - dx / chord * rightWidth]);
       const a = length(before, point);
       const b = length(point, after);
       const curvature = a && b ? 2 * Math.abs((point[0] - before[0]) * dy - (point[1] - before[1]) * dx) / (a * b * chord) : 0;
@@ -143,17 +178,28 @@ export class PitLane {
     };
     this.limits = brakes(pitLimitMps - 0.65);
     this.openLimits = brakes(110 / 3.6);
-    const facility = (along: number) => {
+    this.garages = teamOrder.map((team) => {
+      const along = this.boxFor(team);
+      const offset = garageSide * SERVICE_OFFSET;
       const pose = this.pose(along);
-      const distanceToTrack = (side: number) => {
-        const x = pose.x + side * Math.sin(pose.heading) * 7;
-        const y = pose.y - side * Math.cos(pose.heading) * 7;
-        return project(main.centerline, main.stations_m, [x, y]).error;
-      };
-      return { ...pose, side: distanceToTrack(1) > distanceToTrack(-1) ? 1 : -1 };
+      const [x, y] = offsetPoint(pose, offset);
+      const box = { ...pose, x, y };
+      const outline = [[-3.8, -1.48], [3.8, -1.48], [3.8, 1.48], [-3.8, 1.48]]
+        .map(([forward, lateral]) => offsetPoint(box, lateral, forward));
+      return { team, ...constructors[team], ...box, side: garageSide, along, offset, outline, elevation: elevationAt([x, y]) };
+    });
+    this.gates = [this.laneStart, this.laneEnd].map((along) => {
+      const pose = facility(along);
+      return { ...pose, elevation: elevationAt([pose.x, pose.y]) };
+    });
+    const paved = [this.laneStart, ...this.distances.filter((distance) => distance > this.laneStart && distance < this.laneEnd), this.laneEnd];
+    const points = paved.map((along) => sample(this.points, this.distances, along));
+    const left = paved.map((along) => sample(this.left_boundary, this.distances, along));
+    const right = paved.map((along) => sample(this.right_boundary, this.distances, along));
+    this.surface = {
+      points, left, right, outline: [...left, ...right.slice().reverse()],
+      elevations: track.elevation ? points.map(elevationAt) : undefined,
     };
-    this.garages = teamOrder.map((team) => ({ team, ...constructors[team], ...facility(this.boxFor(team)) }));
-    this.gates = [facility(this.laneStart), facility(this.laneEnd)] as const;
   }
 
   station(along: number) {
@@ -166,7 +212,11 @@ export class PitLane {
   }
 
   locate(frame: Pick<VehicleSnapshot, 'x' | 'y'>, hint?: number) {
-    return project(this.points, this.distances, [frame.x, frame.y], hint);
+    const projected = project(this.points, this.distances, [frame.x, frame.y], hint);
+    const a = this.points[projected.segment], b = this.points[projected.segment + 1];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const offset = ((frame.x - projected.point[0]) * dy - (frame.y - projected.point[1]) * dx) / Math.hypot(dx, dy);
+    return { ...projected, offset };
   }
 
   box(index: number) {
@@ -174,6 +224,12 @@ export class PitLane {
   }
 
   boxFor(team: Team) { return this.box(teamOrder.indexOf(team)); }
+
+  garageFor(team: Team) { return this.garages[teamOrder.indexOf(team)]; }
+
+  inBox(location: ReturnType<PitLane['locate']>, box: PitBox) {
+    return Math.abs(location.along - box.along) < 2.2 && Math.abs(location.offset - box.offset) < 0.90;
+  }
 
   pose(along: number) {
     const [x, y] = sample(this.points, this.distances, along);
@@ -200,12 +256,16 @@ export class PitLane {
     return along >= this.laneEnd + 24;
   }
 
-  command(frame: VehicleSnapshot, location: ReturnType<PitLane['locate']>, stop: number, queue: number, limiter = true) {
+  command(frame: VehicleSnapshot, location: ReturnType<PitLane['locate']>, stop: number, queue: number, limiter = true,
+    route?: { box: PitBox; leaving: boolean }) {
     const speed = Math.max(0, frame.forward);
     const ahead = Math.min(this.limits.length - 1, location.segment + 2);
     const targetSpeed = Math.min(Math.sqrt((limiter ? this.limits : this.openLimits)[ahead]), queue,
       Math.sqrt(2.7 * Math.max(0, stop - location.along)));
-    const target = sample(this.points, this.distances, location.along + clamp(4 + 0.21 * speed, 5, 9));
+    const lookahead = location.along + clamp(4 + 0.21 * speed, 5, 9);
+    const target = route ? offsetPoint(this.pose(lookahead), route.box.offset * (route.leaving
+      ? 1 - ease((lookahead - route.box.along - 1) / 17)
+      : ease((lookahead - route.box.along + 20) / 18))) : sample(this.points, this.distances, lookahead);
     const steering = pursuitSteering(frame, target, speed);
     const error = targetSpeed - speed;
     const grade = frame.road?.forceX ?? 0;

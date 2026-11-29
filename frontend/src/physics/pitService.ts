@@ -1,5 +1,5 @@
 import { clamp } from './referenceDriver';
-import { pitLaneFor, type PitLane } from './pitLane';
+import { pitLaneFor, type PitBox, type PitLane } from './pitLane';
 import { driverProfile, type RaceCode } from './roster';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
 import type { WasmEngine } from './wasmEngine';
@@ -35,14 +35,14 @@ export class ManualPit {
   private duration = 168;
   private wing = false;
   private compound = 1;
-  private readonly box: number;
+  private readonly box: PitBox;
   private location: ReturnType<PitLane['locate']>;
 
   private constructor(private readonly lane: PitLane, private readonly code: RaceCode,
     location: ReturnType<PitLane['locate']>) {
-    this.box = lane.boxFor(driverProfile(code).team);
+    this.box = lane.garageFor(driverProfile(code).team);
     this.location = location;
-    if (location.along > this.box + 1) this.status = 'Sortie des stands';
+    if (location.along > this.box.along + 1) this.status = 'Sortie des stands';
   }
 
   static capture(track: Parameters<typeof pitLaneFor>[0], code: RaceCode, frame: VehicleSnapshot, engine: WasmEngine) {
@@ -56,7 +56,7 @@ export class ManualPit {
   command(frame: VehicleSnapshot, engine: WasmEngine): DriverInput | undefined {
     this.location = this.lane.locate(frame, this.location.segment);
     const { along } = this.location;
-    if (this.status === 'Voie des stands' && Math.abs(along - this.box) < 2.2 && Math.hypot(frame.forward, frame.lateral) < 0.55) {
+    if (this.status === 'Voie des stands' && this.lane.inBox(this.location, this.box) && Math.hypot(frame.forward, frame.lateral) < 0.55) {
       this.status = 'Changement de pneus';
       this.arrival = frame.tick;
       this.duration = stopDuration(frame, true);
@@ -72,8 +72,9 @@ export class ManualPit {
       this.status = 'Sortie des stands';
     }
     if (this.status === 'Sortie des stands' && this.lane.released(along)) return;
-    const stop = this.status === 'Voie des stands' ? this.box : Infinity;
-    return this.lane.command(frame, this.location, stop, Infinity, true).input;
+    const enteringBox = this.status === 'Voie des stands';
+    const route = enteringBox || this.arrival !== undefined ? { box: this.box, leaving: !enteringBox } : undefined;
+    return this.lane.command(frame, this.location, enteringBox ? this.box.along : Infinity, Infinity, true, route).input;
   }
 
   get station() { return this.lane.station(this.location.along); }
@@ -83,6 +84,6 @@ export class ManualPit {
     return { code: this.code, frame, pit: this.status, nextCompound: this.compound, repairing: serviceTime !== undefined && this.duration > 168,
       servicingWing: serviceTime !== undefined && this.wing,
       serviceTime, serviceProgress: serviceTime === undefined ? undefined : clamp(serviceTime * 60 / this.duration, 0, 1),
-      distanceToBox: this.status === 'Voie des stands' ? this.box - this.location.along : undefined };
+      distanceToBox: this.status === 'Voie des stands' ? this.box.along - this.location.along : undefined };
   }
 }

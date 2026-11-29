@@ -80,3 +80,5 @@ Le réglage du peloton à vingt vise un écart réduit entre le leader et les po
 La stratégie par constructeur et les courses de 1 à 20 tours prolongent la phase 17. Les critères couvrent l’échelonnement des premiers arrêts sur le sec, des choix de gommes différents sous une même averse, plusieurs arrêts par voiture, le partage du box et la priorité de la piste en sortie.
 
 Le réglage des pneus permet de choisir le composé ou de déléguer la stratégie du départ et des arrêts. La vérification pluie couvre vingt voitures en vue TV, un choix automatique adapté à la piste et une demande d’arrêt manuelle en course contre l’IA.
+
+La circulation aux stands sépare la voie de passage des dix emplacements. Les vérifications couvrent deux équipes devant des boxes voisins, deux équipiers partageant un box, la priorité lors de la réinsertion, le limiteur et le retour en piste sur les quatre circuits.

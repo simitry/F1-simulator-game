@@ -6,7 +6,6 @@ import type { RaceView } from '../physics/raceSession';
 import { driverProfile } from '../physics/roster';
 import { serviceMotion, type PitVisual } from '../physics/pitService';
 import { clamp } from '../physics/referenceDriver';
-import { roadHeight } from '../physics/roadProfile';
 
 export function buildPitCrew(track: CircuitTrack) {
   const group = new Group();
@@ -41,21 +40,9 @@ export function buildPitCrew(track: CircuitTrack) {
     return new Mesh(new PlaneGeometry(...size), new MeshBasicMaterial({ map, side: DoubleSide }));
   }
 
-  function altitude(pose: ReturnType<PitLane['pose']>) {
-    const heights = track.elevation?.pit_m;
-    if (!heights) return roadHeight(track, pose.station);
-    let best = 0;
-    let distance = Infinity;
-    for (const [i, [x, y]] of track.pit_lane.centerline.entries()) {
-      const d = (x - pose.x) ** 2 + (y - pose.y) ** 2;
-      if (d < distance) { distance = d; best = i; }
-    }
-    return heights[best];
-  }
-
-  function anchor(pose: ReturnType<PitLane['pose']>) {
+  function anchor(pose: ReturnType<PitLane['pose']> & { elevation: number }) {
     const root = new Group();
-    root.position.set(pose.x, altitude(pose), -pose.y);
+    root.position.set(pose.x, pose.elevation, -pose.y);
     root.rotation.y = pose.heading;
     group.add(root);
     return root;
@@ -109,12 +96,13 @@ export function buildPitCrew(track: CircuitTrack) {
   for (const garagePose of pit.garages) {
     const root = anchor(garagePose);
     const { side, name, accent } = garagePose;
+    const apron = Math.abs(garagePose.offset);
     const color = accent;
     const uniform = new MeshLambertMaterial({ color });
     const garage = new Mesh(new BoxGeometry(10.3, 3.5, 2.9), wall);
-    garage.position.set(0, 1.75, side * 8.1);
+    garage.position.set(0, 1.75, side * (8.1 - apron));
     const banner = label(name.toUpperCase(), color, [3.8, 0.72]);
-    banner.position.set(0, 2.66, side * 6.63);
+    banner.position.set(0, 2.66, side * (6.63 - apron));
     banner.rotation.y = side > 0 ? Math.PI : 0;
     root.add(garage, banner);
     const wheels: ReturnType<typeof wheelMechanic>[] = [];
@@ -156,6 +144,7 @@ export function buildPitCrew(track: CircuitTrack) {
     for (const { garage, wheels, wing, marshal } of crews) {
       const entry = active.get(garage.team);
       const { side } = garage;
+      const apron = Math.abs(garage.offset);
       const time = entry?.serviceTime ?? -1;
       const axis = (entry?.frame.x ?? garage.x) - garage.x, north = (entry?.frame.y ?? garage.y) - garage.y;
       const parked = time >= 0;
@@ -163,10 +152,10 @@ export function buildPitCrew(track: CircuitTrack) {
       const z = parked ? clamp(axis * Math.sin(garage.heading) - north * Math.cos(garage.heading), -1.4, 1.4) : 0;
       const motion = serviceMotion(time);
       const approach = entry?.distanceToBox === undefined ? 0 : clamp((19 - entry.distanceToBox) / 14, 0, 1);
-      marshal.position.z = side * (5.65 - 3.1 * Math.max(approach, clamp(1 - time / 0.55, 0, 1) * Number(parked)));
+      marshal.position.z = side * (5.65 - apron - 2.1 * Math.max(approach, clamp(1 - time / 0.55, 0, 1) * Number(parked)));
       for (const { root, hands, front, access, fresh, removed } of wheels) {
         const axle = front > 0 ? entry?.frame.frontAxle ?? 1.62 : -(entry?.frame.rearAxle ?? 1.83);
-        const waiting = side * (5.24 + 0.74 * Number(access === 1));
+        const waiting = side * (5.24 - apron + 0.74 * Number(access === 1));
         const wheel = z + access * 0.93;
         root.position.x = axle + x + 0.12;
         root.position.z = waiting + (wheel + 0.78 * access - waiting) * motion.tyre;
@@ -183,7 +172,7 @@ export function buildPitCrew(track: CircuitTrack) {
         ? clamp((time - 6) / 0.9, 0, 1) : 0;
       for (const [index, tech] of wing.workers.entries()) {
         tech.root.position.x = (2.91 + x) * wingMotion - (0.5 + index * 0.86) * mechanical;
-        tech.root.position.z = side * (5.6 + index * 0.76) * (1 - Math.max(wingMotion, mechanical))
+        tech.root.position.z = side * (5.6 - apron + index * 0.76) * (1 - Math.max(wingMotion, mechanical))
           + (z + (index ? 1.16 : -1.16)) * wingMotion + side * 1.85 * mechanical;
         tech.root.scale.y = 1 - 0.26 * Math.max(wingMotion, mechanical);
         for (const hand of tech.hands) hand.rotation.x = 1.15 * Math.max(wingMotion, mechanical);

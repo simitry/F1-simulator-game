@@ -3,7 +3,7 @@ import { driverNames, type DriverCode } from './neuralRoute';
 import { driverProfile, type RaceCode } from './roster';
 import { fullGrid, gridLane, raceGrid, raceTargets, type DriverTarget, type GridEntry, type RaceAction } from './raceTactics';
 import { clamp, DEFAULT_DECISION_TICKS, gridPose, ReferenceDriver, wrap, type ReferenceTelemetry } from './referenceDriver';
-import { pitLaneFor, pitLimitKmh, pitLimitMps, type PitLane } from './pitLane';
+import { pitLaneFor, pitLimitKmh, pitLimitMps, pitQueueGap, type PitLane } from './pitLane';
 import { pitNeed, StrategyAgent, type PitReason, type StrategyDecision } from './strategyAgent';
 import { teamStrategy } from './teamStrategy';
 import { WasmEngine } from './wasmEngine';
@@ -20,7 +20,9 @@ interface PitVisit {
   repair?: boolean;
   status: PitStatus;
   along: number;
+  offset?: number;
   segment?: number;
+  leavingBox?: boolean;
   serviceUntil?: number;
   serviceFrom?: number;
   started: number;
@@ -97,6 +99,7 @@ type Player = { code: RaceCode; setup: VehicleSetup };
 const YELLOW_LIMIT = 95 / 3.6;
 const HOLD = { throttle: 0, brake: 1, steering: 0 };
 const TIMING_SPACING = 50;
+const SHARED_BOX_WAIT_GAP = 6.8;
 
 function repairableDamage({ damage }: VehicleSnapshot) {
   return damage ? Math.max(damage.frontWing, damage.suspension, damage.powertrain) : 0;
@@ -401,10 +404,15 @@ export class RaceSession {
     const location = this.pit.locate(frame, visit.segment);
     visit.along = location.along;
     visit.segment = location.segment;
-    const box = this.pit.boxFor(driverProfile(this.grid[index].code).team);
+    const box = this.pit.garageFor(driverProfile(this.grid[index].code).team);
     const speed = Math.hypot(frame.forward, frame.lateral);
+    visit.offset = location.offset;
     if (speed > 0.6) visit.lastMoving = frame.time;
-    if (visit.status === 'Voie des stands' && Math.abs(box - visit.along) < 2.2 && speed < 0.55) {
+    const teammateIndex = this.teammates[index];
+    const teammate = this.visits[teammateIndex];
+    const boxBusy = teammate && (teammate.status === 'Changement de pneus'
+      || (teammate.status === 'Sortie des stands' && teammate.along < box.along + pitQueueGap));
+    if (visit.status === 'Voie des stands' && !boxBusy && this.pit.inBox(location, box) && speed < 0.55) {
       visit.status = 'Changement de pneus';
       const repair = visit.repair && repairableDamage(frame) > 0.01;
       visit.repair = repair;
@@ -426,21 +434,37 @@ export class RaceSession {
       this.visits[index] = undefined;
       return undefined;
     }
-    let queue = Infinity;
+    const leaving = visit.status === 'Sortie des stands' && visit.serviceFrom !== undefined;
+    let queue = Infinity, mergingTraffic = false;
     for (const [otherIndex, other] of this.visits.entries()) {
       if (!other || otherIndex === index || other.segment === undefined || this.retirements.has(otherIndex)) continue;
       const gap = other.along - visit.along;
-      if (gap > 0 && gap < 40) queue = Math.min(queue, Math.max(0, this.frames[otherIndex].forward + 0.56 * (gap - 8)));
+      const otherOffset = other.offset ?? 0;
+      const otherSpeed = Math.max(0, this.frames[otherIndex].forward);
+      const rejoining = (leaving && visit.leavingBox && visit.along < box.along + 19 && Math.abs(otherOffset) < 2.35)
+        || (other.leavingBox && Math.abs(location.offset) < 2.35 && Math.abs(otherOffset) < 3.25);
+      if (gap > 0 && gap < 40 && (rejoining || Math.abs(otherOffset - location.offset) < 2.65)) {
+        const braking = 0.23 * Math.min(0, this.frames[otherIndex].accelerationX);
+        const spacing = boxBusy && otherIndex === teammateIndex ? SHARED_BOX_WAIT_GAP : pitQueueGap;
+        queue = Math.min(queue, Math.max(0, otherSpeed + braking + 0.56 * (gap - spacing)));
+      }
+      if (Math.abs(otherOffset) < 2.35 && gap > -(otherSpeed > 1 ? Math.max(13, 2.7 * otherSpeed + 8) : 4)
+        && gap < (otherSpeed < 8 ? 21 : 10)) mergingTraffic = true;
     }
     const limiter = visit.forcedLimiter || this.grid[index].code !== this.player?.code || this.pitLimiter;
     const yieldPoint = visit.status === 'Sortie des stands' ? this.yieldAtPitExit(index, location.along) : undefined;
-    const stop = visit.status === 'Voie des stands' ? box : yieldPoint ?? Infinity;
-    const command = this.pit.command(frame, location, stop, queue, limiter);
+    const enteringBox = visit.status === 'Voie des stands';
+    const waitingForBox = enteringBox && boxBusy;
+    const stop = enteringBox ? box.along - (waitingForBox ? SHARED_BOX_WAIT_GAP : 0) : yieldPoint ?? Infinity;
+    if (leaving && !mergingTraffic) visit.leavingBox = true;
+    const waitingToMerge = leaving && !visit.leavingBox;
+    const route = enteringBox || leaving ? { box, leaving } : undefined;
+    const command = this.pit.command(frame, location, stop, queue, limiter, route);
     const servicing = visit.status === 'Changement de pneus';
-    this.drivers[index].observePit(frame, this.pit.station(visit.along), command.target, location.point, servicing ? 0 : command.targetSpeed);
-    if (yieldPoint !== undefined) visit.lastMoving = frame.time;
+    this.drivers[index].observePit(frame, this.pit.station(visit.along), command.target, location.point, servicing || waitingToMerge ? 0 : command.targetSpeed);
+    if (yieldPoint !== undefined || waitingForBox || waitingToMerge || queue < 0.8) visit.lastMoving = frame.time;
     if (frame.time - visit.lastMoving > 24 || frame.time - visit.started > 180) this.retirements.add(index);
-    return servicing ? holdAtBox : command.input;
+    return servicing || waitingToMerge ? holdAtBox : command.input;
   }
 
   private integrate(commands: DriverInput[], weather?: WeatherSession | null) {
@@ -499,6 +523,7 @@ export class RaceSession {
           this.scheduleStop(i, compound, repair);
           const visit = this.visits[i]!;
           visit.along = location.along;
+          visit.offset = location.offset;
           visit.segment = location.segment;
           visit.forcedLimiter = true;
           visit.status = location.along > this.pit.boxFor(driverProfile(this.grid[i].code).team) + 1 ? 'Sortie des stands' : 'Voie des stands';

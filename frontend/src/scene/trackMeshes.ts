@@ -3,6 +3,7 @@ import {
 } from 'three';
 import type { CircuitTrack, Point } from '../circuitMap';
 import { roadHeight } from '../physics/roadProfile';
+import { pitLaneFor } from '../physics/pitLane';
 import { lateralPoint, trackSurroundings } from '../trackSurroundings';
 
 type SegmentColor = (index: number) => Color | undefined;
@@ -106,21 +107,6 @@ function offsetBoundary(center: Point[], boundary: Point[], offset: number): Poi
   return boundary.map((point, index) => lateralPoint(center[index], point, offset));
 }
 
-function laneEdges(path: Point[], width: number): [Point[], Point[]] {
-  const directions = path.map((point, index) => {
-    const before = path[Math.max(0, index - 1)];
-    const after = path[Math.min(path.length - 1, index + 1)];
-    const dx = after[0] - before[0];
-    const dy = after[1] - before[1];
-    const factor = width / (2 * (Math.hypot(dx, dy) || 1));
-    return { point, dx: -dy * factor, dy: dx * factor };
-  });
-  return [
-    directions.map(({ point, dx, dy }) => [point[0] + dx, point[1] + dy]),
-    directions.map(({ point, dx, dy }) => [point[0] - dx, point[1] - dy]),
-  ];
-}
-
 export function clearOf(points: Point[], x: number, y: number, distance: number) {
   return points.every((point) => (point[0] - x) ** 2 + (point[1] - y) ** 2 >= distance ** 2);
 }
@@ -167,11 +153,21 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
 
   strip.ribbon(left, right, 0.022, (index) => index % 9 < 4 ? asphalt : asphaltVariation, undefined, roadElevation, true);
   if (pit.length > 1) {
-    const [pitLeft, pitRight] = laneEdges(pit, track.pit_lane.width_m ?? 6);
-    strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, track.elevation?.pit_m, true);
+    const lane = pitLaneFor(track);
+    const { points, left: pitLeft, right: pitRight, elevations } = lane.surface;
+    strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, elevations, true);
     for (const edge of [pitLeft, pitRight]) {
-      strip.ribbon(edge, offsetBoundary(pit, edge, -0.13), 0.039,
-        (index) => index >= 2 && index < pit.length - 3 ? paint : undefined, undefined, track.elevation?.pit_m);
+      strip.ribbon(edge, offsetBoundary(points, edge, -0.13), 0.039, () => paint, undefined, elevations);
+    }
+    for (const { outline, elevation, accent } of lane.garages) {
+      const color = new Color(accent).lerp(paint, 0.58);
+      for (const [index, first] of outline.entries()) {
+        const next = outline[(index + 1) % outline.length];
+        const dx = next[0] - first[0], dy = next[1] - first[1];
+        const width = 0.12 / Math.hypot(dx, dy);
+        const inside = (point: Point) => [point[0] - dy * width, point[1] + dx * width];
+        strip.quad(first, inside(first), next, inside(next), 0.076, 0.076, color, elevation);
+      }
     }
   }
   for (const [sideIndex, side] of [left, right].entries()) {
