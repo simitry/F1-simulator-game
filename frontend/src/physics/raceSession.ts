@@ -4,6 +4,7 @@ import { driverProfile, type RaceCode } from './roster';
 import { fullGrid, gridLane, raceGrid, raceTargets, type DriverTarget, type GridEntry, type RaceAction } from './raceTactics';
 import { clamp, DEFAULT_DECISION_TICKS, gridPose, ReferenceDriver, wrap, type ReferenceTelemetry } from './referenceDriver';
 import { pitLaneFor, pitLimitKmh, pitLimitMps, pitQueueGap, type PitLane } from './pitLane';
+import { mergeSpeedLimit } from './pitMerge';
 import { pitNeed, StrategyAgent, type PitReason, type StrategyDecision } from './strategyAgent';
 import { teamStrategy } from './teamStrategy';
 import { WasmEngine } from './wasmEngine';
@@ -370,17 +371,18 @@ export class RaceSession {
     return ourArrival + service < otherArrival ? 0 : Math.max(0, otherArrival + service - ourArrival);
   }
 
-  private yieldAtPitExit(index: number, along: number) {
-    const merge = this.pit.mergePriority;
-    if (!merge || along < merge.hold - 85 || along > merge.hold + 3) return;
+  private pitMergeLimit(index: number, along: number, speed: number) {
+    const { merge } = this.pit;
+    const remaining = merge.along - along;
+    if (remaining <= 0 || remaining > 104) return Infinity;
     const length = this.track.length_m;
-    const horizon = 5.8 + (merge.hold - along) / 21;
-    const traffic = this.frames.some((other, id) => {
-      if (id === index || this.visits[id]?.segment !== undefined || this.retirements.has(id)) return false;
+    const traffic = this.frames.flatMap((other, id) => {
+      if (id === index || this.visits[id]?.segment !== undefined || this.retirements.has(id)) return [];
       const distance = wrap(merge.station - this.drivers[id].telemetry.station + length / 2, length) - length / 2;
-      return distance >= -14 && distance <= clamp(other.forward, 12, 78) * horizon;
+      if (distance < -28 || distance > 340) return [];
+      return [{ time: distance / clamp(other.forward, 6, 92), speed: Math.max(0, other.forward) }];
     });
-    return traffic ? merge.hold : undefined;
+    return mergeSpeedLimit(remaining, speed, traffic);
   }
 
   private drivePit(index: number, visit: PitVisit): DriverInput | undefined {
@@ -452,17 +454,25 @@ export class RaceSession {
         && gap < (otherSpeed < 8 ? 21 : 10)) mergingTraffic = true;
     }
     const limiter = visit.forcedLimiter || this.grid[index].code !== this.player?.code || this.pitLimiter;
-    const yieldPoint = visit.status === 'Sortie des stands' ? this.yieldAtPitExit(index, location.along) : undefined;
     const enteringBox = visit.status === 'Voie des stands';
     const waitingForBox = enteringBox && boxBusy;
-    const stop = enteringBox ? box.along - (waitingForBox ? SHARED_BOX_WAIT_GAP : 0) : yieldPoint ?? Infinity;
+    const stop = enteringBox ? box.along - (waitingForBox ? SHARED_BOX_WAIT_GAP : 0) : Infinity;
+    if (!enteringBox) {
+      queue = Math.min(queue, this.pitMergeLimit(index, location.along, speed));
+      const front = frame.rays[0];
+      if (front.opponent !== undefined && front.distance < 32 && this.visits[front.opponent]?.segment === undefined
+        && this.pit.sharesTrack(location.along)) {
+        const leader = this.frames[front.opponent];
+        queue = Math.min(queue, Math.max(0, leader.forward + (front.distance - 9) * 0.56));
+      }
+    }
     if (leaving && !mergingTraffic) visit.leavingBox = true;
     const waitingToMerge = leaving && !visit.leavingBox;
     const route = enteringBox || leaving ? { box, leaving } : undefined;
     const command = this.pit.command(frame, location, stop, queue, limiter, route);
     const servicing = visit.status === 'Changement de pneus';
     this.drivers[index].observePit(frame, this.pit.station(visit.along), command.target, location.point, servicing || waitingToMerge ? 0 : command.targetSpeed);
-    if (yieldPoint !== undefined || waitingForBox || waitingToMerge || queue < 0.8) visit.lastMoving = frame.time;
+    if (waitingForBox || waitingToMerge || queue < 0.8) visit.lastMoving = frame.time;
     if (frame.time - visit.lastMoving > 24 || frame.time - visit.started > 180) this.retirements.add(index);
     return servicing || waitingToMerge ? holdAtBox : command.input;
   }

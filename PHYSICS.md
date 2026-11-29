@@ -155,7 +155,9 @@ Les stands suivent l’axe OSM 2024 lissé, avec des raccordements, des bords et
 
 La zone de limitation se situe entre les extrémités de l’axe OSM des stands, projetées sur le couloir lissé. La limite commune vaut 80 km/h. Le limiteur cible `80 / 3,6 − 0,65` m/s au plus, puis réduit la consigne selon la courbure et vise huit mètres d’écart face à un véhicule qui suit la même trajectoire ou se réinsère. Une voiture en service libère le passage sur l’axe. Le moteur continue de résoudre les contacts à partir des positions effectives. [Règlement sportif FIA 2024, article 34.7](https://api.fia.com/sites/default/files/fia_2024_formula_1_sporting_regulations_-_issue_7_-_2024-07-31.pdf)
 
-Le trafic principal conserve une marge de suivi sur les raccordements des stands. À Monza, la voiture peut patienter avant le raccord si une voiture en piste devrait le franchir dans les prochaines secondes. L’approche et l’attente passent par le contrôleur du couloir et le moteur physique.
+Le raccord estimé de sortie s’étend de 30 m de plus dans le sens de la course et gagne jusqu’à 1,8 m du côté des stands. Le moteur et les vues utilisent ce même couloir. Le limiteur conserve le portique de fin comme repère.
+
+La réinsertion estime le temps au point de convergence par `d / max(9, v)`, avec `d` en mètres, `v` en m/s et des temps en secondes. Pour un véhicule en piste attendu à un instant `T` à la vitesse `v_p`, le créneau est occupé de `T − 0,86 − 0,034 × max(0, v_p − v)` à `T + max(0,60, 12 / max(8, v_p))`. Le pilote vise le premier instant libre en ajustant sa vitesse en amont. Si le créneau est fermé près de la convergence, la limite `√(5 × max(0, d − 3))` lui permet de s’arrêter. Les projections de temps sont recalculées au pas de simulation à partir des instantanés. Le trafic principal adapte son suivi à la voiture qui se réinsère.
 
 La vitesse mesurée dans le jeu vaut `3,6 × hypot(v_x, v_y)` en km/h. Trois pas consécutifs au-delà de 80,05 km/h déclenchent une seule pénalité de 5 s par passage. Ces 5 s sont ajoutées au temps d’arrivée selon la règle simplifiée du jeu. Le limiteur peut être désactivé pour le joueur.
 

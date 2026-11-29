@@ -162,15 +162,15 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
   return cars.map(({ frame, guide }, index): DriverTarget => {
     const cosine = Math.cos(frame.heading);
     const sine = Math.sin(frame.heading);
-    const nearby = cars.flatMap(({ frame: other, guide: route }, id) => {
-      if (id === index) return [];
+    const nearby = cars.flatMap(({ frame: other, guide: route, inPit, pitTransition }, id) => {
+      if (id === index || inPit) return [];
       const dx = other.x - frame.x;
       const dy = other.y - frame.y;
       if (dx * dx + dy * dy > 90 ** 2) return [];
       const length = dx * cosine + dy * sine;
       const progress = route.raceDistance !== undefined && guide.raceDistance !== undefined
         ? route.raceDistance - guide.raceDistance : length;
-      return [{ length, progress, lateral: -dx * sine + dy * cosine, speed: Math.max(0, other.forward), guide: route }];
+      return [{ length, progress, lateral: -dx * sine + dy * cosine, speed: Math.max(0, other.forward), guide: route, pitTransition }];
     });
     const water = frame.tyres?.water ?? 0;
     const lowGrip = (frame.tyres?.grip ?? 1) < 0.61;
@@ -219,6 +219,9 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
       const speed = cars[front.opponent].frame.forward;
       limit = Math.min(limit, Math.max(0, speed + (front.distance - (lowGrip ? 11 : 7)) * 0.62));
     }
-    return { side, lane, pace: grid[index].pace * (singleLine || lowGrip ? 0.87 : 1), limit, action };
+    const rejoining = nearby.filter((other) => other.pitTransition && other.length > 0 && other.length < 65
+      && Math.abs(other.lateral) < 3.8).sort((a, b) => a.length - b.length)[0];
+    const trafficLimit = rejoining ? Math.max(0, rejoining.speed + (rejoining.length - 7 - 0.58 * frame.forward) * 0.63) : undefined;
+    return { side, lane, pace: grid[index].pace * (singleLine || lowGrip ? 0.87 : 1), limit, trafficLimit, action };
   });
 }

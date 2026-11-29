@@ -1,10 +1,11 @@
 import type { CircuitTrack, Point } from '../circuitMap';
-import { clamp, pointAt, pursuitSteering, wrap } from './referenceDriver';
+import { clamp, pointAt, projectPosition, pursuitSteering, racingLine, wrap } from './referenceDriver';
+import { roadHeight } from './roadProfile';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
 import { constructors, teamOrder, type Team } from './roster';
 
 const APPROACH = 64;
-const EXTENSION = 42;
+const EXTENSION = 72;
 export const pitLimitKmh = 80;
 export const pitLimitMps = pitLimitKmh / 3.6;
 const SAMPLE = 3;
@@ -85,7 +86,7 @@ export class PitLane {
   readonly entry: number;
   readonly exit: number;
   readonly pitLoss: number;
-  readonly mergePriority?: { hold: number; station: number };
+  readonly merge: { along: number; station: number };
   private readonly distances: number[];
   private readonly limits: number[];
   private readonly openLimits: number[];
@@ -105,7 +106,7 @@ export class PitLane {
     const entry = project(main.centerline, main.stations_m, axis[0]).along;
     const exit = project(main.centerline, main.stations_m, axis[axis.length - 1]).along;
     this.entry = wrap(entry - 29, track.length_m);
-    this.exit = wrap(exit + 24, track.length_m);
+    this.exit = wrap(exit + EXTENSION - 12, track.length_m);
     this.entryStation = entry - APPROACH;
     this.exitStation = this.entryStation + wrap(exit + EXTENSION - this.entryStation, track.length_m);
     const raw = [
@@ -128,11 +129,15 @@ export class PitLane {
     const startLine = (track.start_line ?? track.control_line).s_m;
     this.timingStation = this.entryStation + wrap(startLine - this.entryStation, track.length_m);
     this.timingDistance = project(this.points, this.distances, pointAt(track, startLine)).along;
-    // À Monza, le couloir converge avec la trajectoire avant son extrémité cartographiée.
-    if (track.id === 'monza') {
-      const merge = this.pose(this.laneEnd - 34);
-      this.mergePriority = { hold: this.laneEnd - 82, station: project(main.centerline, main.stations_m, [merge.x, merge.y]).along };
-    }
+    const line = racingLine(track);
+    const mergeAlong = this.distances.find((along, i) => {
+      if (along < this.laneEnd - 90) return false;
+      const [x, y] = this.points[i];
+      const road = projectPosition(track, x, y, this.station(along));
+      return Math.min(Math.abs(road.lateralError), Math.abs(road.lateralError - line.offset(road.station))) < 4.25;
+    }) ?? this.laneEnd;
+    const merge = this.pose(mergeAlong);
+    this.merge = { along: mergeAlong, station: projectPosition(track, merge.x, merge.y, merge.station).station };
     this.pitLoss = 2.8 + Math.max(8, (this.laneEnd - this.laneStart) / 18 - (this.exitStation - this.entryStation) / 33);
     const facility = (along: number) => {
       const pose = this.pose(along);
@@ -140,6 +145,7 @@ export class PitLane {
       return { ...pose, side: distance(1) > distance(-1) ? 1 : -1 };
     };
     const garageSide = facility(this.box(4)).side;
+    const exitSide = facility(Math.max(this.laneStart, this.merge.along - 20)).side;
     const firstBox = this.box(teamOrder.length - 1);
     const lastBox = this.box(0);
     const axisDistances = stations(axis);
@@ -160,8 +166,9 @@ export class PitLane {
       const halfWidth = Math.max(4.65, Math.min(main.width_m / 2,
         4.65 + Math.max(this.laneStart - distance, distance - this.laneEnd, 0) / 8));
       const apron = (SERVICE_EDGE - 4.65) * Math.min(ease((distance - firstBox + 48) / 19), ease((lastBox + 43 - distance) / 19));
-      const leftWidth = halfWidth + (garageSide < 0 ? apron : 0);
-      const rightWidth = halfWidth + (garageSide > 0 ? apron : 0);
+      const exitWidth = 1.8 * Math.min(ease((distance - this.merge.along + 24) / 19), ease((this.laneEnd + 57 - distance) / 24));
+      const leftWidth = halfWidth + (garageSide < 0 ? apron : 0) + (exitSide < 0 ? exitWidth : 0);
+      const rightWidth = halfWidth + (garageSide > 0 ? apron : 0) + (exitSide > 0 ? exitWidth : 0);
       this.left_boundary.push([point[0] - dy / chord * leftWidth, point[1] + dx / chord * leftWidth]);
       this.right_boundary.push([point[0] + dy / chord * rightWidth, point[1] - dx / chord * rightWidth]);
       const a = length(before, point);
@@ -192,13 +199,18 @@ export class PitLane {
       const pose = facility(along);
       return { ...pose, elevation: elevationAt([pose.x, pose.y]) };
     });
-    const paved = [this.laneStart, ...this.distances.filter((distance) => distance > this.laneStart && distance < this.laneEnd), this.laneEnd];
+    const paved = [this.laneStart, ...this.distances.filter((distance) => distance > this.laneStart)];
     const points = paved.map((along) => sample(this.points, this.distances, along));
     const left = paved.map((along) => sample(this.left_boundary, this.distances, along));
     const right = paved.map((along) => sample(this.right_boundary, this.distances, along));
     this.surface = {
       points, left, right, outline: [...left, ...right.slice().reverse()],
-      elevations: track.elevation ? points.map(elevationAt) : undefined,
+      elevations: track.elevation ? points.map((point, index) => {
+        const along = paved[index];
+        const blend = ease((along - this.laneEnd) / 34);
+        const station = projectPosition(track, point[0], point[1], this.station(along)).station;
+        return (1 - blend) * elevationAt(point) + blend * roadHeight(track, station);
+      }) : undefined,
     };
   }
 
@@ -240,7 +252,7 @@ export class PitLane {
   inSpeedZone(along: number) { return along >= this.laneStart && along <= this.laneEnd; }
 
   sharesTrack(along: number) {
-    return along < this.laneStart + 32 || along > this.laneEnd - (this.mergePriority ? 58 : 24);
+    return along < this.laneStart + 32 || along > this.merge.along - 26;
   }
 
   capture(frame: VehicleSnapshot) {
@@ -253,14 +265,15 @@ export class PitLane {
   }
 
   released(along: number) {
-    return along >= this.laneEnd + 24;
+    return along >= this.distances[this.distances.length - 1] - 12;
   }
 
   command(frame: VehicleSnapshot, location: ReturnType<PitLane['locate']>, stop: number, queue: number, limiter = true,
     route?: { box: PitBox; leaving: boolean }) {
     const speed = Math.max(0, frame.forward);
     const ahead = Math.min(this.limits.length - 1, location.segment + 2);
-    const targetSpeed = Math.min(Math.sqrt((limiter ? this.limits : this.openLimits)[ahead]), queue,
+    const limited = limiter && location.along <= this.laneEnd;
+    const targetSpeed = Math.min(Math.sqrt((limited ? this.limits : this.openLimits)[ahead]), queue,
       Math.sqrt(2.7 * Math.max(0, stop - location.along)));
     const lookahead = location.along + clamp(4 + 0.21 * speed, 5, 9);
     const target = route ? offsetPoint(this.pose(lookahead), route.box.offset * (route.leaving
@@ -270,7 +283,7 @@ export class PitLane {
     const error = targetSpeed - speed;
     const grade = frame.road?.forceX ?? 0;
     const totalSpeed = Math.hypot(frame.forward, frame.lateral);
-    const overspeed = limiter && totalSpeed > pitLimitMps;
+    const overspeed = limited && totalSpeed > pitLimitMps;
     const input: DriverInput = { throttle: overspeed ? 0 : clamp(error * 0.21 - grade / 13000, 0, 0.55),
       brake: clamp((overspeed ? (totalSpeed - targetSpeed) * 0.52 : -error * 0.26) + grade / 27000, 0, 1), steering };
     return { input, target, targetSpeed };

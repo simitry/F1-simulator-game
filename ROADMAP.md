@@ -82,3 +82,5 @@ La stratégie par constructeur et les courses de 1 à 20 tours prolongent la pha
 Le réglage des pneus permet de choisir le composé ou de déléguer la stratégie du départ et des arrêts. La vérification pluie couvre vingt voitures en vue TV, un choix automatique adapté à la piste et une demande d’arrêt manuelle en course contre l’IA.
 
 La circulation aux stands sépare la voie de passage des dix emplacements. Les vérifications couvrent deux équipes devant des boxes voisins, deux équipiers partageant un box, la priorité lors de la réinsertion, le limiteur et le retour en piste sur les quatre circuits.
+
+Le raccord de sortie élargi permet de rejoindre un créneau avec une adaptation de vitesse. Les essais vérifient la réinsertion en mouvement, le freinage quand le passage se ferme et le maintien du limiteur jusqu’au portique.
