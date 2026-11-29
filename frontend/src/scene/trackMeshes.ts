@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { CircuitTrack, Point } from '../circuitMap';
 import { roadHeight } from '../physics/roadProfile';
-import { lateralPoint, trackSurroundings, type Floodlight } from '../trackSurroundings';
+import { lateralPoint, trackSurroundings } from '../trackSurroundings';
 
 type SegmentColor = (index: number) => Color | undefined;
 type RoadWeather = { wetness: { value: number }; intensity: { value: number }; time: { value: number } };
@@ -31,35 +31,27 @@ class MeshStrip {
     }
   }
 
-  mesh(weather?: RoadWeather, lamps: Floodlight[] = []) {
+  mesh(weather?: RoadWeather) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
     geometry.computeVertexNormals();
     if (!weather) return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
     geometry.setAttribute('pavement', new Float32BufferAttribute(this.pavement, 1));
-    const illumination = this.pavement.map((paved, i) => {
-      if (!paved) return 0;
-      const x = this.positions[i * 3], y = -this.positions[i * 3 + 2];
-      let nearest = 34 ** 2;
-      for (const { head } of lamps) nearest = Math.min(nearest, (x - head[0]) ** 2 + (y - head[1]) ** 2);
-      return Math.max(0, 1 - nearest / (34 ** 2)) ** 2;
-    });
-    geometry.setAttribute('illumination', new Float32BufferAttribute(illumination, 1));
     const material = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.91 });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.trackWetness = weather.wetness;
       shader.uniforms.trackRain = weather.intensity;
       shader.uniforms.trackTime = weather.time;
-      shader.vertexShader = 'attribute float pavement; attribute float illumination; varying vec4 trackSurface;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      shader.vertexShader = 'attribute float pavement; varying vec3 trackSurface;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
-        trackSurface = vec4(position.xz, pavement, illumination);
+        trackSurface = vec3(position.xz, pavement);
       `);
       shader.fragmentShader = `
         uniform float trackWetness;
         uniform float trackRain;
         uniform float trackTime;
-        varying vec4 trackSurface;
+        varying vec3 trackSurface;
         float roadHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float roadNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -97,7 +89,6 @@ class MeshStrip {
         roughnessFactor *= 1.0 - 0.83 * film;
       `).replace('#include <opaque_fragment>', `
         float glancing = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.8);
-        outgoingLight += vec3(0.033, 0.046, 0.063) * trackSurface.w * (1.0 + 0.8 * film * glancing);
         outgoingLight += vec3(0.20, 0.25, 0.31) * film * glancing * 0.37;
         float footprint = length(fwidth(surfacePoint));
         if (trackRain >= 0.02 && trackSurface.z > 0.5 && footprint < 0.13) {
@@ -221,7 +212,7 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
   }
   addGate(strip, track.control_line, true, roadHeight(track, track.control_line.s_m));
   if (track.start_line) addGate(strip, track.start_line, false, roadHeight(track, track.start_line.s_m));
-  group.add(strip.mesh(weather, surroundings.floodlights));
+  group.add(strip.mesh(weather));
 
   const rails = new MeshStrip();
   const concrete = new Color('#8995a3'), joint = new Color('#5c697b');

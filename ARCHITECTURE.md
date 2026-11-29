@@ -60,7 +60,7 @@ La scène 3D charge uniquement le circuit sélectionné. Elle dessine à chaque 
 
 `trackSurroundings` calcule les segments de protection à partir des bords 2024. Les vues 2D et 3D et le pont C++ consomment les mêmes points. Le calcul laisse les voies de course et des stands dégagées selon leur largeur modélisée. Les surfaces latérales et les repères de décor utilisent l’axe, les virages nommés et le relief disponible.
 
-À Jeddah, les projecteurs éclairent l’asphalte sur le tour complet. Un niveau d’éclairage est interpolé sur les surfaces pavées. Le rendu réutilise deux à cinq lumières près de la voiture pour éclairer les carrosseries, les glissières et les barrières selon la qualité visuelle. L’exercice fait avancer deux voitures en un pas groupé, la seconde restant freinée. Le diagnostic lit les rayons et les contacts du moteur.
+À Jeddah, `floodlightMap` combine les contributions des 176 mâts dans une texture fixe en coordonnées monde. Le rendu échantillonne cette texture sur l’asphalte, le terrain, les barrières et les carrosseries, y compris les monoplaces ajoutées en cours de simulation. La brume liée à la météo atténue les éléments distants. L’exercice fait avancer deux voitures en un pas groupé, la seconde restant freinée. Le diagnostic lit les rayons et les contacts du moteur.
 
 ## Audio
 

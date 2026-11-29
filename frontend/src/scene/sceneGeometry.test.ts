@@ -9,6 +9,7 @@ import { buildTerrain } from './terrain';
 import { buildScenery } from './scenery';
 import { roadHeight } from '../physics/roadProfile';
 import { trackSurroundings } from '../trackSurroundings';
+import { buildFloodlightMap } from './floodlightMap';
 
 test('construit les surfaces 3D depuis les mêmes bords sur les quatre tracés', async () => {
   for (const id of Object.keys(circuitNames) as CircuitId[]) {
@@ -86,10 +87,6 @@ test('ajoute les dégagements du complexe de Silverstone sur le maillage partag�
 
 test('éclaire Jeddah sur tout le tour avec les mêmes mâts en 2D et en 3D', async () => {
   const track = await loadCircuit('jeddah');
-  const [road] = buildTrackMeshes(track, true).children as Mesh[];
-  const illumination = road.geometry.getAttribute('illumination');
-  expect(illumination.array.some((level) => level >= 0.5)).toBe(true);
-  expect(illumination.array.some((level) => level === 0)).toBe(true);
   const { floodlights } = trackSurroundings(track);
   const { lampPositions } = buildScenery(track, true);
   expect(lampPositions.length).toBeGreaterThan(145);
@@ -97,4 +94,19 @@ test('éclaire Jeddah sur tout le tour avec les mêmes mâts en 2D et en 3D', as
   expect(lampPositions[0].x).toBeCloseTo(floodlights[0].head[0]);
   expect(lampPositions[0].y).toBeCloseTo(11.6);
   expect(lampPositions[0].z).toBeCloseTo(-floodlights[0].head[1]);
+
+  const lighting = buildFloodlightMap(floodlights);
+  const { data, width, height } = lighting.texture.image;
+  if (data === null) throw new Error('Carte d’éclairage vide.');
+  const { x, y, z, w } = lighting.area;
+  const energyAt = (east: number, north: number) => {
+    const column = Math.floor((east - x) / z * width);
+    const row = Math.floor((-north - y) / w * height);
+    return data[row * width + column];
+  };
+  expect(floodlights.every(({ head: [east, north] }) => energyAt(east, north) > 225)).toBe(true);
+  const illuminated = track.geometry.centerline.filter(([east, north]) => energyAt(east, north) > 40);
+  expect(illuminated.length / track.geometry.centerline.length).toBeGreaterThan(0.98);
+  expect(data[0]).toBe(0);
+  lighting.dispose();
 });

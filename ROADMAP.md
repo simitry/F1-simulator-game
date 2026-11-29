@@ -56,3 +56,5 @@ Le rendu de pluie vérifie la variation de taille et de vitesse des gouttes, les
 Le contre-la-montre, les styles de pilotage, les dégâts et les monoplaces détaillées prolongent la phase 17. Les critères couvrent un tour lancé valide, les trois secteurs, la restauration du record, le fantôme et le guide en 2D et en 3D. Les essais comparent l’allure des quatre styles à voiture égale, vérifient une course sur le sec et sous forte pluie sur chaque circuit, puis contrôlent les dégâts persistants après impact et la densité accrue de la pluie.
 
 Le travail de fidélité des quatre circuits précède la course contre l’IA. Les critères couvrent les protections visibles en 2D et en 3D, les sorties franchissables jusqu’aux protections physiques, un passage aux stands sur chaque tracé et l’éclairage nocturne autour de Jeddah. La géométrie conserve la saison 2024 et signale les emplacements estimés des protections et des équipements.
+
+L’éclairage nocturne de Jeddah doit rester fixe tout au long du circuit. La vérification compare le rendu à caméra fixe après avoir déplacé la monoplace, dans les trois niveaux de qualité.
