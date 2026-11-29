@@ -8,6 +8,7 @@ import { sprayStrength } from './physics/wheelSpray';
 import { indexAt, pointAt, racingLine } from './physics/referenceDriver';
 import type { GuidePoint } from './physics/drivingGuide';
 import type { TrialGhost } from './physics/timeTrial';
+import { lateralPoint, trackSurroundings } from './trackSurroundings';
 
 export type Point = readonly number[];
 
@@ -79,6 +80,7 @@ export interface CircuitTrack {
   control_line: CrossLine;
   start_line: CrossLine | null;
   sector_markers: (CrossLine & { number: number })[];
+  segments?: { name: string | null; start_m: number; end_m: number }[];
   sectors: { number: number; start_m: number; end_m: number }[];
   source: {
     attribution: string;
@@ -100,6 +102,7 @@ export interface MapView {
   showRacingLine?: boolean;
   guidePoints?: GuidePoint[];
   ghost?: TrialGhost;
+  solidBoundary?: boolean;
   showPit: boolean;
   vehicle?: VehicleSnapshot;
   follow?: boolean;
@@ -180,15 +183,72 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     context.setLineDash([]);
   }
 
+  const { barriers, runoff, floodlights } = trackSurroundings(track);
+  if (view.follow) {
+    for (const material of ['paved', 'gravel'] as const) {
+      context.beginPath();
+      for (const [side, boundary] of [geometry.left_boundary, geometry.right_boundary].entries()) {
+        const zones = runoff[side];
+        for (let i = 0; i < zones.length - 1; i++) {
+          const a = zones[i], b = zones[i + 1];
+          if (a?.material !== material || b?.material !== material) continue;
+          const [x, y] = project(boundary[i]);
+          if (x < -100 || x > width + 100 || y < -100 || y > height + 100) continue;
+          path([
+            boundary[i], lateralPoint(geometry.centerline[i], boundary[i], a.width),
+            lateralPoint(geometry.centerline[i + 1], boundary[i + 1], b.width), boundary[i + 1],
+          ], true);
+        }
+      }
+      context.fillStyle = material === 'gravel' ? '#827963' : '#555d64';
+      context.fill();
+    }
+  }
   context.beginPath();
   path(geometry.left_boundary, true);
   path(geometry.right_boundary, true);
-  context.fillStyle = '#57716b';
+  context.fillStyle = track.id === 'jeddah' ? '#475d76' : '#57716b';
   context.fill('evenodd');
+  if (view.follow && floodlights.length) {
+    context.save();
+    context.clip('evenodd');
+    const radius = 23 * scale;
+    for (const { head } of floodlights) {
+      const [x, y] = project(head);
+      if (x < -radius || x > width + radius || y < -radius || y > height + radius) continue;
+      const light = context.createRadialGradient(x, y, 0, x, y, radius);
+      light.addColorStop(0, '#c6e1ff85');
+      light.addColorStop(1, '#c6e1ff00');
+      context.fillStyle = light;
+      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+    context.restore();
+  }
   context.lineJoin = 'round';
   const showColliders = view.diagnostics?.layers.boundaries;
-  const edgeColor = showColliders ? '#ffd08a' : track.id === 'jeddah' ? '#bdcce9' : '#cbe5de';
-  const edgeWidth = showColliders || track.id === 'jeddah' ? 1.5 : 1;
+  const edgeColor = showColliders && view.solidBoundary ? '#ffd08a' : track.id === 'jeddah' ? '#bdcce9' : '#cbe5de';
+  const edgeWidth = view.follow ? 1.4 : 1;
+  if (!view.solidBoundary) {
+    context.beginPath();
+    for (const { a, b } of barriers) {
+      const first = project(a), second = project(b);
+      if (Math.max(first[0], second[0]) < -3 || Math.min(first[0], second[0]) > width + 3
+        || Math.max(first[1], second[1]) < -3 || Math.min(first[1], second[1]) > height + 3) continue;
+      context.moveTo(...first);
+      context.lineTo(...second);
+    }
+    context.strokeStyle = showColliders ? '#ffd08a' : track.id === 'jeddah' ? '#8698b3' : '#82919a';
+    context.lineWidth = view.follow ? 2.3 : 0.85;
+    context.stroke();
+  }
+  if (view.follow && floodlights.length) {
+    context.fillStyle = '#e5f4ff';
+    for (const { base } of floodlights) {
+      const [x, y] = project(base);
+      if (x >= 0 && x <= width && y >= 0 && y <= height) context.fillRect(x - 1.5, y - 1.5, 3, 3);
+    }
+  }
+  canvas.dataset.barriers = String(view.solidBoundary ? 0 : barriers.length);
   line(geometry.left_boundary, edgeColor, edgeWidth);
   line(geometry.right_boundary, edgeColor, edgeWidth);
   const zones = view.weather?.zones;

@@ -12,6 +12,8 @@ export interface PhysicsModule {
   _f1_snapshot(handle: number): number;
   _f1_track_buffer(handle: number, leftCount: number, rightCount: number): number;
   _f1_set_track(handle: number, layout: number): number;
+  _f1_barrier_buffer(handle: number, count: number): number;
+  _f1_set_barriers(handle: number): number;
   _f1_group_commands(first: number): number;
   _f1_group_step(first: number, second: number, third: number, fourth: number): number;
   _f1_weather_create(cells: number, mode: number, seed: number, rain: number): number;

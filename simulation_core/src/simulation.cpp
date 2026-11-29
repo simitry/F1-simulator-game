@@ -269,7 +269,7 @@ void SimulationEngine::reset(VehicleState initial_state)
     initial_state.heading_rad = std::remainder(initial_state.heading_rad, two_pi);
     tyre_.reset(tyre_.state().compound);
     snapshot_ = sample(0, initial_state, {}, config_, tyre_, surface_, road_, terrain_at(initial_state.position_m), {});
-    snapshot_.rays = limits_.sense(initial_state.position_m, initial_state.heading_rad, config_.sensor_range_m);
+    snapshot_.rays = sense(initial_state);
 }
 
 TerrainReading SimulationEngine::terrain_at(Vec2 position) const
@@ -291,8 +291,26 @@ void SimulationEngine::set_track(TrackLimits limits, TrackBoundary boundary)
     boundary_ = boundary;
     const auto& state = snapshot_.state;
     snapshot_.terrain = terrain_at(state.position_m);
-    snapshot_.rays = limits_.sense(state.position_m, state.heading_rad, config_.sensor_range_m);
+    snapshot_.rays = sense(state);
     snapshot_.contact.reset();
+}
+
+void SimulationEngine::set_barriers(TrackLimits barriers)
+{
+    barriers_ = std::move(barriers);
+    snapshot_.rays = sense(snapshot_.state);
+}
+
+const TrackLimits* SimulationEngine::collision_limits() const
+{
+    if (boundary_ == TrackBoundary::walls) return &limits_;
+    return barriers_ ? &*barriers_ : nullptr;
+}
+
+std::array<TrackRay, TrackLimits::ray_count> SimulationEngine::sense(const VehicleState& state) const
+{
+    const auto* limits = collision_limits();
+    return (limits ? *limits : limits_).sense(state.position_m, state.heading_rad, config_.sensor_range_m);
 }
 
 void SimulationEngine::set_surface(std::optional<SurfaceReading> conditions)
@@ -379,8 +397,9 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
             const auto terrain = engine.terrain_at(state.position_m);
             integrate(state, evaluate(engine.config_, state, inputs[i], grip, engine.surface_.has_value(), engine.road_,
                       terrain, engine.snapshot_.damage), engine.config_, inputs[i]);
-            if (engine.boundary_ == TrackBoundary::runoff) continue;
-            auto hit = engine.limits_.contact(previous.position_m, state.position_m, collision_radius_m);
+            const auto* limits = engine.collision_limits();
+            if (!limits) continue;
+            auto hit = limits->contact(previous.position_m, state.position_m, collision_radius_m);
             if (hit) {
                 const auto entry = velocity(state);
                 const double normal_speed = dot(entry, hit->normal);
@@ -389,7 +408,7 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
                 const auto body = rotate(exit, -previous.heading_rad);
                 hit->impulse_ns = scaled(add(exit, scaled(entry, -1.0)), engine.config_.mass_kg);
                 const auto separated = add(previous.position_m, scaled(hit->normal, 0.065));
-                const auto position = engine.limits_.contact(previous.position_m, separated, collision_radius_m)
+                const auto position = limits->contact(previous.position_m, separated, collision_radius_m)
                     ? previous.position_m : separated;
                 state = {position, previous.heading_rad, body.x, body.y, 0.0};
                 contacts[i] = hit;
@@ -417,8 +436,8 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
                     const auto kick = scaled(normal, impulse);
                     if (!wall[car]) {
                         const auto next = add(state.position_m, scaled(normal, hit.penetration * inverse / (inv_a + inv_b)));
-                        if (engine.boundary_ == TrackBoundary::runoff
-                            || !engine.limits_.contact(state.position_m, next, collision_radius_m)) state.position_m = next;
+                        const auto* limits = engine.collision_limits();
+                        if (!limits || !limits->contact(state.position_m, next, collision_radius_m)) state.position_m = next;
                         apply_impulse(state, kick, engine.config_);
                     }
                     if (!contacts[car] || std::hypot(contacts[car]->impulse_ns.x, contacts[car]->impulse_ns.y) < impulse) {
@@ -447,7 +466,7 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
                          std::max(std::abs(inputs[i].throttle), inputs[i].brake));
         }
         next[i] = sample(tick + 1, state, inputs[i], engine.config_, tyres[i], engine.surface_, engine.road_, terrain, damage);
-        next[i].rays = engine.limits_.sense(state.position_m, state.heading_rad, engine.config_.sensor_range_m);
+        next[i].rays = engine.sense(state);
         for (std::size_t j = 0; j < count; ++j) {
             if (i != j) sense_cars(next[i], states[j], static_cast<int>(j));
         }

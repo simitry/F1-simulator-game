@@ -35,6 +35,7 @@ public:
 
     TrackLimits() = default;
     TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed = true);
+    explicit TrackLimits(const std::vector<std::array<Vec2, 2>>& segments);
 
     std::array<TrackRay, ray_count> sense(Vec2 position, double heading_rad, double range = ray_range_m) const;
     std::optional<TrackContact> contact(Vec2 from, Vec2 to, double radius_m) const;
@@ -52,6 +53,8 @@ private:
         std::optional<double> intersect(Vec2 origin, Vec2 direction) const;
     };
     std::vector<Edge> edges_;
+    void add_edge(Vec2 start, Vec2 end);
+    void sort_edges();
     double max_width_ = 0;
     bool closed_ = false;
 };

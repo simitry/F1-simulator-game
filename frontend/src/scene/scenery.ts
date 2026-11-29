@@ -1,12 +1,13 @@
 import {
   BoxGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh,
-  Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, Vector3,
+  Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Vector3,
 } from 'three';
 import type { CircuitTrack } from '../circuitMap';
-import { startingPose } from '../physics/referenceDriver';
+import { gridPose, startingPose, timingOrigin } from '../physics/referenceDriver';
 import { clearOf } from './trackMeshes';
 import { buildTerrain } from './terrain';
 import { groundMaterial } from './groundMaterial';
+import { trackSurroundings } from '../trackSurroundings';
 
 function noise(seed: number) {
   const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
@@ -81,6 +82,90 @@ function clearOfStands(stands: Group, x: number, y: number) {
   });
 }
 
+function circuitLandmark(track: CircuitTrack, height: (x: number, y: number) => number) {
+  const result = new Group();
+  if (track.id !== 'spa' && track.id !== 'silverstone') return result;
+  const spa = track.id === 'spa';
+  const station = spa ? 1210 : 115;
+  const pose = gridPose(track, station - timingOrigin(track), 0);
+  const dy = Math.sin(pose.heading), dx = Math.cos(pose.heading);
+  const candidates = [-1, 1].map((side) => {
+    const distance = spa ? 36 : 38;
+    return { side, x: pose.x - side * dy * distance, y: pose.y + side * dx * distance };
+  }).filter(({ x, y }) => [-20, 0, 20].every((step) =>
+    clearOf(track.geometry.centerline, x + step * dx, y + step * dy, 18)
+    && clearOf(track.pit_lane.centerline, x + step * dx, y + step * dy, 12)));
+  if (!spa) {
+    const pitDistance = (x: number, y: number) => Math.min(...track.pit_lane.centerline.map(([px, py]) => Math.hypot(x - px, y - py)));
+    candidates.sort((a, b) => pitDistance(a.x, a.y) - pitDistance(b.x, b.y));
+  }
+  const location = candidates[0];
+  if (!location) return result;
+  result.position.set(location.x, height(location.x, location.y), -location.y);
+  result.rotation.y = pose.heading;
+  const concrete = new MeshLambertMaterial({ color: '#aab0af' });
+  const steel = new MeshLambertMaterial({ color: spa ? '#434b46' : '#dadddf' });
+  const glazing = new MeshLambertMaterial({ color: '#496574' });
+  function add(size: [number, number, number], x: number, y: number, z: number, material: MeshLambertMaterial) {
+    const mesh = new Mesh(new BoxGeometry(...size), material);
+    mesh.position.set(x, y, z);
+    result.add(mesh);
+    return mesh;
+  }
+  if (spa) {
+    add([63, 3.5, 12], 0, -0.7, 0, concrete);
+    for (let tier = 0; tier < 9; tier++) {
+      add([60, 0.38, 1.15], 0, 1.2 + tier * 0.44, -location.side * (tier * 1.12 - 4.8), tier % 3 ? glazing : concrete);
+    }
+    add([65, 0.35, 15], 0, 7, 0, steel).rotation.x = 0.06 * location.side;
+    for (const support of [-29, -10, 10, 29]) add([0.30, 7, 0.30], support, 3.5, -location.side * 6.0, steel);
+  } else {
+    add([68, 4.2, 12], 0, 2.1, 0, concrete);
+    add([62, 2.8, 11], 0, 5.4, 0, glazing);
+    for (const [x, y, tilt] of [[-25, 8.3, 0.15], [0, 7.5, -0.06], [24, 9.0, 0.17]]) {
+      add([29, 0.48, 14], x, y, 0, steel).rotation.z = tilt;
+    }
+  }
+  return result;
+}
+
+function nightPitBuilding(track: CircuitTrack) {
+  const group = new Group();
+  const pit = track.pit_lane.centerline;
+  for (const fraction of [0.46, 0.60, 0.33]) {
+    const index = Math.floor(pit.length * fraction);
+    const [x, y] = pit[index];
+    const a = pit[index - 1], b = pit[index + 1];
+    const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const dx = Math.cos(heading), dy = Math.sin(heading);
+    const side = [-1, 1].find((s) => [-37, 0, 37].every((d) =>
+      clearOf(track.geometry.centerline, x - s * dy * 15 + d * dx, y + s * dx * 15 + d * dy, 18)
+      && clearOf(pit, x - s * dy * 15 + d * dx, y + s * dx * 15 + d * dy, 9)));
+    if (side === undefined) continue;
+    group.position.set(x - side * dy * 15, 0, -y - side * dx * 15);
+    group.rotation.y = heading;
+    const neutral = new MeshLambertMaterial({ color: '#858e9a' });
+    const lintel = new MeshLambertMaterial({ color: '#3b495c' });
+    const litWindows = new MeshBasicMaterial({ color: '#c0c9bc' });
+    const doors = new InstancedMesh(new BoxGeometry(5.1, 2.8, 0.24), litWindows, 11);
+    const matrix = new Object3D();
+    const floor = new Mesh(new BoxGeometry(73, 4, 10), neutral);
+    const glass = new Mesh(new BoxGeometry(71, 2.3, 9.3), lintel);
+    const canopy = new Mesh(new BoxGeometry(76, 0.34, 12), neutral);
+    floor.position.y = 2;
+    glass.position.y = 5.15;
+    canopy.position.y = 6.40;
+    for (let door = 0; door < doors.count; door++) {
+      matrix.position.set((door - 5) * 6.4, 1.55, side * 5.08);
+      matrix.updateMatrix();
+      doors.setMatrixAt(door, matrix.matrix);
+    }
+    group.add(floor, glass, canopy, doors);
+    break;
+  }
+  return group;
+}
+
 function trees(track: CircuitTrack, stands: Group, groundHeight: (x: number, y: number) => number) {
   const group = new Group();
   const { centerline, left_boundary, right_boundary } = track.geometry;
@@ -127,36 +212,37 @@ function trees(track: CircuitTrack, stands: Group, groundHeight: (x: number, y: 
   return group;
 }
 
-function lamps(track: CircuitTrack, stands: Group) {
+function lamps(track: CircuitTrack) {
   const group = new Group();
-  const positions: Vector3[] = [];
-  const { centerline, left_boundary, right_boundary } = track.geometry;
-  for (let index = 0; index < centerline.length - 1; index += 12) {
-    const [x, y] = centerline[index];
-    const [ex, ey] = (index % 24 === 0 ? left_boundary : right_boundary)[index];
-    const factor = 14 / Math.hypot(ex - x, ey - y);
-    const nx = x + (ex - x) * factor;
-    const ny = y + (ey - y) * factor;
-    if (clearOf(centerline, nx, ny, 8) && clearOf(track.pit_lane.centerline, nx, ny, 5)
-      && clearOfStands(stands, nx, ny)) {
-      positions.push(new Vector3(nx, 0, -ny));
-    }
-  }
-  const poles = new InstancedMesh(new CylinderGeometry(0.12, 0.22, 9, 6),
-    new MeshLambertMaterial({ color: '#6c7c94' }), positions.length);
-  const tops = new InstancedMesh(new BoxGeometry(1.8, 0.26, 0.74), new MeshLambertMaterial({
-    color: '#e1edff', emissive: '#9ebcff', emissiveIntensity: 1.1,
-  }), positions.length);
+  const fixtures = trackSurroundings(track).floodlights;
+  const height = 11.8;
+  const steel = new MeshLambertMaterial({ color: '#6c7c94' });
+  const poles = new InstancedMesh(new CylinderGeometry(0.14, 0.29, height, 7), steel, fixtures.length);
+  const arms = new InstancedMesh(new BoxGeometry(2.4, 0.19, 0.26), steel, fixtures.length);
+  const housings = new InstancedMesh(new BoxGeometry(0.65, 0.29, 2.75), steel, fixtures.length);
+  const panels = new InstancedMesh(new BoxGeometry(0.51, 0.10, 0.74),
+    new MeshBasicMaterial({ color: '#e7faff' }), fixtures.length * 3);
   const dummy = new Object3D();
-  positions.forEach((point, index) => {
-    dummy.position.set(point.x, 4.5, point.z);
+  const positions = fixtures.map(({ base: [x, y], head: [hx, hy], heading }, index) => {
+    dummy.rotation.set(0, heading, 0);
+    dummy.position.set(x, height / 2, -y);
     dummy.updateMatrix();
     poles.setMatrixAt(index, dummy.matrix);
-    dummy.position.y = 9;
+    dummy.position.set((x + hx) / 2, height - 0.10, -(y + hy) / 2);
     dummy.updateMatrix();
-    tops.setMatrixAt(index, dummy.matrix);
+    arms.setMatrixAt(index, dummy.matrix);
+    dummy.position.set(hx, height, -hy);
+    dummy.updateMatrix();
+    housings.setMatrixAt(index, dummy.matrix);
+    for (let bulb = -1; bulb <= 1; bulb++) {
+      const offset = bulb * 0.90;
+      dummy.position.set(hx + Math.sin(heading) * offset, height - 0.17, -hy + Math.cos(heading) * offset);
+      dummy.updateMatrix();
+      panels.setMatrixAt(index * 3 + bulb + 1, dummy.matrix);
+    }
+    return new Vector3(hx, height - 0.20, -hy);
   });
-  group.add(poles, tops);
+  group.add(poles, arms, housings, panels);
   return { group, positions };
 }
 
@@ -165,7 +251,10 @@ export function buildScenery(track: CircuitTrack, night: boolean) {
   const terrain = buildTerrain(track);
   const height = terrain?.height ?? (() => 0);
   const stands = grandstands(track, night, height);
-  const lighting = night ? lamps(track, stands) : undefined;
+  const lighting = night ? lamps(track) : undefined;
+  const landmark = circuitLandmark(track, height);
+  if (landmark.children.length) stands.add(landmark);
   group.add(terrain?.mesh ?? ground(track, night), stands, lighting?.group ?? trees(track, stands, height));
-  return { group, lampPositions: lighting?.positions ?? [] };
+  if (night) group.add(nightPitBuilding(track));
+  return { group, groundHeight: terrain?.height, lampPositions: lighting?.positions ?? [] };
 }

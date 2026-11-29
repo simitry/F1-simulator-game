@@ -119,6 +119,27 @@ void corner_occlusion()
         && crash.state.position_m.x <= 33.5 && crash.state.forward_mps == 0, "La paroi extérieure arrête la voiture.");
 }
 
+void remote_barriers()
+{
+    f1::SimulationEngine car({}, {{0, 0}, pi / 2, 22});
+    const f1::TrackLimits markings(outer, inner);
+    car.set_track(markings, f1::TrackBoundary::runoff);
+    car.set_barriers(f1::TrackLimits({std::array<f1::Vec2, 2>{{{-20, 12}, {25, 12}}}}));
+    require(near(car.snapshot().rays[0].distance_m, 12), "Le capteur voit la barrière au-delà de la ligne.");
+    bool crossed = false;
+    for (int step = 0; step < 90 && !car.snapshot().contact; ++step) {
+        car.step({0.3, 0, 0});
+        if (!car.snapshot().contact && car.snapshot().terrain.outside_m > 0.5) crossed = true;
+    }
+    require(crossed && car.snapshot().contact && near(car.snapshot().contact->point_m.y, 12)
+        && car.snapshot().damage.front_wing > 0.2, "Le dégagement précède le choc avec la barrière physique.");
+    car.reset({{0, 0}, pi / 2});
+    car.set_track(markings, f1::TrackBoundary::walls);
+    require(near(car.snapshot().rays[0].distance_m, 6), "Le couloir temporaire utilise ses propres bords.");
+    car.set_track(markings, f1::TrackBoundary::runoff);
+    require(near(car.snapshot().rays[0].distance_m, 12), "Les barrières sont retrouvées après le couloir.");
+}
+
 } // namespace
 
 int main()
@@ -127,6 +148,7 @@ int main()
         sensors();
         collisions();
         runoff();
+        remote_barriers();
         corner_occlusion();
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';

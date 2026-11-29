@@ -1,6 +1,7 @@
 import createModule from './generated/f1_engine.mjs';
 import wasmUrl from './generated/f1_engine.wasm?url';
 import type { CircuitTrack } from '../circuitMap';
+import { trackSurroundings } from '../trackSurroundings';
 import type { DriverInput, ExperimentVehicle, PhysicsModule, VehiclePose, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSnapshot } from './weatherTypes';
 import { RoadProfile } from './roadProfile';
@@ -15,7 +16,7 @@ type TrackLayout = keyof typeof trackLayouts;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 9 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 10 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -41,6 +42,7 @@ export class WasmEngine {
     const engine = new WasmEngine(await loadRuntime(), pose, settings);
     try {
       engine.loadTrack(track.geometry, layout);
+      if (layout === 'runoff') engine.loadBarriers(track);
       if (track.elevation) engine.road = new RoadProfile(track, settings?.station);
       engine.updateRoad(pose);
       return engine;
@@ -62,6 +64,22 @@ export class WasmEngine {
       }
     }
     if (!this.module._f1_set_track(this.handle, trackLayouts[layout])) throw new Error('Géométrie des limites invalide.');
+  }
+
+  private loadBarriers(track: CircuitTrack) {
+    const { barriers } = trackSurroundings(track);
+    if (!barriers.length) return;
+    const buffer = this.module._f1_barrier_buffer(this.handle, barriers.length);
+    if (!buffer) throw new Error('Le moteur ne peut pas charger les barrières.');
+    const heap = this.module.HEAPF64;
+    let index = buffer / Float64Array.BYTES_PER_ELEMENT;
+    for (const { a, b } of barriers) {
+      heap[index++] = a[0];
+      heap[index++] = a[1];
+      heap[index++] = b[0];
+      heap[index++] = b[1];
+    }
+    if (!this.module._f1_set_barriers(this.handle)) throw new Error('Géométrie des barrières invalide.');
   }
 
   dispose() {

@@ -9,7 +9,7 @@ assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exéc
 
 const wasmBinary = await readFile(new URL('../../frontend/src/physics/generated/f1_engine.wasm', import.meta.url));
 const engine = await createModule({ wasmBinary });
-assert.equal(engine._f1_abi_version(), 9);
+assert.equal(engine._f1_abi_version(), 10);
 assert.equal(engine._f1_snapshot_size(), 89);
 assert.equal(engine._f1_create(NaN, 0, 0), 0);
 
@@ -80,6 +80,16 @@ try {
   const offTrack = snapshot(otherCar);
   assert.ok(offTrack[3] > 7 && offTrack[5] > 7 && offTrack[84] > 1 && offTrack[85] < 1);
   assert.equal(offTrack[36], 0);
+  const barriers = engine._f1_barrier_buffer(otherCar, 1) / Float64Array.BYTES_PER_ELEMENT;
+  assert.ok(barriers);
+  engine.HEAPF64.set([-20, 12, 25, 12], barriers);
+  assert.equal(engine._f1_set_barriers(otherCar), 1);
+  assert.equal(engine._f1_reset(otherCar, 0, 0, Math.PI / 2), 1);
+  assert.equal(snapshot(otherCar)[38], 12);
+  for (let tick = 0; tick < 180 && snapshot(otherCar)[28] === 0; tick++) assert.equal(engine._f1_step(otherCar, 1, 0, 0), 1);
+  assert.equal(snapshot(otherCar)[28], 1);
+  assert.equal(snapshot(otherCar)[30], 12);
+  assert.ok(snapshot(otherCar)[84] > 2);
   assert.equal(engine._f1_set_road(car, 412, -0.17, 0), 1);
   assert.equal(engine._f1_step(car, 0, 0, 0), 1);
   assert.equal(snapshot(car)[79], 412);

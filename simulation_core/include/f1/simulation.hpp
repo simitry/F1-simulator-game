@@ -112,6 +112,7 @@ public:
 
     void reset(VehicleState initial_state = {});
     void set_track(TrackLimits limits, TrackBoundary boundary = TrackBoundary::walls);
+    void set_barriers(TrackLimits barriers);
     void set_surface(std::optional<SurfaceReading> conditions);
     void set_road(RoadReading road);
     void set_compound(Compound compound);
@@ -125,6 +126,9 @@ private:
     VehicleConfig config_;
     SimulationSnapshot snapshot_;
     TrackLimits limits_;
+    std::optional<TrackLimits> barriers_;
+    const TrackLimits* collision_limits() const;
+    std::array<TrackRay, TrackLimits::ray_count> sense(const VehicleState& state) const;
     TrackBoundary boundary_ = TrackBoundary::walls;
     std::optional<SurfaceReading> surface_;
     TyreModel tyre_;

@@ -49,6 +49,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const simulation = useSimulation(track, audio.observe);
   const { snapshot, history, reference, race, weather, obstacle, perception, trial } = simulation;
   const mapVisible = camera === 'map' || camera === 'follow';
+  const solidBoundary = simulation.mode === 'exercise' || (simulation.mode === 'sandbox' && (track.id === 'monza' || track.id === 'jeddah'));
   const focusOnReady = (simulation.mode === 'manual' || simulation.mode === 'trial') && simulation.playing;
   const guidePoints = showTrialGuide && trial && snapshot ? drivingGuide(track, trial.station, snapshot) : undefined;
   const diagnostics = showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined;
@@ -76,7 +77,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
       zoom, pan, showCenter, showRacingLine, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle, marker,
-      guidePoints, ghost: trial?.ghost,
+      guidePoints, ghost: trial?.ghost, solidBoundary,
     });
   });
 
@@ -90,7 +91,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
 
   useEffect(() => {
     renderMap();
-  }, [track, camera, zoom, pan, showCenter, showRacingLine, showPit, snapshot, diagnostics, race, weather, obstacle, marker, guidePoints, trial]);
+  }, [track, camera, zoom, pan, showCenter, showRacingLine, showPit, snapshot, diagnostics, race, weather, obstacle, marker, guidePoints, trial, solidBoundary]);
 
   useEffect(() => {
     if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
@@ -162,7 +163,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
           ) : snapshot && (
             <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather} obstacle={obstacle}
               guidePoints={guidePoints} ghost={trial?.ghost}
-              solidBoundary={simulation.mode === 'exercise' || (sandbox && (track.id === 'monza' || track.id === 'jeddah'))}
+              solidBoundary={solidBoundary}
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <figcaption>

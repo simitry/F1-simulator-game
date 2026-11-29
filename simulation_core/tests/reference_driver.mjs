@@ -6,11 +6,25 @@ import createModule from '../../frontend/src/physics/generated/f1_engine.mjs';
 import { baselineLine, sectorDistances, geometryObservations, gridPose, projectPosition, pursuitSteering, racingLine, ReferenceDriver, startingPose } from '../../frontend/src/physics/referenceDriver.ts';
 import { manualControls } from '../../frontend/src/physics/manualControls.ts';
 import { NeuralRoute } from '../../frontend/src/physics/neuralRoute.ts';
+import { trackSurroundings } from '../../frontend/src/trackSurroundings.ts';
 
 const root = new URL('../../', import.meta.url);
 const binary = await readFile(new URL('frontend/src/physics/generated/f1_engine.wasm', root));
 const module = await createModule({ wasmBinary: binary });
-assert.equal(module._f1_abi_version(), 9);
+assert.equal(module._f1_abi_version(), 10);
+
+function loadTrack(handle, track) {
+  const { left_boundary, right_boundary } = track.geometry;
+  const start = module._f1_track_buffer(handle, left_boundary.length, right_boundary.length) / Float64Array.BYTES_PER_ELEMENT;
+  assert.ok(start);
+  module.HEAPF64.set([...left_boundary, ...right_boundary].flat(), start);
+  assert.equal(module._f1_set_track(handle, 2), 1);
+  const { barriers } = trackSurroundings(track);
+  const barrierStart = module._f1_barrier_buffer(handle, barriers.length) / Float64Array.BYTES_PER_ELEMENT;
+  assert.ok(barrierStart);
+  module.HEAPF64.set(barriers.flatMap(({ a, b }) => [...a, ...b]), barrierStart);
+  assert.equal(module._f1_set_barriers(handle), 1);
+}
 
 function snapshot(handle) {
   const start = module._f1_snapshot(handle) / Float64Array.BYTES_PER_ELEMENT;
@@ -34,11 +48,7 @@ function run(track, laps, displaced = false, neural, candidate) {
   );
   assert.ok(handle);
   try {
-    const { left_boundary, right_boundary } = track.geometry;
-    const start = module._f1_track_buffer(handle, left_boundary.length, right_boundary.length) / Float64Array.BYTES_PER_ELEMENT;
-    assert.ok(start);
-    module.HEAPF64.set([...left_boundary, ...right_boundary].flat(), start);
-    assert.equal(module._f1_set_track(handle, 2), 1);
+    loadTrack(handle, track);
     const pilot = new ReferenceDriver(track, neural, undefined, undefined, candidate);
     const lapTimes = [];
     let brakes = false;
@@ -157,10 +167,7 @@ function jeddahManualCorner(track) {
   const weather = module._f1_weather_create(1, 0, 2024, 0);
   assert.ok(car && weather);
   try {
-    const { left_boundary, right_boundary } = track.geometry;
-    const start = module._f1_track_buffer(car, left_boundary.length, right_boundary.length) / 8;
-    module.HEAPF64.set([...left_boundary, ...right_boundary].flat(), start);
-    assert.equal(module._f1_set_track(car, 2), 1);
+    loadTrack(car, track);
     assert.equal(module._f1_weather_apply(weather, car, 0), 1);
     let station = 411;
     let minimum = Infinity;

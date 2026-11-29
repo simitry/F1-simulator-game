@@ -10,7 +10,7 @@
 
 namespace {
 
-constexpr int abi_version = 9;
+constexpr int abi_version = 10;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
@@ -96,6 +96,36 @@ int f1_set_track(Context* context, int layout)
         }
         context->engine.set_track(f1::TrackLimits(left, right, layout != 1),
             layout == 2 ? f1::TrackBoundary::runoff : f1::TrackBoundary::walls);
+        std::vector<double>().swap(context->track_points);
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
+double* f1_barrier_buffer(Context* context, unsigned int count)
+{
+    if (!context || count == 0 || count > 200000) return nullptr;
+    try {
+        context->track_points.resize(4 * count);
+        context->left_count = 0;
+        return context->track_points.data();
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+int f1_set_barriers(Context* context)
+{
+    if (!context || context->left_count != 0 || context->track_points.empty()) return 0;
+    try {
+        std::vector<std::array<f1::Vec2, 2>> segments;
+        const auto& points = context->track_points;
+        segments.reserve(points.size() / 4);
+        for (std::size_t i = 0; i < points.size(); i += 4) {
+            segments.push_back({f1::Vec2{points[i], points[i + 1]}, f1::Vec2{points[i + 2], points[i + 3]}});
+        }
+        context->engine.set_barriers(f1::TrackLimits(segments));
         std::vector<double>().swap(context->track_points);
         return 1;
     } catch (...) {

@@ -3,6 +3,7 @@ import {
 } from 'three';
 import type { CircuitTrack, Point } from '../circuitMap';
 import { roadHeight } from '../physics/roadProfile';
+import { lateralPoint, trackSurroundings, type Floodlight } from '../trackSurroundings';
 
 type SegmentColor = (index: number) => Color | undefined;
 type RoadWeather = { wetness: { value: number }; intensity: { value: number }; time: { value: number } };
@@ -30,27 +31,35 @@ class MeshStrip {
     }
   }
 
-  mesh(weather?: RoadWeather) {
+  mesh(weather?: RoadWeather, lamps: Floodlight[] = []) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
     geometry.computeVertexNormals();
     if (!weather) return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
     geometry.setAttribute('pavement', new Float32BufferAttribute(this.pavement, 1));
+    const illumination = this.pavement.map((paved, i) => {
+      if (!paved) return 0;
+      const x = this.positions[i * 3], y = -this.positions[i * 3 + 2];
+      let nearest = 34 ** 2;
+      for (const { head } of lamps) nearest = Math.min(nearest, (x - head[0]) ** 2 + (y - head[1]) ** 2);
+      return Math.max(0, 1 - nearest / (34 ** 2)) ** 2;
+    });
+    geometry.setAttribute('illumination', new Float32BufferAttribute(illumination, 1));
     const material = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.91 });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.trackWetness = weather.wetness;
       shader.uniforms.trackRain = weather.intensity;
       shader.uniforms.trackTime = weather.time;
-      shader.vertexShader = 'attribute float pavement; varying vec3 trackSurface;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      shader.vertexShader = 'attribute float pavement; attribute float illumination; varying vec4 trackSurface;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
-        trackSurface = vec3(position.xz, pavement);
+        trackSurface = vec4(position.xz, pavement, illumination);
       `);
       shader.fragmentShader = `
         uniform float trackWetness;
         uniform float trackRain;
         uniform float trackTime;
-        varying vec3 trackSurface;
+        varying vec4 trackSurface;
         float roadHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float roadNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -88,6 +97,7 @@ class MeshStrip {
         roughnessFactor *= 1.0 - 0.83 * film;
       `).replace('#include <opaque_fragment>', `
         float glancing = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.8);
+        outgoingLight += vec3(0.033, 0.046, 0.063) * trackSurface.w * (1.0 + 0.8 * film * glancing);
         outgoingLight += vec3(0.20, 0.25, 0.31) * film * glancing * 0.37;
         float footprint = length(fwidth(surfacePoint));
         if (trackRain >= 0.02 && trackSurface.z > 0.5 && footprint < 0.13) {
@@ -102,13 +112,7 @@ class MeshStrip {
 }
 
 function offsetBoundary(center: Point[], boundary: Point[], offset: number): Point[] {
-  return boundary.map(([east, north], index) => {
-    const [x, y] = center[index];
-    const dx = east - x;
-    const dy = north - y;
-    const scale = offset / Math.hypot(dx, dy);
-    return [east + dx * scale, north + dy * scale];
-  });
+  return boundary.map((point, index) => lateralPoint(center[index], point, offset));
 }
 
 function laneEdges(path: Point[], width: number): [Point[], Point[]] {
@@ -149,7 +153,8 @@ function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: 
 }
 
 export function buildTrackMeshes(track: CircuitTrack, night: boolean,
-  weather: RoadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } }) {
+  weather: RoadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } },
+  groundHeight?: (x: number, y: number) => number) {
   const group = new Group();
   const { centerline, left_boundary: left, right_boundary: right, stations_m, curvature_per_m } = track.geometry;
   const pit = track.pit_lane.centerline;
@@ -162,6 +167,8 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
   const runoff = new Color(night ? '#58657b' : '#777973');
   const britishVerge = new Color('#427761');
   const pavedRunoff = new Color('#676f78');
+  const gravel = [new Color('#a9987e'), new Color('#b2a28a'), new Color('#a3927a')];
+  const surroundings = trackSurroundings(track);
   const strip = new MeshStrip();
   const complex = track.id === 'silverstone' ? track.focusSection : undefined;
   const inComplex = (index: number) => complex !== undefined
@@ -172,18 +179,30 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
     const [pitLeft, pitRight] = laneEdges(pit, track.pit_lane.width_m ?? 6);
     strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, track.elevation?.pit_m, true);
   }
-  for (const [side, sign] of [[left, 1], [right, -1]] as const) {
+  for (const [sideIndex, side] of [left, right].entries()) {
+    const sign = sideIndex === 0 ? 1 : -1;
     const verge = offsetBoundary(centerline, side, 1.7);
-    strip.ribbon(side, verge, 0.012, (index) => inComplex(index) ? britishVerge : shoulder, undefined, roadElevation);
+    strip.ribbon(side, verge, 0.012, (index) => inComplex(index) ? britishVerge : shoulder, undefined, roadElevation, night);
     const outside = offsetBoundary(centerline, side, 5.5);
     const broad = offsetBoundary(centerline, side, 9.1);
-    const runoffEnd = outside.map((point, index) => inComplex(index) ? broad[index] : point);
+    const detail = surroundings.runoff[sideIndex];
+    const runoffEnd = outside.map((point, index) => detail[index]
+      ? lateralPoint(centerline[index], side[index], detail[index].width) : inComplex(index) ? broad[index] : point);
     strip.ribbon(verge, runoffEnd, 0.009, (index) => {
+      if (detail[index] && detail[index + 1]) return detail[index].material === 'paved' ? pavedRunoff : undefined;
+      if (detail[index] || detail[index + 1] || night) return undefined;
       const [x, y] = outside[index];
       const threshold = inComplex(index) ? 0.0038 : 0.009;
       return -sign * curvature_per_m[index] > threshold && clearOf(pit, x, y, 5)
         ? inComplex(index) ? pavedRunoff : runoff : undefined;
     }, undefined, roadElevation, true);
+    strip.ribbon(verge, runoffEnd, 0.012, (index) => detail[index]?.material === 'gravel' && detail[index + 1]?.material === 'gravel'
+      ? gravel[(index * 7 + Math.floor(index / 3)) % gravel.length] : undefined, undefined, roadElevation);
+    if (track.id === 'monza') {
+      const [from, to] = sideIndex === 0 ? [967, 1013] : [2152, 2195];
+      strip.ribbon(offsetBoundary(centerline, side, 1), offsetBoundary(centerline, side, 3.5), 0.023,
+        (index) => stations_m[index] >= from && stations_m[index + 1] <= to ? gravel[index % gravel.length] : undefined);
+    }
     strip.ribbon(side, offsetBoundary(centerline, side, -0.16), 0.046, () => paint, undefined, roadElevation);
     const kerb = offsetBoundary(centerline, side, 0.9);
     const wideKerb = offsetBoundary(centerline, side, 1.45);
@@ -192,33 +211,52 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
       ? Math.floor(stations_m[index] / 3.6) % 2 ? red : paint
       : undefined, undefined, roadElevation);
   }
+  if (night) {
+    for (const { a, b, side, index } of surroundings.barriers) {
+      const boundary = side === 0 ? left : right;
+      const inner = lateralPoint(centerline[index], boundary[index], 1.7);
+      const next = lateralPoint(centerline[index + 1], boundary[index + 1], 1.7);
+      strip.quad(inner, a, next, b, 0.011, 0.011, pavedRunoff, 0, 0, true);
+    }
+  }
   addGate(strip, track.control_line, true, roadHeight(track, track.control_line.s_m));
   if (track.start_line) addGate(strip, track.start_line, false, roadHeight(track, track.start_line.s_m));
-  group.add(strip.mesh(weather));
+  group.add(strip.mesh(weather, surroundings.floodlights));
 
   const rails = new MeshStrip();
-  const railColor = new Color(night ? '#667385' : '#a9afa8');
-  const reflector = new Color('#dcecff');
-  const seam = new Color('#394455');
-  for (const boundary of [left, right]) {
-    const edge = night ? boundary : offsetBoundary(centerline, boundary, 4.3);
-    rails.ribbon(edge, edge, 0.04, (index) => {
-      const [x, y] = edge[index];
-      if (night) return clearOf(pit, x, y, 5.6) ? Math.floor(stations_m[index] / 23) % 2 ? seam : railColor : undefined;
-      return clearOf(centerline, x, y, track.geometry.width_m / 2 + 0.72) && clearOf(pit, x, y, 4.5)
-        ? railColor : undefined;
-    }, night ? 1.45 : 0.78, roadElevation);
-    if (night) {
-      const inner = offsetBoundary(centerline, boundary, -0.025);
-      const clear = (index: number) => clearOf(pit, edge[index][0], edge[index][1], 5.6);
-      rails.ribbon(inner, inner, 1.19, (index) => clear(index) && Math.floor(stations_m[index] / 8) % 3 === 0
-        ? reflector : undefined, 1.28);
-      rails.ribbon(edge, offsetBoundary(centerline, boundary, 0.24), 1.45,
-        (index) => clear(index) ? seam : undefined);
+  const concrete = new Color('#8995a3'), joint = new Color('#5c697b');
+  const zinc = new Color('#a9aba4'), rib = new Color('#626b6d');
+  const cream = new Color('#d3d5d4'), rubber = new Color('#353c44'), redBlock = new Color('#ad3a32');
+  for (const { a, b, kind, index } of surroundings.barriers) {
+    const roadA = roadElevation?.[index] ?? 0, roadB = roadElevation?.[index + 1] ?? 0;
+    const start = Math.max(roadA - 0.25, groundHeight?.(a[0], a[1]) ?? roadA);
+    const end = Math.max(roadB - 0.25, groundHeight?.(b[0], b[1]) ?? roadB);
+    const height = kind === 'concrete' ? 1.18 : kind === 'impact' ? 1.04 : 0.84;
+    const pattern = Math.floor(stations_m[index] / 10);
+    const color = kind === 'concrete' ? index % 5 === 0 ? joint : concrete
+      : kind === 'impact' ? pattern % 4 === 0 ? redBlock : pattern % 2 ? rubber : cream : zinc;
+    const lipA = lateralPoint(centerline[index], a, 0.22);
+    const lipB = lateralPoint(centerline[index + 1], b, 0.22);
+    rails.quad(a, a, b, b, kind === 'guardrail' ? 0.25 : 0.018, height, color, start, end);
+    rails.quad(a, lipA, b, lipB, height, height, kind === 'concrete' ? concrete : rib, start, end);
+    if (kind === 'guardrail') {
+      rails.quad(a, a, b, b, 0.47, 0.55, rib, start, end);
+      if (index % 2 === 0) {
+        const post: Point = [a[0] + (b[0] - a[0]) * 0.065, a[1] + (b[1] - a[1]) * 0.065];
+        rails.quad(a, a, post, post, 0.018, 0.91, rib, start);
+      }
     }
   }
   const barriers = rails.mesh();
   barriers.name = 'track-barriers';
   group.add(barriers);
+  if (track.id === 'monza' || night) {
+    const exercise = new MeshStrip();
+    for (const edge of [left, right]) exercise.ribbon(edge, edge, 0.04, () => concrete, night ? 1.18 : 0.84, roadElevation);
+    const walls = exercise.mesh();
+    walls.name = 'exercise-barriers';
+    walls.visible = false;
+    group.add(walls);
+  }
   return group;
 }

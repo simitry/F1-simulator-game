@@ -8,6 +8,7 @@ import { buildTrackMeshes } from './trackMeshes';
 import { buildTerrain } from './terrain';
 import { buildScenery } from './scenery';
 import { roadHeight } from '../physics/roadProfile';
+import { trackSurroundings } from '../trackSurroundings';
 
 test('construit les surfaces 3D depuis les mêmes bords sur les quatre tracés', async () => {
   for (const id of Object.keys(circuitNames) as CircuitId[]) {
@@ -21,7 +22,16 @@ test('construit les surfaces 3D depuis les mêmes bords sur les quatre tracés',
     }
     expect(position.count).toBeGreaterThanOrEqual(6 * track.validation.segment_count);
     expect(position.array.every(Number.isFinite)).toBe(true);
-    expect(rails.geometry.getAttribute('position').array.every(Number.isFinite)).toBe(true);
+    const physical = trackSurroundings(track).barriers;
+    const railPositions = rails.geometry.getAttribute('position');
+    expect(physical.length).toBeGreaterThan(track.validation.segment_count);
+    expect(railPositions.array.every(Number.isFinite)).toBe(true);
+    expect(railPositions.getX(0)).toBeCloseTo(physical[0].a[0], 3);
+    expect(railPositions.getZ(0)).toBeCloseTo(-physical[0].a[1], 3);
+    for (const { a, index, side } of physical) {
+      const white = [track.geometry.left_boundary, track.geometry.right_boundary][side][index];
+      expect(Math.hypot(a[0] - white[0], a[1] - white[1])).toBeGreaterThan(1.7);
+    }
   }
 });
 
@@ -74,14 +84,17 @@ test('ajoute les dégagements du complexe de Silverstone sur le maillage partag�
   expect(detailedPositions.array.slice(0, asphalt)).toEqual(basePositions.array.slice(0, asphalt));
 });
 
-test('ancre les murs de Jeddah sur les bords physiques et groupe les lampadaires', async () => {
+test('éclaire Jeddah sur tout le tour avec les mêmes mâts en 2D et en 3D', async () => {
   const track = await loadCircuit('jeddah');
-  const [, walls] = buildTrackMeshes(track, true).children as Mesh[];
-  const positions = walls.geometry.getAttribute('position');
-  const edges = [...track.geometry.left_boundary, ...track.geometry.right_boundary];
-  const [x, , z] = [positions.getX(0), positions.getY(0), positions.getZ(0)];
-  expect(edges.some(([east, north]) => Math.hypot(east - x, north + z) < 0.001)).toBe(true);
-  expect(positions.getY(1)).toBeCloseTo(1.45);
+  const [road] = buildTrackMeshes(track, true).children as Mesh[];
+  const illumination = road.geometry.getAttribute('illumination');
+  expect(illumination.array.some((level) => level >= 0.5)).toBe(true);
+  expect(illumination.array.some((level) => level === 0)).toBe(true);
+  const { floodlights } = trackSurroundings(track);
   const { lampPositions } = buildScenery(track, true);
-  expect(lampPositions.length).toBeGreaterThan(75);
+  expect(lampPositions.length).toBeGreaterThan(145);
+  expect(lampPositions).toHaveLength(floodlights.length);
+  expect(lampPositions[0].x).toBeCloseTo(floodlights[0].head[0]);
+  expect(lampPositions[0].y).toBeCloseTo(11.6);
+  expect(lampPositions[0].z).toBeCloseTo(-floodlights[0].head[1]);
 });

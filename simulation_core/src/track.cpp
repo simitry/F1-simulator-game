@@ -30,18 +30,31 @@ TrackLimits::TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>&
             throw std::invalid_argument("Bord de piste invalide.");
         }
         for (std::size_t index = 1; index < loop->size(); ++index) {
-            const Vec2 a = (*loop)[index - 1];
-            const Vec2 b = (*loop)[index];
-            const Vec2 delta = difference(b, a);
-            const double squared_length = dot(delta, delta);
-            if (!std::isfinite(squared_length) || squared_length == 0.0) {
-                throw std::invalid_argument("Segment de bord invalide.");
-            }
-            edges_.push_back({a, delta, {std::min(a.x, b.x), std::min(a.y, b.y)},
-                              {std::max(a.x, b.x), std::max(a.y, b.y)}, edges_.size()});
-            max_width_ = std::max(max_width_, std::abs(delta.x));
+            add_edge((*loop)[index - 1], (*loop)[index]);
         }
     }
+    sort_edges();
+}
+
+TrackLimits::TrackLimits(const std::vector<std::array<Vec2, 2>>& segments)
+{
+    edges_.reserve(segments.size());
+    for (const auto& segment : segments) add_edge(segment[0], segment[1]);
+    sort_edges();
+}
+
+void TrackLimits::add_edge(Vec2 a, Vec2 b)
+{
+    const auto delta = difference(b, a);
+    const double length = dot(delta, delta);
+    if (!std::isfinite(length) || length == 0.0) throw std::invalid_argument("Segment de bord invalide.");
+    edges_.push_back({a, delta, {std::min(a.x, b.x), std::min(a.y, b.y)},
+                      {std::max(a.x, b.x), std::max(a.y, b.y)}, edges_.size()});
+    max_width_ = std::max(max_width_, std::abs(delta.x));
+}
+
+void TrackLimits::sort_edges()
+{
     std::sort(edges_.begin(), edges_.end(), [](const Edge& a, const Edge& b) { return a.low.x < b.low.x; });
 }
 
