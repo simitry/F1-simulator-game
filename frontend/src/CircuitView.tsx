@@ -228,19 +228,23 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
               solidBoundary={solidBoundary}
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
-          <RaceSignals frame={snapshot} race={race} pit={pit} />
-          <div className="viewport-readout">
-            <span>{selectedReplay ? 'Replay' : pitCamera && !mapVisible ? 'Caméra des stands' : cameras.find(([id]) => id === camera)?.[1]}</span>
-            {speed !== undefined && <span><strong>{speed}</strong> km/h</span>}
+          <div className="viewport-overlays">
+            <RaceSignals frame={snapshot} race={race} pit={pit} />
+            <div className="viewport-telemetry">
+              <div className="viewport-readout">
+                <span>{selectedReplay ? 'Replay' : pitCamera && !mapVisible ? 'Caméra des stands' : cameras.find(([id]) => id === camera)?.[1]}</span>
+                {speed !== undefined && <span><strong>{speed}</strong> km/h</span>}
+              </div>
+              {(!selectedReplay && simulation.manualClock || race?.elapsed !== undefined) && <div className="drive-clock" aria-label="Chronométrage simulé">
+                <span>{race ? 'Course' : 'Session'}</span>
+                <time>{lapTime(race?.elapsed ?? simulation.manualClock?.session)}</time>
+                {!race && simulation.manualClock && <>
+                  <span>Tour {simulation.manualClock.count}</span><time>{lapTime(simulation.manualClock.lap)}</time>
+                  {simulation.manualClock.last !== undefined && <><span>Dernier tour</span><time>{lapTime(simulation.manualClock.last)}</time></>}
+                </>}
+              </div>}
+            </div>
           </div>
-          {(!selectedReplay && simulation.manualClock || race?.elapsed !== undefined) && <div className="drive-clock" aria-label="Chronométrage simulé">
-            <span>{race ? 'Course' : 'Session'}</span>
-            <time>{lapTime(race?.elapsed ?? simulation.manualClock?.session)}</time>
-            {!race && simulation.manualClock && <>
-              <span>Tour {simulation.manualClock.count}</span><time>{lapTime(simulation.manualClock.lap)}</time>
-              {simulation.manualClock.last !== undefined && <><span>Dernier tour</span><time>{lapTime(simulation.manualClock.last)}</time></>}
-            </>}
-          </div>}
           <figcaption>
             {guidePoints && <span className="guide-key">Vert · allure adaptée. Orange · relâche. Rouge · freine.</span>}
             {race?.yellow?.local && <span className="guide-key race-yellow" role="status">Drapeau jaune · voiture immobilisée</span>}

@@ -20,24 +20,18 @@ const cameraLabels: Record<SceneCamera, string> = {
 
 const rpmFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
-function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boolean }) {
-  const speed = Math.round(Math.hypot(vehicle.forward, vehicle.lateral) * 3.6);
+function CockpitHud({ vehicle }: { vehicle: VehicleSnapshot }) {
   const { gear, rpm } = estimatedTransmission(vehicle.forward, vehicle.throttle);
   return (
     <div className="scene-hud" aria-label="Télémétrie de la monoplace">
-      <div className="scene-speed"><strong>{speed}</strong> <span>km/h</span></div>
-      {cockpit && (
-        <>
-          <dl className="scene-transmission" aria-label="Transmission estimée">
-            <div><dt>Rapport estimé</dt><dd>{gear}</dd></div>
-            <div><dt>Régime estimé</dt><dd>{rpmFormat.format(rpm)} <span>tr/min</span></dd></div>
-          </dl>
-          <div className="scene-pedals">
-            <label>{vehicle.throttle < 0 ? 'Recul' : 'Accélérateur'} <meter min={0} max={1} value={Math.abs(vehicle.throttle)} /></label>
-            <label>Frein <meter min={0} max={1} value={vehicle.brake} /></label>
-          </div>
-        </>
-      )}
+      <dl className="scene-transmission" aria-label="Transmission estimée">
+        <div><dt>Rapport estimé</dt><dd>{gear}</dd></div>
+        <div><dt>Régime estimé</dt><dd>{rpmFormat.format(rpm)} <span>tr/min</span></dd></div>
+      </dl>
+      <div className="scene-pedals">
+        <label>{vehicle.throttle < 0 ? 'Recul' : 'Accélérateur'} <meter min={0} max={1} value={Math.abs(vehicle.throttle)} /></label>
+        <label>Frein <meter min={0} max={1} value={vehicle.brake} /></label>
+      </div>
     </div>
   );
 }
@@ -130,7 +124,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
       {status === 'ready' && (
         <>
           <div key={camera} className="scene-transition" aria-hidden="true" />
-          <SceneHud vehicle={vehicle} cockpit={camera === 'cockpit'} />
+          {camera === 'cockpit' && <CockpitHud vehicle={vehicle} />}
         </>
       )}
     </div>
