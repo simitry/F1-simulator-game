@@ -20,6 +20,28 @@ export interface StrategyDecision {
   trafficLoss: number;
   bestStop?: StrategyOption;
   estimatedTyreLaps?: number;
+  projectedWear?: number;
+  stopReason?: PitReason;
+}
+
+export type PitReason = 'Dégâts' | 'Pneus usés' | 'Usure prévue' | 'Changement de météo' | 'Arrêt obligatoire' | 'Arrêt demandé';
+
+export function pitNeed(decision: StrategyDecision, current: number, damage: number, remainingAfterEntry: number,
+  required: boolean): { reason: PitReason; compound: number } | undefined {
+  if (remainingAfterEntry <= 0) return;
+  const best = decision.bestStop?.compound ?? current;
+  const wetChange = decision.choice.compound !== undefined && ((current <= 2 && best >= 3 && decision.forecast >= 0.19)
+    || (current >= 3 && best <= 2 && decision.forecast < 0.13)
+    || (current === 3 && best === 4 && decision.forecast > 0.60)
+    || (current === 4 && best === 3 && decision.forecast < 0.37));
+  const durable = best <= 2 && remainingAfterEntry > 0.45 ? Math.max(1, best) : best;
+  if (damage >= 0.24) return { reason: 'Dégâts', compound: durable };
+  if (decision.wear >= 0.76) return { reason: 'Pneus usés', compound: durable };
+  if (wetChange) return { reason: 'Changement de météo', compound: best };
+  if (decision.wear >= 0.28 && (decision.projectedWear ?? 0) >= 0.91 && remainingAfterEntry > 0.18) {
+    return { reason: 'Usure prévue', compound: decision.wear > 0.55 && durable <= 2 && remainingAfterEntry > 1.25 ? 2 : durable };
+  }
+  if (required) return { reason: 'Arrêt obligatoire', compound: durable };
 }
 
 interface StrategyInput {
@@ -73,6 +95,7 @@ export class StrategyAgent {
     const choice = options.reduce((best, option) => option.cost < best.cost ? option : best);
     const bestStop = options.filter(({ action }) => action === 'pit').sort((a, b) => a.cost - b.cost)[0];
     const estimatedTyreLaps = wearRate > 0.00006 ? Math.max(0, 0.76 - wear) / (wearRate * lapEstimate) : undefined;
-    return { time, options, choice, water, forecast, wear, remaining, lapEstimate, pitLoss, trafficLoss, bestStop, estimatedTyreLaps };
+    const projectedWear = wearRate > 0.00006 ? wear + Math.min(0.5, wearRate * lapEstimate) * remaining : undefined;
+    return { time, options, choice, water, forecast, wear, remaining, lapEstimate, pitLoss, trafficLoss, bestStop, estimatedTyreLaps, projectedWear };
   }
 }

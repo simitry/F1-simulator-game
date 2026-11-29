@@ -19,7 +19,7 @@ export function WeatherControls({ setup, onChange, locked, weather, tyres }: {
   tyres?: TyreSnapshot;
 }) {
   return (
-    <details className="weather-controls">
+    <details className="weather-controls control-drawer">
       <summary>Météo et pneus</summary>
       <div className="weather-options">
         <label className="circuit-choice">Scénario météo
@@ -50,6 +50,7 @@ export function WeatherControls({ setup, onChange, locked, weather, tyres }: {
       {setup.mode === 'historical' && (
         <p className="simulation-hint">OpenF1 2024 · températures et pluie relevées, intensité estimée.</p>
       )}
+      {setup.mode === 'reference' && <p className="simulation-hint">En course, ce réglage utilise des pneus et une météo sèche simulée.</p>}
       {weather && <p className="simulation-hint">{weatherLabel(weather)} · eau moyenne {percent(weather.water)}</p>}
       {tyres && <p className="simulation-hint">{compounds[tyres.compound]} · {number.format(tyres.temperature)} °C · usure {percent(tyres.wear)}</p>}
       <p className="simulation-hint">Réglages appliqués au prochain départ.</p>

@@ -1,0 +1,64 @@
+import { driverNames, type DriverCode } from './neuralRoute';
+import type { RaceEntry, RaceView } from './raceSession';
+import { raceGrid } from './raceTactics';
+import { compounds } from './weatherTypes';
+
+const tyreCodes = ['S', 'M', 'H', 'I', 'W'];
+const seconds = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
+function lapTime(value: number) {
+  const milliseconds = Math.round(value * 1000);
+  return `${Math.floor(milliseconds / 60000)}:${seconds.format((milliseconds % 60000) / 1000).padStart(6, '0')}`;
+}
+
+function interval(car?: RaceEntry) {
+  if (!car) return '—';
+  if (car.disqualified) return 'DSQ';
+  if (car.retired) return 'AB';
+  if (car.finish !== undefined) return lapTime(car.finish);
+  if (car.pit && car.pit !== 'Entrée prévue') return 'STANDS';
+  if (car.rank === 1) return 'Leader';
+  if (car.lapsBehind) return `+${car.lapsBehind} tr`;
+  return car.gapTime === undefined ? '—' : `+${seconds.format(car.gapTime)}`;
+}
+
+export function TimingTower({ race, selectedLaps, playing, tyre, replay, onFocus }: {
+  race?: RaceView; selectedLaps: number; playing: boolean; tyre: number; replay: boolean; onFocus: (code: DriverCode) => void;
+}) {
+  const total = race?.laps ?? selectedLaps;
+  const lap = Math.min(total, (race?.entries[0]?.guide.laps ?? 0) + 1);
+  const status = replay ? 'Replay' : race?.finished ? 'Arrivée' : race?.yellow ? 'Drapeau jaune'
+    : race?.start?.lights ? 'Départ' : race ? playing ? 'En course' : 'En pause' : 'Grille';
+  const rows = race?.entries ?? raceGrid;
+  const fastest = Math.min(...(race?.entries.map((row) => row.guide.bestLap ?? Infinity) ?? []));
+  return <aside className="timing-tower" aria-label="Classement de course">
+    <div className="tower-header"><span>Chronométrage</span><span className={race?.yellow ? 'tower-state yellow' : 'tower-state'}>{status}</span></div>
+    <div className="tower-lap"><span>Tour</span><strong>{race ? lap : '—'}</strong><span>/ {total}</span></div>
+    <table className="timing-table">
+      <thead><tr><th scope="col">Pos</th><th scope="col">Pilote</th><th scope="col">Écart / temps</th><th scope="col">Pneu</th></tr></thead>
+      <tbody>{rows.map((row, index) => {
+        const car = 'frame' in row ? row : undefined;
+        const compound = car?.frame.tyres?.compound ?? (car ? undefined : tyre);
+        return <tr key={row.code} data-driver={row.code} data-tick={car?.frame.tick} className={row.code === race?.selected ? 'tower-selected' : undefined}
+          style={{ '--team-color': row.color } as React.CSSProperties}>
+          <td>{car?.rank ?? index + 1}</td>
+          <th scope="row"><button type="button" disabled={!race || replay} aria-pressed={race?.selected === row.code}
+            title={driverNames[row.code]} onClick={() => onFocus(row.code)}>{row.code}{race?.player === row.code && <small>Toi</small>}</button>
+            <span className={car?.guide.lastLap !== undefined && car.guide.lastLap === fastest ? 'tower-fastest' : 'tower-last-lap'}
+              title="Dernier tour simulé">{car?.guide.lastLap === undefined ? '' : lapTime(car.guide.lastLap)}</span></th>
+          <td title={car?.disqualified ? 'Arrêt obligatoire non effectué' : undefined}>{interval(car)}
+            <span className="tower-stop" data-stops={car?.stops ?? 0}>{car?.stops ? `${car.stops} arrêt${car.stops === 1 ? '' : 's'}` : ''}</span>
+            {Boolean(car?.penalty) && <small className="tower-penalty" title={car?.finish === undefined ? 'Pénalité' : 'Pénalité comprise dans le temps'}>
+              +{car?.penalty} s</small>}</td>
+          <td>{compound === undefined ? '—' : <span className={`tower-tyre tyre-${compound}`} title={compounds[compound]}>{tyreCodes[compound]}</span>}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {total >= 3 && <p className="tower-rule">1 arrêt minimum par pilote</p>}
+    {!!race?.penalties?.length && <details className="tower-incidents">
+      <summary>Pénalités <strong>{race.penalties.length}</strong></summary>
+      <ul className="penalty-list" aria-label="Pénalités">{race.penalties.slice(-8).reverse().map((event, index) => <li
+        key={`${event.time}-${event.code}-${index}`}>{event.code} · {event.reason} · +{event.seconds} s</li>)}</ul>
+    </details>}
+  </aside>;
+}

@@ -66,9 +66,12 @@ export function raceTargets(track: CircuitTrack, cars: RaceObservation[], old: D
     const maxLane = gridLane(track) * (singleLine ? 0 : action === 'Dépasse' || alongside ? straight ? 1 : 0.84 : defend ? 0.45 : 0);
     const laneChange = water > 0.55 ? 0.042 : 0.095;
     const lane = target.lane + Math.max(-laneChange, Math.min(laneChange, side * maxLane - target.lane));
-    let limit = Infinity;
+    // The linked bends on the 2024 Jeddah reconstruction tighten after the first apex.
+    const brakingForJeddah = track.id === 'jeddah' && (frame.tyres?.grip ?? 1) < 0.81
+      && guide.station > 2860 && guide.station < 3230;
+    let limit = brakingForJeddah ? Math.sqrt(21.5 ** 2 + 13 * Math.max(0, 3020 - guide.station)) : Infinity;
     const gap = 8 + (lowGrip || singleLine ? 13 : 5) * water + (bend ? 0.22 : 0.12) * frame.forward;
-    if (ownLane && action !== 'Dépasse') limit = Math.max(0, ownLane.speed + (ownLane.progress - gap) * 0.47);
+    if (ownLane && action !== 'Dépasse') limit = Math.min(limit, Math.max(0, ownLane.speed + (ownLane.progress - gap) * 0.47));
     const front = frame.rays[0];
     if (front.opponent !== undefined && front.distance < (lowGrip ? 35 : 27)) {
       const speed = cars[front.opponent].frame.forward;

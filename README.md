@@ -33,11 +33,11 @@ Le sélecteur **Circuit cartographié** ouvre les cartes de Monza, Spa-Francorch
 
 **Aide de trajectoire** est accessible dans tous les modes et mémorise ton choix. En contre-la-montre, le sélecteur **Fantôme** permet de choisir un tour de qualification 2024 reconstruit à partir d’OpenF1. Après un tour valide, le **Coach** compare les pertes de temps, le freinage et la vitesse de sortie par virage. Les positions, fenêtres et écarts historiques sont estimés. **Entraînement par virage et réglages** permet de refaire un tronçon et de modifier l’appui et la répartition du freinage pour le prochain départ.
 
-**Course contre l’IA** donne le volant du profil sélectionné et laisse les trois autres à l’IA. Pour remplacer les pneus, choisis un composé et sélectionne **Demander un arrêt**. Le pilote des stands prend le relais à l’approche de l’entrée et rend le contrôle en sortie. La réparation de l’aileron peut être demandée au même arrêt. Le classement et la carte signalent les drapeaux jaunes locaux.
+**Course contre l’IA** donne le volant du profil sélectionné et laisse les trois autres à l’IA. L’équipe programme les arrêts selon les dégâts, l’usure, la durée de vie des pneus et la météo. À partir de trois tours, chaque pilote doit faire au moins un arrêt. Pour choisir toi-même les pneus, sélectionne un composé et clique sur **Demander un arrêt**. Le pilote des stands prend le relais à l’approche de l’entrée et rend le contrôle en sortie. La tour de chronométrage à gauche affiche le tour, les écarts interpolés, les gommes, les arrêts et les pénalités. Clique sur un pilote pour le suivre.
 
 Attends l’extinction des cinq feux rouges avant d’accélérer. Le classement affiche le temps de réaction et ajoute 5 s au résultat en cas de départ anticipé. Le HUD indique le patinage, le sous-virage, le survirage et le sillage. La radio affiche les alertes de pneus, de trafic et de météo, avec une voix facultative si le navigateur dispose d’une voix française locale.
 
-Dans la voie des stands, la limite est de **80 km/h**. Le limiteur démarre activé et **P** le bascule. Un excès entraîne **5 s** ajoutées au classement. Le panneau **Stratégie** compare l’usure et les options de gomme. Active **Arrêts automatiques selon la stratégie** pour déléguer le choix et le moment de l’arrêt. Les stands de Red Bull, Mercedes, Ferrari et McLaren affichent leur équipe et les mécaniciens interviennent lors du service.
+Dans la voie des stands, la limite est de **80 km/h**. Le limiteur démarre activé et **P** le bascule. Un excès entraîne **5 s** ajoutées au classement. Le panneau **Stratégie** compare l’usure et les options de gomme. **Arrêts automatiques selon la stratégie** est activé par défaut en course. Les stands de Red Bull, Mercedes, Ferrari et McLaren affichent leur équipe et les mécaniciens interviennent lors du service.
 
 Au clavier, maintiens **D** pour demander le DRS et **E** pour déployer l’ERS. Avec une manette standard, utilise le stick gauche et les gâchettes pour conduire, **X** pour le DRS et **A** pour l’ERS. Le DRS s’ouvre sur les longues lignes droites estimées et se ferme au freinage. **Caméra TV** suit la course depuis des points fixes. **Replay · 15 s** rejoue les instantanés à demi-vitesse et **Dernier incident** ouvre la séquence d’un choc ou d’un dépassement.
 
@@ -65,9 +65,13 @@ Ouvre **Météo et pneus** avant de partir pour choisir le scénario et le compo
 
 À Jeddah, **Collision au clavier** place une monoplace immobilisée devant toi en ligne droite. Accélère pour tester le choc ou contourne-la. Après l’impact, la conduite continue avec les dégâts affichés sous la vitesse. **Réinitialiser** remet la voiture en état.
 
-### Sandbox et télémétrie
+### Entraînement NEAT
 
-Passe dans **Sandbox**, puis choisis le circuit. Monza propose un freinage tardif, Spa une averse et des changements de pneus, Silverstone un duel dans l’enchaînement rapide, et Jeddah une voiture arrêtée. Les réglages avancés couvrent notamment la masse, la puissance, l’état des pneus, l’humidité, la portée des capteurs et la fréquence du pilote. **Sauvegarder** conserve un scénario par circuit dans le navigateur. Le fichier JSON permet de le restaurer et de le partager.
+Choisis un circuit puis ouvre l’onglet **Entraînement NEAT**. Les poids sont initialisés aléatoirement et évoluent avec la topologie à partir des essais simulés. Le panneau affiche la meilleure distance valide, le chrono si un tour est terminé et la progression des générations. **Exporter le pilote** télécharge un JSON avec le meilleur réseau et ses données simulées. Exporte le résultat avant de changer d’écran ou de circuit.
+
+### Scénarios expérimentaux et télémétrie
+
+Choisis **Scénarios expérimentaux** sous le simulateur. Monza propose un freinage tardif, Spa une averse et des changements de pneus, Silverstone un duel dans l’enchaînement rapide, et Jeddah une voiture arrêtée. Les réglages avancés couvrent notamment la masse, la puissance, l’état des pneus, l’humidité, la portée des capteurs et la fréquence du pilote. **Sauvegarder** conserve un scénario par circuit dans le navigateur. Le fichier JSON permet de le restaurer et de le partager.
 
 **Lancer le scénario** permet de suivre l’essai en direct. **Calculer sans animation** exécute les mêmes pas physiques jusqu’au résultat. En pause, tu peux avancer d’un pas, d’une seconde ou d’une décision pour les scénarios pilotés. La vitesse de lecture agit uniquement sur le temps d’affichage. En 3D, **Qualité 3D** indique les trois niveaux de rendu.
 

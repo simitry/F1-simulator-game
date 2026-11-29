@@ -55,10 +55,9 @@ void collisions()
     car.step({});
     require(!car.snapshot().contact && car.snapshot().collision_count == 1, "Persistance du compteur seul");
     require(car.snapshot().damage.front_wing > 0.80, "Les dégâts persistent après le contact.");
-    const auto damaged = car.snapshot().damage;
-    car.repair_front_wing();
-    require(car.snapshot().damage.front_wing == 0 && car.snapshot().damage.suspension == damaged.suspension
-       && car.snapshot().damage.powertrain == damaged.powertrain, "Le service remplace uniquement l’aileron avant.");
+    car.repair_damage();
+    require(car.snapshot().damage.front_wing == 0 && car.snapshot().damage.suspension == 0
+       && car.snapshot().damage.powertrain == 0, "Le service répare les trois composants à l’arrêt.");
     const auto impact_tick = car.snapshot().tick;
     const double stopped_y = car.snapshot().state.position_m.y;
     for (int i = 0; i < 45; ++i) car.step({-0.35, 0, 0});

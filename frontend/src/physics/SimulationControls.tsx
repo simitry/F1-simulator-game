@@ -51,18 +51,18 @@ export function SimulationControls({
 
   return (
     <section className="simulation-controls" aria-labelledby="simulation-heading">
-      <h3 id="simulation-heading">Monoplace WebAssembly</h3>
+      <h3 id="simulation-heading">Contrôle de course</h3>
       <p role={error ? 'alert' : 'status'} className="simulation-status">{status}</p>
       {!sandbox && <label className="circuit-choice race-length">
         Durée de course
         <select value={simulation.raceLaps} disabled={playing || loadingModel}
           onChange={(event) => simulation.setRaceLaps(Number(event.target.value))}>
-          {[1, 2, 3, 5].map((laps) => <option key={laps} value={laps}>{laps} tour{laps > 1 && 's'}</option>)}
+          {[1, 2, 3, 4, 5].map((laps) => <option key={laps} value={laps}>{laps} tour{laps > 1 && 's'}</option>)}
         </select>
       </label>}
       <div className="simulation-actions">
         {!sandbox && <>
-        <button type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace()}>
+        <button className="main-action" type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace()}>
           Course à 4
         </button>
         <button type="button" disabled={!ready || playing || loadingModel}

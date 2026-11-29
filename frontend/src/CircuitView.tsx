@@ -7,6 +7,7 @@ import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
 import { CornerPassPanel } from './physics/CornerPassPanel';
 import { NeuralInspector } from './physics/NeuralInspector';
 import { RaceStandings } from './physics/RaceStandings';
+import { TimingTower } from './physics/TimingTower';
 import { RaceRadio, RaceSignals } from './physics/RaceSignals';
 import { StrategyPanel } from './physics/StrategyPanel';
 import { SimulationControls } from './physics/SimulationControls';
@@ -69,6 +70,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const focusOnReady = (simulation.mode === 'manual' || simulation.mode === 'trial' || simulation.mode === 'practice' || Boolean(simulation.race?.player)) && simulation.playing;
   const guidePoints = showGuide && snapshot ? drivingGuide(track, selectedReplay?.station ?? simulation.station, snapshot) : undefined;
   const diagnostics = showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined;
+  const speed = snapshot === undefined ? undefined : Math.round(3.6 * Math.hypot(snapshot.forward, snapshot.lateral));
   const { sync: syncAudio, reset: resetAudio } = audio;
 
   useEffect(() => () => resetAudio(), [resetAudio]);
@@ -144,9 +146,10 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   }, [camera, mapVisible, focusOnReady]);
 
   return (
-    <section aria-labelledby="circuit-map-heading">
+    <section className="broadcast" aria-labelledby="circuit-map-heading">
       <div className="qualifying-header circuit-view-header">
-        <h2 id="circuit-map-heading">{track.name} · {track.season}</h2>
+        <div><p className="panel-label">{track.season} · {LENGTH.format(track.nominal_length_m / 1000)} km</p>
+          <h2 id="circuit-map-heading">{track.name}</h2></div>
         <div className="view-toolbar">
           <div className="map-controls camera-controls" role="group" aria-label="Caméras">
             {cameras.map(([id, label]) => (
@@ -183,7 +186,12 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
           </div>
         </div>
       </div>
-      <div className="telemetry-layout">
+      <div className={sandbox ? 'broadcast-deck sandbox-deck' : 'broadcast-deck'}>
+        {!sandbox && <TimingTower race={race} selectedLaps={simulation.raceLaps} playing={simulation.playing}
+          tyre={simulation.weatherSetup.compound} replay={Boolean(selectedReplay)} onFocus={(code) => {
+            if (code !== race?.selected) resetAudio();
+            simulation.selectDriver(code);
+          }} />}
         <figure ref={viewportRef} className="circuit-figure"
           onKeyDown={(event) => {
             if (event.target instanceof HTMLCanvasElement && simulation.key(event.code, true)) event.preventDefault();
@@ -218,6 +226,10 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <RaceSignals frame={snapshot} race={race} />
+          <div className="viewport-readout">
+            <span>{selectedReplay ? 'Replay' : cameras.find(([id]) => id === camera)?.[1]}</span>
+            {speed !== undefined && <span><strong>{speed}</strong> km/h</span>}
+          </div>
           <figcaption>
             {guidePoints && <span className="guide-key">Vert · allure adaptée. Orange · relâche. Rouge · freine.</span>}
             {race?.yellow?.local && <span className="guide-key race-yellow" role="status">Drapeau jaune · voiture immobilisée</span>}
@@ -227,7 +239,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             {track.elevation && <> · <a href="https://registry.opendata.aws/copernicus-dem/">Relief Copernicus DEM</a></>}
           </figcaption>
         </figure>
-        <div className="lap-results circuit-info">
+        <div className="lap-results circuit-info broadcast-controls" aria-label="Réglages et statistiques">
           {selectedReplay && replay && <section className="replay-panel" aria-label="Replay au ralenti">
             <h3>Replay ×0,5</h3>
             <input type="range" min="0" max={replay.length - 1} value={replayIndex} aria-label="Position du replay"
@@ -240,7 +252,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
               <button type="button" onClick={() => { setReplay(undefined); setReplaying(false); }}>Quitter le replay</button>
             </div>
           </section>}
-          {sandbox ? <SandboxPanel track={track} locked={!simulation.ready || simulation.playing || simulation.loadingModel}
+          {sandbox && <SandboxPanel track={track} locked={!simulation.ready || simulation.playing || simulation.loadingModel}
             result={simulation.sandboxResult} start={(setup, headless) => {
               void simulation.startSandbox(setup, headless).then((started) => {
                 if (started) {
@@ -249,8 +261,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
                   setMarker(undefined);
                 }
               });
-            }} /> : <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup}
-            locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />}
+            }} />}
           <SimulationControls simulation={simulation} track={track} sandbox={sandbox} focusViewport={focusViewport} onTrial={() => {
             if (camera === 'map') selectCamera('follow');
             simulation.start('trial');
@@ -281,14 +292,13 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
           }} onAutoStrategy={selectedReplay ? undefined : simulation.setAutoStrategy} requestService={selectedReplay ? undefined : (compound, repair) => {
             simulation.requestService(compound, repair);
             focusViewport();
-          }} onFocus={(code) => {
-            if (selectedReplay) return;
-            if (code !== race.selected) resetAudio();
-            simulation.selectDriver(code);
           }} />}
           {race && !selectedReplay && <RaceRadio race={race} weather={weather} track={track} playing={simulation.playing} />}
-          <AudioControls audio={audio} />
+          {!sandbox && <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup}
+            locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />}
+          <details className="control-drawer"><summary>Son</summary><AudioControls audio={audio} /></details>
           {showDiagnostics && <a className="diagnostic-jump" href="#diagnostics">Voir les mesures et les graphiques</a>}
+          <details className="control-drawer"><summary>Circuit et calques</summary>
           <h3>{track.name}</h3>
           <dl>
             <dt>Longueur cartographiée</dt><dd>{LENGTH.format(track.length_m)} m</dd>
@@ -326,6 +336,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
                 {Math.round(Math.max(...track.source.references.timing_marker_spread_m))} m.</>
             )}
           </p>
+          </details>
         </div>
       </div>
       <details className="diagnostics telemetry-lab" id="run-telemetry" onToggle={(event) => setShowTelemetry(event.currentTarget.open)}>

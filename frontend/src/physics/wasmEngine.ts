@@ -16,7 +16,7 @@ type TrackLayout = keyof typeof trackLayouts;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 12 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 13 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -154,8 +154,8 @@ export class WasmEngine {
     if (!this.module._f1_setup_vehicle(this.handle, wing, brakeBias)) throw new Error('Réglage de monoplace invalide.');
   }
 
-  repairWing() {
-    if (!this.module._f1_repair_front_wing(this.handle)) throw new Error('Réparation de l’aileron impossible.');
+  repairDamage() {
+    if (!this.module._f1_repair_damage(this.handle)) throw new Error('Réparation impossible.');
   }
 
   snapshot(): VehicleSnapshot {

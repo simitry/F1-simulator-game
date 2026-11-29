@@ -368,12 +368,12 @@ void SimulationEngine::request_power_aids(bool drs, bool boost, bool launch)
     launch_requested_ = launch;
 }
 
-void SimulationEngine::repair_front_wing()
+void SimulationEngine::repair_damage()
 {
     if (std::hypot(snapshot_.state.forward_mps, snapshot_.state.lateral_mps) > 0.56) {
         throw std::invalid_argument("Réparation à l’arrêt uniquement.");
     }
-    snapshot_.damage.front_wing = 0;
+    snapshot_.damage = {};
 }
 
 void SimulationEngine::set_road(RoadReading road)

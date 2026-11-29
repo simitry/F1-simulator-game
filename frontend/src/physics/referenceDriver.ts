@@ -298,6 +298,8 @@ export class ReferenceDriver {
 
   get completedTime() { return this.lapStarted; }
 
+  setTimingStart(seconds: number) { this.lapStarted = seconds; }
+
   observeManual(state: VehicleSnapshot) {
     const pose = projectPosition(this.track, state.x, state.y, this.previousStation);
     this.observePit(state, pose.station, pose.point, pose.point, Math.hypot(state.forward, state.lateral));

@@ -128,7 +128,7 @@ public:
     void set_tyre_condition(double temperature_c, double wear);
     void set_setup(double wing, double front_bias);
     void request_power_aids(bool drs, bool boost, bool launch = false);
-    void repair_front_wing();
+    void repair_damage();
     std::array<double, 6> preview_grip(double water, double speed_mps) const;
     void step(DriverInput input);
     static void step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count);

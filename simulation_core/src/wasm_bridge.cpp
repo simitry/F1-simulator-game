@@ -10,7 +10,7 @@
 
 namespace {
 
-constexpr int abi_version = 12;
+constexpr int abi_version = 13;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
@@ -272,10 +272,10 @@ void f1_power_aids(Context* car, int drs, int boost, int launch)
     if (car) car->engine.request_power_aids(drs != 0, boost != 0, launch != 0);
 }
 
-int f1_repair_front_wing(Context* car)
+int f1_repair_damage(Context* car)
 {
     if (!car) return 0;
-    try { car->engine.repair_front_wing(); return 1; }
+    try { car->engine.repair_damage(); return 1; }
     catch (...) { return 0; }
 }
 

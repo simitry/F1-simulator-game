@@ -71,11 +71,11 @@ export function RaceRadio({ race, weather, track, playing }: { race: RaceView; w
         && other.frame.forward - entry.frame.forward > 3;
     });
     const wear = entry.frame.tyres?.wear ?? 0;
-    const strategy = entry.strategy?.choice.compound;
+    const strategy = entry.strategy?.stopReason ? entry.strategy.bestStop?.compound : undefined;
     const cues: [string, string, number, boolean][] = [
       [`penalty-${penalty?.time}-${penalty?.reason}`, `${penalty?.reason}. Pénalité de cinq secondes.`, Infinity, Boolean(penalty)],
       ['yellow', 'Drapeau jaune devant. Lève le pied.', 24, Boolean(race.yellow?.local)],
-      [`pit-${entry.stops}`, 'Rentre aux stands à cette entrée.', Infinity, entry.pit === 'Entrée prévue'],
+      [`pit-${entry.stops}`, `Rentre aux stands à cette entrée. ${entry.pitReason ?? ''}`, Infinity, entry.pit === 'Entrée prévue'],
       ['rain', 'La pluie augmente dans la prochaine portion.', 90, (nextRain ?? 0) > 0.34 && (nextRain ?? 0) - (currentRain ?? 0) > 0.12],
       ['strategy', `On recommande les pneus ${strategy !== undefined ? compounds[strategy] : ''} au prochain arrêt.`, 40,
         strategy !== undefined && !entry.pit && !race.pendingPit],

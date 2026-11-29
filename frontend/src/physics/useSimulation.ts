@@ -423,11 +423,11 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     }
   }
 
-  function prepareWeather(engine: WasmEngine, session?: RaceSession, station?: number) {
-    if (weatherSetup.mode === 'reference') return true;
+  function prepareWeather(engine: WasmEngine, session?: RaceSession, station?: number, preset = weatherSetup) {
+    if (preset.mode === 'reference') return true;
     let next: WeatherSession | undefined;
     try {
-      next = new WeatherSession(track, engine, weatherSetup);
+      next = new WeatherSession(track, engine, preset);
       if (session) session.prepareWeather(next);
       else next.prepare([engine], station === undefined ? undefined : [station]);
       setWeather(next.snapshot());
@@ -570,7 +570,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     try {
       const { RaceSession } = await import('./raceSession');
       const session = await RaceSession.create(track, raceLaps, undefined, player ? { code: player, setup: vehicleSetup } : undefined);
-      if (modelRequest.current !== request || !reset() || !prepareWeather(engine, session)) {
+      const preset = weatherSetup.mode === 'reference' ? { ...weatherSetup, mode: 'dry' as const } : weatherSetup;
+      if (modelRequest.current !== request || !reset() || !prepareWeather(engine, session, undefined, preset)) {
         session.dispose();
         return;
       }
@@ -580,7 +581,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       setSnapshot(session.focus.frame);
       setReference(session.focus.guide);
       setHistory([session.focus.frame]);
-      beginTrace({ mode: player ? 'player-race' : 'race', weather: weatherSetup, laps: raceLaps, vehicleSetup: player ? vehicleSetup : undefined }, session.focus.frame);
+      beginTrace({ mode: player ? 'player-race' : 'race', weather: preset, laps: raceLaps, vehicleSetup: player ? vehicleSetup : undefined }, session.focus.frame);
       running.current = true;
       setPlaying(true);
     } catch {

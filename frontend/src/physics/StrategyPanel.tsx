@@ -20,7 +20,7 @@ export function StrategyPanel({ race }: { race: RaceView }) {
       {decision ? (
         <>
           <p className="simulation-hint">
-            {focus?.pit ?? label(decision.choice)} · décision à {number.format(decision.time)} s
+            {focus?.pit ?? decision.stopReason ?? 'Rester en piste'} · décision à {number.format(decision.time)} s
           </p>
           <dl className="strategy-assumptions">
             <dt>Eau estimée · actuelle / prévision</dt><dd>{percent.format(decision.water)} / {percent.format(decision.forecast)}</dd>
@@ -47,7 +47,7 @@ export function StrategyPanel({ race }: { race: RaceView }) {
         <ul aria-label="Journal des stands">
           {events.map((event) => <li key={`${event.time}-${event.code}-${event.status}`} data-event={event.status}
             data-driver={event.code} data-compound={event.compound} data-time={event.time}>
-            {number.format(event.time)} s · {event.code} · {event.status} · {compounds[event.compound]}
+            {number.format(event.time)} s · {event.code} · {event.status} · {compounds[event.compound]}{event.reason && ` · ${event.reason}`}
           </li>)}
         </ul>
       </details>}
