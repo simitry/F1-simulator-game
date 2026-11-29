@@ -67,7 +67,8 @@ export class TimeTrial {
     this.station = wrap(timingOrigin(track) - trialRunup, track.length_m);
     this.previous = initial;
     const tuning = setup && (setup.wing !== 1 || setup.brakeBias !== 0.58) ? `/${setup.wing}/${setup.brakeBias}` : '';
-    this.key = `f1-trial-v1/${track.id}/${weather.mode}/${weather.compound}/${weather.seed}/${weather.rain}${tuning}`;
+    const tyres = weather.tyreSelection === 'automatic' ? 'automatic' : weather.compound;
+    this.key = `f1-trial-v1/${track.id}/${weather.mode}/${tyres}/${weather.seed}/${weather.rain}${tuning}`;
     this.best = loadLap(this.key, track.length_m);
   }
 

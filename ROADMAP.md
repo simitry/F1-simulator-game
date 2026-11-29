@@ -78,3 +78,5 @@ Le rythme de la réalisation TV maintient le même pilote au moins trois seconde
 Le réglage du peloton à vingt vise un écart réduit entre le leader et les poursuivants ainsi que des dépassements détectés dans des courses normales. Les validations comparent les écarts simulés sur les quatre tracés, les arrivées sous forte pluie et les arrêts obligatoires sur trois tours. La grille complète tient compte des chronos historiques disponibles pour les quatre pilotes à profil ONNX.
 
 La stratégie par constructeur et les courses de 1 à 20 tours prolongent la phase 17. Les critères couvrent l’échelonnement des premiers arrêts sur le sec, des choix de gommes différents sous une même averse, plusieurs arrêts par voiture, le partage du box et la priorité de la piste en sortie.
+
+Le réglage des pneus permet de choisir le composé ou de déléguer la stratégie du départ et des arrêts. La vérification pluie couvre vingt voitures en vue TV, un choix automatique adapté à la piste et une demande d’arrêt manuelle en course contre l’IA.

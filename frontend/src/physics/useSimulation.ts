@@ -618,6 +618,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
         session.dispose();
         return;
       }
+      session.setAutoStrategy(preset.tyreSelection !== 'manual');
       race.current = session;
       setMode('race');
       setRaceView(session.view());

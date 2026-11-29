@@ -1,9 +1,10 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Points, ShaderMaterial } from 'three';
 import { sprayStrength } from '../physics/wheelSpray';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
+import { roster } from '../physics/roster';
 
 export function buildWheelSpray(particlesPerCar: number, datum: number, night: boolean) {
-  const capacity = particlesPerCar * 4;
+  const capacity = particlesPerCar * roster.length;
   const positions = new Float32Array(capacity * 3);
   const appearance = new Float32Array(capacity * 2);
   const position = new BufferAttribute(positions, 3).setUsage(DynamicDrawUsage);
@@ -46,6 +47,7 @@ export function buildWheelSpray(particlesPerCar: number, datum: number, night: b
     update(frames: readonly VehicleSnapshot[]) {
       let cursor = 0;
       for (const frame of frames) {
+        if (cursor === capacity) break;
         const strength = sprayStrength(frame);
         if (strength <= 0.005) continue;
         const speed = frame.forward;

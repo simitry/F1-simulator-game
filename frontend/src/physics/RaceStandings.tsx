@@ -2,6 +2,7 @@ import type { RaceView } from './raceSession';
 import { compounds } from './weatherTypes';
 import { useState } from 'react';
 import { pitLimitKmh } from './pitLane';
+import { TyreSelectionControl } from './WeatherPanel';
 
 const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 
@@ -19,6 +20,7 @@ export function RaceStandings({ race, requestService, onLimiter, onAutoStrategy 
   const closing = focus && opponent ? focus.frame.forward - opponent.frame.forward : 0;
   const canRequest = !player?.pit && !race.pendingPit && player?.finish === undefined && !player?.retired;
   const advisedCompound = player?.strategy?.stopCompound ?? player?.strategy?.bestStop?.compound;
+  const automatic = race.autoStrategy ?? true;
   return (
     <section className="race-standings" aria-labelledby="race-heading">
       <h3 id="race-heading">{race.section ?? `Stratégie · ${race.selected}`}</h3>
@@ -30,19 +32,21 @@ export function RaceStandings({ race, requestService, onLimiter, onAutoStrategy 
       {race.yellow && <p className="race-yellow" role="status">{race.yellow.local ? 'Drapeau jaune · lève le pied' : 'Drapeau jaune signalé'} · {race.yellow.source}</p>}
       {race.start?.reaction !== undefined && <p className="simulation-hint">Réaction aux feux · {(race.start.reaction * 1000).toFixed(0)} ms</p>}
       {player && requestService && <div className="neural-controls">
-        <label className="circuit-choice">Pneus au prochain arrêt
-          <select value={compound} onChange={(event) => setCompound(Number(event.target.value))}>
-            {compounds.map((label, index) => <option key={label} value={index}>{label}</option>)}
-          </select>
-        </label>
-        <label><input type="checkbox" checked={repair} onChange={(event) => setRepair(event.target.checked)} /> Réparer les dégâts</label>
-        <button type="button" disabled={!canRequest}
-          onClick={() => requestService(compound, repair)}>{race.pendingPit ? 'Arrêt demandé' : player.pit ?? 'Demander un arrêt'}</button>
-        {advisedCompound !== undefined && <button type="button" disabled={!canRequest}
-          onClick={() => requestService(advisedCompound, repair)}>
-          Demander {compounds[advisedCompound]}</button>}
-        <label><input type="checkbox" checked={race.autoStrategy ?? false}
-          onChange={(event) => onAutoStrategy?.(event.target.checked)} /> Arrêts automatiques selon la stratégie</label>
+        <TyreSelectionControl label="Stratégie de ma voiture" value={automatic ? 'automatic' : 'manual'}
+          disabled={player.finish !== undefined || player.retired} onChange={(value) => onAutoStrategy?.(value === 'automatic')} />
+        {automatic ? <p className="simulation-hint">La simulation choisit les pneus et programme tes arrêts.</p> : <>
+          <label className="circuit-choice">Pneus au prochain arrêt
+            <select value={compound} onChange={(event) => setCompound(Number(event.target.value))}>
+              {compounds.map((label, index) => <option key={label} value={index}>{label}</option>)}
+            </select>
+          </label>
+          <label><input type="checkbox" checked={repair} onChange={(event) => setRepair(event.target.checked)} /> Réparer les dégâts</label>
+          <button type="button" disabled={!canRequest}
+            onClick={() => requestService(compound, repair)}>{race.pendingPit ? 'Arrêt demandé' : player.pit ?? 'Demander un arrêt'}</button>
+          {advisedCompound !== undefined && advisedCompound !== compound && <button type="button" disabled={!canRequest}
+            onClick={() => requestService(advisedCompound, repair)}>
+            Demander {compounds[advisedCompound]}</button>}
+        </>}
         <button type="button" aria-pressed={race.pitLimiter ?? true} onClick={() => onLimiter?.(!race.pitLimiter)}>
           Limiteur des stands · {race.pitLimiter ? 'actif' : 'désactivé'}</button>
         <p className="simulation-hint">{pitLimitKmh} km/h dans la voie des stands · P pour basculer le limiteur.</p>

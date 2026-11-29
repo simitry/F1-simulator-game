@@ -9,8 +9,11 @@ import { buildTerrain } from './terrain';
 import { buildScenery } from './scenery';
 import { roadHeight } from '../physics/roadProfile';
 import { pointAt } from '../physics/referenceDriver';
+import { roster } from '../physics/roster';
+import type { VehicleSnapshot } from '../physics/wasmTypes';
 import { trackSurroundings } from '../trackSurroundings';
 import { buildFloodlightMap } from './floodlightMap';
+import { buildWheelSpray } from './wheelSprayScene';
 
 test('construit les surfaces 3D depuis les mêmes bords sur les quatre tracés', async () => {
   for (const id of Object.keys(circuitNames) as CircuitId[]) {
@@ -75,6 +78,23 @@ test('garde le même angle TV deux secondes pour la voiture suivie', async () =>
   otherCar.position.set(startX, 0, -startY);
   camera.follow('tv', otherCar, 181);
   expect(camera.camera.position.toArray()).toEqual(firstAngle.toArray());
+});
+
+test('rend les projections d’eau de toute la grille à vingt voitures', () => {
+  const particlesPerCar = 48;
+  const spray = buildWheelSpray(particlesPerCar, 0, false);
+  const grid = roster.map((_, index) => ({
+    x: index * 12, y: 0, time: 8, forward: 42, heading: 0, yawRate: 0, frontAxle: 1.8, rearAxle: 1.8,
+    tyres: { water: 0.64, compound: 3 },
+  } as VehicleSnapshot));
+  try {
+    expect(spray.update(grid)).toBe(roster.length * particlesPerCar);
+    expect(spray.points.geometry.drawRange.count).toBe(roster.length * particlesPerCar);
+    expect(spray.update([])).toBe(0);
+    expect(spray.points.visible).toBe(false);
+  } finally {
+    spray.dispose();
+  }
 });
 
 test('reprend le profil de Spa sur l’asphalte et utilise l’altitude du moteur pour la monoplace', async () => {

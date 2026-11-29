@@ -440,3 +440,11 @@ Deux variantes d’entraînement ont surpondéré la vitesse et testé une archi
 - `node .tool-tmp/team_races_debug.mjs .tool-tmp/team_long.json` vérifie une arrivée des vingt voitures sur vingt tours secs à Silverstone. Chaque pilote passe cinq ou six fois aux stands avec le modèle d’usure actuel. Des contacts répétés subsistent dans le trafic de sortie.
 - `npm.cmd --prefix frontend test` valide 28 tests. `npm.cmd --prefix frontend run build` actualise [le simulateur local](http://127.0.0.1:4173/f1-sim/) et l’archive de la phase 17. Vite signale la taille du bloc 3D.
 - `node .tool-tmp/team_ui.mjs` vérifie dans Chrome les vingt choix de durée, le démarrage d’une course à vingt voitures sur vingt tours et l’affichage de la comparaison stratégique dans **Diagnostic**.
+
+## Stabilité de la pluie et gestion des pneus
+
+- `node .tool-tmp/rain_crash_ui.mjs` reproduit le plantage en caméra TV avec vingt voitures sur piste humide. `wheelSprayScene.ts` dimensionne les tampons de projections pour la grille entière. Le test de rendu vérifie les vingt voitures et le retour à une scène sans projections.
+- **Météo et pneus** propose **Stratégie automatique** par défaut et **Choisir mes pneus**. `WeatherSession` sélectionne automatiquement le train à partir de l’eau et de la pluie simulées dans la zone de départ. La course contre l’IA propose de changer de mode en cours de session. En manuel, le joueur demande l’arrêt et choisit le composé. La règle d’un arrêt à partir de trois tours s’applique toujours au classement.
+- `node .tool-tmp/rain_tyres_ui.mjs` teste la piste humide, la pluie personnalisée, la pluie évolutive et la météo historique en caméra TV avec vingt voitures sur la version statique. Les deux averses affichent 960 particules de projection en qualité basse. Chrome relève zéro erreur et valide le départ en pneus durs en mode manuel ainsi que le retour au mode automatique.
+- `node .tool-tmp/tyre_pit_modes.mjs` valide la pose des intermédiaires demandés manuellement sur un train usé et l’arrêt automatique qui choisit les Medium dans les mêmes conditions sèches. Le choix manuel reste disponible au tour de l’arrêt obligatoire.
+- `npm.cmd --prefix frontend test` valide 30 tests. `npm.cmd --prefix frontend run build` actualise [le simulateur local](http://127.0.0.1:4173/f1-sim/) et l’archive statique. Vite signale la taille du bloc 3D.

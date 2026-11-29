@@ -215,7 +215,10 @@ export class RaceSession {
 
   setPitLimiter(on: boolean) { this.pitLimiter = on; }
 
-  setAutoStrategy(on: boolean) { this.autoStrategy = on; }
+  setAutoStrategy(on: boolean) {
+    this.autoStrategy = on;
+    if (on) this.pending = undefined;
+  }
 
   requestService(compound: number, repair: boolean) {
     const index = this.grid.findIndex(({ code }) => code === this.player?.code);
@@ -342,7 +345,7 @@ export class RaceSession {
       const quotaDue = required && entryLap >= (decision.team?.firstStopLap ?? this.laps - 1);
       const need = pitNeed(decision, tyres.compound, damage, afterEntry, quotaDue);
       this.choices[i] = { ...decision, stopReason: need?.reason, stopCompound: need?.compound };
-      if (!need || nextEntry >= 185 || nextEntry <= 10 || (human && (this.pending || (!this.autoStrategy && !deadline)))) continue;
+      if (!need || nextEntry >= 185 || nextEntry <= 10 || (human && (this.pending || !this.autoStrategy))) continue;
       const canWait = !deadline && afterEntry > 1.15 && damage < 0.24 && tyres.wear < 0.70
         && (need.reason !== 'Changement de météo' || (decision.forecast < 0.65 && tyres.grip > 0.62));
       if (boxDelay <= 1.3 || !canWait) {
@@ -489,7 +492,9 @@ export class RaceSession {
         const entry = this.distanceToEntry(i);
         const location = this.pit.capture(frame);
         if (location) {
-          const compound = this.pending?.compound ?? frame.tyres?.compound ?? 1;
+          const strategy = this.choices[i];
+          const recommended = this.autoStrategy ? strategy?.stopCompound ?? strategy?.bestStop?.compound : undefined;
+          const compound = this.pending?.compound ?? recommended ?? frame.tyres?.compound ?? 1;
           const repair = this.pending?.repair ?? true;
           this.scheduleStop(i, compound, repair);
           const visit = this.visits[i]!;

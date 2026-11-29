@@ -1,9 +1,9 @@
 import type { CircuitTrack } from '../circuitMap';
-import { clamp, projectPosition, racingLine } from './referenceDriver';
+import { clamp, projectPosition, racingLine, timingOrigin } from './referenceDriver';
 import type { WasmEngine, WasmWeather } from './wasmEngine';
 import type { VehicleSnapshot } from './wasmTypes';
 import archive from './weather-history.json';
-import { weatherModes, type WeatherSetup } from './weatherTypes';
+import { startingCompound, weatherModes, type WeatherSetup } from './weatherTypes';
 import type { SandboxSetup } from './sandboxConfig';
 
 const history = archive.circuits as Record<string, { records: number[][] }>;
@@ -11,12 +11,10 @@ const history = archive.circuits as Record<string, { records: number[][] }>;
 export class WeatherSession {
   private readonly model: WasmWeather;
   private readonly track: CircuitTrack;
-  private readonly compound: number;
   private readonly stations = new WeakMap<WasmEngine, number>();
 
-  constructor(track: CircuitTrack, car: WasmEngine, setup: WeatherSetup, private readonly experiment?: SandboxSetup) {
+  constructor(track: CircuitTrack, car: WasmEngine, private readonly setup: WeatherSetup, private readonly experiment?: SandboxSetup) {
     this.track = track;
-    this.compound = setup.compound;
     this.model = car.createWeather(Math.ceil(track.length_m / 220), weatherModes[setup.mode].value, setup.seed, setup.rain);
     try {
       if (experiment) this.model.prepareExperiment(experiment.humidity / 100, experiment.rain / 100, experiment.delay);
@@ -32,13 +30,14 @@ export class WeatherSession {
   }
 
   prepare(cars: readonly WasmEngine[], starts?: number[]) {
+    const initial = this.setup.tyreSelection === 'automatic' ? this.model.snapshot() : undefined;
     cars.forEach((car, index) => {
-      car.setTyres(this.compound);
-      const station = starts?.[index] ?? this.experiment?.station;
-      if (station !== undefined) {
-        this.stations.set(car, station);
-        car.setWeather(this.model, this.zone(station));
-      }
+      const station = starts?.[index] ?? this.experiment?.station ?? timingOrigin(this.track);
+      const zone = this.zone(station);
+      const surface = initial?.zones[zone];
+      car.setTyres(surface ? startingCompound(surface.water, surface.rain) : this.setup.compound);
+      this.stations.set(car, station);
+      car.setWeather(this.model, zone);
       if (this.experiment) {
         car.setTyreCondition(this.experiment.temperature, this.experiment.wear / 100);
       }

@@ -1,4 +1,4 @@
-import { compounds, weatherModes, type TyreSnapshot, type WeatherSetup, type WeatherSnapshot } from './weatherTypes';
+import { compounds, weatherModes, type TyreSelection, type TyreSnapshot, type WeatherSetup, type WeatherSnapshot } from './weatherTypes';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const percent = (value: number) => `${number.format(value * 100)} %`;
@@ -11,6 +11,17 @@ export function weatherLabel(weather: WeatherSnapshot) {
   return weather.humidity >= 0.70 ? 'Nuageux' : 'Sec';
 }
 
+export function TyreSelectionControl({ label, value, onChange, disabled }: {
+  label: string; value: TyreSelection; onChange: (value: TyreSelection) => void; disabled?: boolean;
+}) {
+  return <label className="circuit-choice">{label}
+    <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as TyreSelection)}>
+      <option value="automatic">Stratégie automatique</option>
+      <option value="manual">Choisir mes pneus</option>
+    </select>
+  </label>;
+}
+
 export function WeatherControls({ setup, onChange, locked, weather, tyres }: {
   setup: WeatherSetup;
   onChange: (setup: WeatherSetup) => void;
@@ -18,6 +29,7 @@ export function WeatherControls({ setup, onChange, locked, weather, tyres }: {
   weather?: WeatherSnapshot;
   tyres?: TyreSnapshot;
 }) {
+  const tyreSelection = setup.tyreSelection ?? 'manual';
   return (
     <details className="weather-controls control-drawer">
       <summary>Météo et pneus</summary>
@@ -28,12 +40,14 @@ export function WeatherControls({ setup, onChange, locked, weather, tyres }: {
             {Object.entries(weatherModes).map(([key, mode]) => <option key={key} value={key}>{mode.label}</option>)}
           </select>
         </label>
-        <label className="circuit-choice">Composé au départ
-          <select disabled={locked || setup.mode === 'reference'} value={setup.compound}
+        <TyreSelectionControl label="Gestion des pneus" value={tyreSelection} disabled={locked}
+          onChange={(tyreSelection) => onChange({ ...setup, tyreSelection })} />
+        {tyreSelection === 'manual' && <label className="circuit-choice">Composé au départ
+          <select disabled={locked} value={setup.compound}
             onChange={(event) => onChange({ ...setup, compound: Number(event.target.value) })}>
             {compounds.map((name, i) => <option key={name} value={i}>{name}</option>)}
           </select>
-        </label>
+        </label>}
         {setup.mode === 'dynamic' && (
           <label className="circuit-choice">Graine
             <input type="number" min={0} max={4294967295} disabled={locked} value={setup.seed}
@@ -50,7 +64,7 @@ export function WeatherControls({ setup, onChange, locked, weather, tyres }: {
       {setup.mode === 'historical' && (
         <p className="simulation-hint">OpenF1 2024 · températures et pluie relevées, intensité estimée.</p>
       )}
-      {setup.mode === 'reference' && <p className="simulation-hint">En course, ce réglage utilise des pneus et une météo sèche simulée.</p>}
+      {setup.mode === 'reference' && <p className="simulation-hint">En course, ce réglage utilise une météo sèche simulée.</p>}
       {weather && <p className="simulation-hint">{weatherLabel(weather)} · eau moyenne {percent(weather.water)}</p>}
       {tyres && <p className="simulation-hint">{compounds[tyres.compound]} · {number.format(tyres.temperature)} °C · usure {percent(tyres.wear)}</p>}
       <p className="simulation-hint">Réglages appliqués au prochain départ.</p>
