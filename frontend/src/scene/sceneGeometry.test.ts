@@ -1,4 +1,4 @@
-import { Mesh, Vector3 } from 'three';
+import { Mesh, Object3D, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { circuitNames, loadCircuit, type CircuitId } from '../circuits';
 import { CameraManager } from './CameraManager';
@@ -8,6 +8,7 @@ import { buildTrackMeshes } from './trackMeshes';
 import { buildTerrain } from './terrain';
 import { buildScenery } from './scenery';
 import { roadHeight } from '../physics/roadProfile';
+import { pointAt } from '../physics/referenceDriver';
 import { trackSurroundings } from '../trackSurroundings';
 import { buildFloodlightMap } from './floodlightMap';
 
@@ -47,13 +48,33 @@ test('convertit le cap du moteur en orientation 3D sans modifier la pose lors du
   expect(car.wheels.filter((wheel) => wheel.front).every((wheel) => wheel.pivot.rotation.y === snapshot.steering)).toBe(true);
   const views: SceneCamera[] = ['cockpit', 'chase', 'aerial'];
   const positions = views.map((view) => {
-    camera.follow(view, car.root);
+    camera.follow(view, car.root, 0);
     expect(car.root.position.toArray()).toEqual([27, 0, -51]);
     expect(car.root.rotation.y).toEqual(snapshot.heading);
     return camera.camera.position.clone();
   });
   expect(positions[0].distanceTo(positions[1])).toBeGreaterThan(4);
   expect(positions[2].y).toBeGreaterThan(50);
+});
+
+test('garde le même angle TV deux secondes pour la voiture suivie', async () => {
+  const track = await loadCircuit('monza');
+  const camera = new CameraManager(track);
+  const car = new Object3D();
+  const [startX, startY] = pointAt(track, 0);
+  car.position.set(startX, 0, -startY);
+  camera.follow('tv', car, 60);
+  const firstAngle = camera.camera.position.clone();
+  const [nextX, nextY] = pointAt(track, 185);
+  car.position.set(nextX, 0, -nextY);
+  camera.follow('tv', car, 179);
+  expect(camera.camera.position.toArray()).toEqual(firstAngle.toArray());
+  camera.follow('tv', car, 180);
+  expect(camera.camera.position.distanceTo(firstAngle)).toBeGreaterThan(100);
+  const otherCar = new Object3D();
+  otherCar.position.set(startX, 0, -startY);
+  camera.follow('tv', otherCar, 181);
+  expect(camera.camera.position.toArray()).toEqual(firstAngle.toArray());
 });
 
 test('reprend le profil de Spa sur l’asphalte et utilise l’altitude du moteur pour la monoplace', async () => {

@@ -249,7 +249,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       if (atBox) {
         const garage = pitLaneFor(track).garages.find(({ team }) => team === driverProfile(service.code).team);
         camera.followPit(subject.root, garage?.side ?? 1);
-      } else camera.follow(mode, subject.root, paired);
+      } else camera.follow(mode, subject.root, snapshot.tick, paired);
       sky.dome.position.copy(camera.camera.position);
       const intensity = weather?.rain ?? 0;
       const localWater = snapshot.tyres?.water ?? 0;

@@ -73,4 +73,6 @@ Le HUD partage un seul affichage de vitesse entre la carte et les caméras 3D. L
 
 La caméra TV de la course autonome à vingt couvre le peloton, privilégie les dépassements et cadre les duels serrés. Les critères couvrent la rotation des pilotes, la lecture des événements simulés, le verrouillage manuel depuis le classement et la reprise de la réalisation automatique.
 
+Le rythme de la réalisation TV maintient le même pilote au moins trois secondes simulées entre les changements automatiques en course. Pour un même pilote, l’angle de piste reste en place au moins deux secondes simulées.
+
 Le réglage du peloton à vingt vise un écart réduit entre le leader et les poursuivants ainsi que des dépassements détectés dans des courses normales. Les validations comparent les écarts simulés sur les quatre tracés, les arrivées sous forte pluie et les arrêts obligatoires sur trois tours. La grille complète tient compte des chronos historiques disponibles pour les quatre pilotes à profil ONNX.

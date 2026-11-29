@@ -9,10 +9,10 @@ export type TvShot = {
 
 export type RaceMoment = TvShot & { kind: 'overtake' | 'incident'; tick: number };
 
-const MIN_SHOT_TICKS = 96;
-const ROTATION_TICKS = 174;
-const HIGHLIGHT_TICKS = 210;
-const FRESH_MOMENT_TICKS = 240;
+const MIN_SHOT_TICKS = 180;
+const ROTATION_TICKS = 270;
+const HIGHLIGHT_TICKS = 330;
+const FRESH_MOMENT_TICKS = 300;
 
 const onTrack = (entry: RaceEntry) => !entry.pit || entry.pit === 'Entrée prévue';
 const separation = (a: RaceEntry, b: RaceEntry) => Math.hypot(a.frame.x - b.frame.x, a.frame.y - b.frame.y);
