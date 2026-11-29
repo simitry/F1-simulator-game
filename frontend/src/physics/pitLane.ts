@@ -70,6 +70,7 @@ export class PitLane {
   readonly entry: number;
   readonly exit: number;
   readonly pitLoss: number;
+  readonly mergePriority?: { hold: number; station: number };
   private readonly distances: number[];
   private readonly limits: number[];
   private readonly openLimits: number[];
@@ -111,6 +112,11 @@ export class PitLane {
     const startLine = (track.start_line ?? track.control_line).s_m;
     this.timingStation = this.entryStation + wrap(startLine - this.entryStation, track.length_m);
     this.timingDistance = project(this.points, this.distances, pointAt(track, startLine)).along;
+    // À Monza, le couloir converge avec la trajectoire avant son extrémité cartographiée.
+    if (track.id === 'monza') {
+      const merge = this.pose(this.laneEnd - 34);
+      this.mergePriority = { hold: this.laneEnd - 82, station: project(main.centerline, main.stations_m, [merge.x, merge.y]).along };
+    }
     this.pitLoss = 2.8 + Math.max(8, (this.laneEnd - this.laneStart) / 18 - (this.exitStation - this.entryStation) / 33);
     const curvatureLimits = this.points.map((point, i) => {
       const distance = this.distances[i];
@@ -176,6 +182,10 @@ export class PitLane {
   }
 
   inSpeedZone(along: number) { return along >= this.laneStart && along <= this.laneEnd; }
+
+  sharesTrack(along: number) {
+    return along < this.laneStart + 32 || along > this.laneEnd - (this.mergePriority ? 58 : 24);
+  }
 
   capture(frame: VehicleSnapshot) {
     if ((frame.terrain?.outside ?? 0) < 0.50) return;

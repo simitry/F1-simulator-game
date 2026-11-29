@@ -8,7 +8,7 @@ import type { SandboxSetup } from './sandboxConfig';
 import type { WeatherSetup, WeatherSnapshot } from './weatherTypes';
 
 export type VehicleId = RaceCode | 'solo' | 'obstacle';
-export type RunSetup = { mode: string; weather?: WeatherSetup; scenario?: SandboxSetup; laps?: number; vehicleSetup?: VehicleSetup };
+export type RunSetup = { mode: string; weather?: WeatherSetup; scenario?: SandboxSetup; laps?: number; strategySeed?: number; vehicleSetup?: VehicleSetup };
 
 export const columns = ['tick', 'time_s', 'station_estimated_m', 'east_m', 'north_m', 'speed_mps', 'throttle_fraction', 'brake_fraction',
   'steering_rad', 'rpm_estimated', 'gear_estimated', 'acceleration_x_mps2', 'acceleration_y_mps2', 'force_x_n', 'force_y_n',

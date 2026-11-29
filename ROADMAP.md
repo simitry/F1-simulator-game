@@ -76,3 +76,5 @@ La caméra TV de la course autonome à vingt couvre le peloton, privilégie les 
 Le rythme de la réalisation TV maintient le même pilote au moins trois secondes simulées entre les changements automatiques en course. Pour un même pilote, l’angle de piste reste en place au moins deux secondes simulées.
 
 Le réglage du peloton à vingt vise un écart réduit entre le leader et les poursuivants ainsi que des dépassements détectés dans des courses normales. Les validations comparent les écarts simulés sur les quatre tracés, les arrivées sous forte pluie et les arrêts obligatoires sur trois tours. La grille complète tient compte des chronos historiques disponibles pour les quatre pilotes à profil ONNX.
+
+La stratégie par constructeur et les courses de 1 à 20 tours prolongent la phase 17. Les critères couvrent l’échelonnement des premiers arrêts sur le sec, des choix de gommes différents sous une même averse, plusieurs arrêts par voiture, le partage du box et la priorité de la piste en sortie.

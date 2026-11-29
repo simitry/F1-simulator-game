@@ -18,7 +18,7 @@ export function RaceStandings({ race, requestService, onLimiter, onAutoStrategy 
   const opponent = race.entries.find((entry) => entry.code === aheadCode);
   const closing = focus && opponent ? focus.frame.forward - opponent.frame.forward : 0;
   const canRequest = !player?.pit && !race.pendingPit && player?.finish === undefined && !player?.retired;
-  const advisedCompound = player?.strategy?.bestStop?.compound;
+  const advisedCompound = player?.strategy?.stopCompound ?? player?.strategy?.bestStop?.compound;
   return (
     <section className="race-standings" aria-labelledby="race-heading">
       <h3 id="race-heading">{race.section ?? `Stratégie · ${race.selected}`}</h3>

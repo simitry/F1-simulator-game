@@ -610,7 +610,9 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     setModelError(undefined);
     try {
       const { RaceSession } = await import('./raceSession');
-      const session = await RaceSession.create(track, raceLaps, undefined, player ? { code: player, setup: vehicleSetup } : undefined, completeGrid);
+      const strategySeed = Math.floor(Math.random() * 2 ** 32);
+      const session = await RaceSession.create(track, raceLaps, undefined,
+        player ? { code: player, setup: vehicleSetup } : undefined, completeGrid, strategySeed);
       const preset = weatherSetup.mode === 'reference' ? { ...weatherSetup, mode: 'dry' as const } : weatherSetup;
       if (modelRequest.current !== request || !reset() || !prepareWeather(engine, session, undefined, preset)) {
         session.dispose();
@@ -622,7 +624,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       setSnapshot(session.focus.frame);
       setReference(session.focus.guide);
       setHistory([session.focus.frame]);
-      beginTrace({ mode: player ? 'player-race' : 'race', weather: preset, laps: raceLaps, vehicleSetup: player ? vehicleSetup : undefined }, session.focus.frame);
+      beginTrace({ mode: player ? 'player-race' : 'race', weather: preset, laps: raceLaps, strategySeed,
+        vehicleSetup: player ? vehicleSetup : undefined }, session.focus.frame);
       running.current = true;
       setPlaying(true);
     } catch {

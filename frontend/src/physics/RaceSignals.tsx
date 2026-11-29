@@ -74,7 +74,7 @@ export function RaceRadio({ race, weather, track, playing }: { race: RaceView; w
         && other.frame.forward - entry.frame.forward > 3;
     });
     const wear = entry.frame.tyres?.wear ?? 0;
-    const strategy = entry.strategy?.stopReason ? entry.strategy.bestStop?.compound : undefined;
+    const strategy = entry.strategy?.stopCompound;
     const cues: [string, string, number, boolean][] = [
       [`penalty-${penalty?.time}-${penalty?.reason}`, `${penalty?.reason}. Pénalité de cinq secondes.`, Infinity, Boolean(penalty)],
       ['yellow', 'Drapeau jaune devant. Lève le pied.', 24, Boolean(race.yellow?.local)],

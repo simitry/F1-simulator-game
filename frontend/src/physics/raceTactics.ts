@@ -23,7 +23,7 @@ export function fullGrid(qualifyingTime?: (code: (typeof raceGrid)[number]['code
 export type RaceAction = 'Libre' | 'Suit' | 'Dépasse' | 'Défend';
 type PassPlan = { opponent: number; side: number; until: number; yielding?: boolean };
 export type DriverTarget = DriveOptions & { action: RaceAction; side: number; pass?: PassPlan; retryAt?: number; drs?: boolean; boost?: boolean };
-export type RaceObservation = { frame: VehicleSnapshot; guide: ReferenceTelemetry; inPit?: boolean; canPass?: boolean };
+export type RaceObservation = { frame: VehicleSnapshot; guide: ReferenceTelemetry; inPit?: boolean; pitTransition?: boolean; canPass?: boolean };
 
 export function gridLane(track: CircuitTrack) {
   return Math.min(1.83, (track.geometry.width_m / 2 - 2.5) * 0.68);
@@ -64,12 +64,15 @@ function fullGridTargets(track: CircuitTrack, cars: RaceObservation[], old: Driv
     const aheadPose = pointAt(track, station + 22), next = pointAt(track, station + 44), here = pointAt(track, station);
     const bend = Math.abs((aheadPose[0] - here[0]) * (next[1] - aheadPose[1]) - (aheadPose[1] - here[1]) * (next[0] - aheadPose[0])) > 46;
     const singleLine = water > 0.70 || (bend && water > 0.55);
-    const nearby = cars.flatMap(({ frame: other, guide: route, inPit: otherInPit }, id) => {
-      if (id === index || inPit || otherInPit || (other.x - frame.x) ** 2 + (other.y - frame.y) ** 2 > 140 ** 2) return [];
+    const nearby = cars.flatMap(({ frame: other, guide: route, inPit: otherInPit, pitTransition }, id) => {
+      const dx = other.x - frame.x, dy = other.y - frame.y;
+      if (id === index || inPit || otherInPit || dx * dx + dy * dy > 140 ** 2) return [];
       const distance = wrap((route.raceDistance ?? grid[id].distance) - progress + track.length_m / 2, track.length_m) - track.length_m / 2;
       if (Math.abs(distance) > 125) return [];
       const front = Math.max(0, other.forward);
-      return [{ id, distance, front, offset: route.lateralError,
+      const beside = -dx * Math.sin(frame.heading) + dy * Math.cos(frame.heading);
+      const offset = pitTransition && Math.abs(distance) < 55 ? guide.lateralError + beside : route.lateralError;
+      return [{ id, distance, front, offset, pitTransition,
         braking: Math.min(0, other.accelerationX) }];
     });
     const closest = nearby.filter(({ distance }) => distance > 0).sort((a, b) => a.distance - b.distance);
@@ -93,6 +96,7 @@ function fullGridTargets(track: CircuitTrack, cars: RaceObservation[], old: Driv
 
     if (canPass && !pass && frame.tick >= (retryAt ?? 0) && potentiallyDry && progress > 155 && speed > 26 && !brakingZone
       && !nearby.some(({ id, distance }) => Math.abs(distance) < 62 && occupiedPassingZones.has(id))
+      && !closest.some(({ distance, pitTransition }) => pitTransition && distance < 85)
       && Math.abs(guide.headingError) < 0.13 && (frame.terrain?.outside ?? 0) < 0.2) {
       const leader = closest.find((other) => Math.abs(other.offset - guide.lateralError) < 2.65);
       const reach = clamp(speed * 2.5 + 26, 100, 245);
@@ -117,7 +121,8 @@ function fullGridTargets(track: CircuitTrack, cars: RaceObservation[], old: Driv
 
     const wanted = pass ? pass.side * passOffset : 0;
     const lane = current.lane + clamp(wanted - current.lane, water > 0.4 ? -0.11 : -0.16, water > 0.4 ? 0.11 : 0.16);
-    const follow = closest.find((other) => (!pass && (brakingZone || !potentiallyDry)) || Math.abs(other.offset - guide.lateralError) < 2.78
+    const follow = closest.find((other) => (!pass && !other.pitTransition && (brakingZone || !potentiallyDry))
+      || Math.abs(other.offset - guide.lateralError) < (other.pitTransition ? 4.0 : 2.78)
       || (!pass && Math.abs(lane) < 0.35 && Math.abs(other.offset - line.offset(station + other.distance)) < 2.25));
     const brakingForJeddah = track.id === 'jeddah' && grip < 0.81 && station > 2860 && station < 3230;
     let limit = brakingForJeddah ? Math.sqrt(21.5 ** 2 + 13 * Math.max(0, 3020 - station)) : Infinity;
@@ -126,10 +131,10 @@ function fullGridTargets(track: CircuitTrack, cars: RaceObservation[], old: Driv
     }
     let trafficLimit = Infinity;
     if (follow) {
-      const headway = lowGrip || water > 0.30 ? 0.79 : brakingZone ? 0.42 : frame.time < 16 ? 0.37 : 0.17;
+      const headway = lowGrip || water > 0.30 ? 0.79 : follow.pitTransition ? 0.69 : brakingZone ? 0.42 : frame.time < 16 ? 0.37 : 0.17;
       const closing = Math.max(0, speed - follow.front);
       const waterGap = (lowGrip ? 18 : 10) * water * clamp(speed / 18, 0, 1);
-      const gap = 7.5 + waterGap + headway * speed + (brakingZone ? 0.35 * closing : 0);
+      const gap = 7.5 + waterGap + headway * speed + (brakingZone || follow.pitTransition ? 0.35 * closing : 0);
       trafficLimit = Math.max(0, follow.front + 0.36 * follow.braking + (follow.distance - gap) * 0.62);
     }
     if (pass?.yielding && opponent && opponent.distance > -8) {

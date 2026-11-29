@@ -5,6 +5,7 @@ import { fullGrid, gridLane, raceGrid, raceTargets, type DriverTarget, type Grid
 import { clamp, DEFAULT_DECISION_TICKS, gridPose, ReferenceDriver, wrap, type ReferenceTelemetry } from './referenceDriver';
 import { pitLaneFor, pitLimitKmh, pitLimitMps, type PitLane } from './pitLane';
 import { pitNeed, StrategyAgent, type PitReason, type StrategyDecision } from './strategyAgent';
+import { teamStrategy } from './teamStrategy';
 import { WasmEngine } from './wasmEngine';
 import type { DriverInput, VehicleSetup, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSession } from './weatherSession';
@@ -25,6 +26,8 @@ interface PitVisit {
   started: number;
   lastMoving: number;
   reason: PitReason;
+  entryLap: number;
+  doubleStack?: boolean;
   forcedLimiter?: boolean;
   wing?: boolean;
 }
@@ -35,6 +38,8 @@ export interface PitEvent {
   status: PitStatus | 'Piste rejointe';
   compound: number;
   reason?: PitReason;
+  lap: number;
+  doubleStack?: boolean;
 }
 
 export interface RaceEntry {
@@ -108,6 +113,7 @@ export class RaceSession {
   private readonly retirements = new Set<number>();
   private readonly disqualifications = new Set<number>();
   private readonly agents: StrategyAgent[];
+  private readonly teammates: number[];
   private readonly choices: (StrategyDecision | undefined)[];
   private readonly visits: (PitVisit | undefined)[];
   private readonly stops: number[];
@@ -134,7 +140,8 @@ export class RaceSession {
   private autoStrategy = true;
 
   private constructor(track: CircuitTrack, cars: WasmEngine[], drivers: ReferenceDriver[], private readonly laps: number,
-    private readonly grid: readonly GridEntry[], private readonly setup?: SandboxSetup, private readonly player?: Player) {
+    private readonly grid: readonly GridEntry[], strategySeed: number, private readonly setup?: SandboxSetup,
+    private readonly player?: Player) {
     this.track = track;
     this.cars = cars;
     this.drivers = drivers;
@@ -153,7 +160,10 @@ export class RaceSession {
     this.speeding = grid.map(() => ({ ticks: 0, penalized: false }));
     this.targets = grid.map(({ side, pace }) => ({ side, pace, lane: side * gridLane(track), limit: Infinity, action: 'Libre' }));
     this.finishes = grid.map(() => undefined);
-    this.agents = grid.map(() => new StrategyAgent());
+    const teams = grid.map(({ code }) => driverProfile(code).team);
+    this.teammates = teams.map((team, index) => teams.findIndex((other, i) => i !== index && other === team));
+    this.agents = grid.map(({ code }, index) => new StrategyAgent(setup ? undefined
+      : teamStrategy(code, laps, strategySeed, grid[this.teammates[index]]?.code)));
     this.choices = grid.map(() => undefined);
     this.visits = grid.map(() => undefined);
     this.stops = grid.map(() => 0);
@@ -161,7 +171,7 @@ export class RaceSession {
     if (player) this.select(player.code);
   }
 
-  static async create(track: CircuitTrack, laps: number, setup?: SandboxSetup, player?: Player, completeGrid = false) {
+  static async create(track: CircuitTrack, laps: number, setup?: SandboxSetup, player?: Player, completeGrid = false, strategySeed = 2024) {
     const { loadNeuralRoute } = await import('./neuralInference');
     const history = completeGrid ? await import('./qualifyingGhost') : undefined;
     const cars: WasmEngine[] = [];
@@ -181,7 +191,7 @@ export class RaceSession {
         if (player?.code === driver.code) cars.at(-1)!.setSetup(player.setup);
         drivers.push(new ReferenceDriver(track, model, distance, setup ? 60 / setup.decisionHz : DEFAULT_DECISION_TICKS));
       }
-      return new RaceSession(track, cars, drivers, laps, grid, setup, player);
+      return new RaceSession(track, cars, drivers, laps, grid, strategySeed, setup, player);
     } catch (error) {
       cars.forEach((car) => car.dispose());
       throw error;
@@ -240,17 +250,19 @@ export class RaceSession {
   }
 
   private log(index: number, status: PitEvent['status'], compound: number) {
+    const visit = this.visits[index];
     this.events = [...this.events.slice(-39), { time: this.frames[index].time, code: this.grid[index].code,
-      status, compound, reason: this.visits[index]?.reason }];
+      status, compound, reason: visit?.reason, lap: visit?.entryLap ?? this.drivers[index].telemetry.laps + 1, doubleStack: visit?.doubleStack }];
   }
 
   private distanceToEntry(index: number) {
     return wrap(this.pit.entry - this.drivers[index].telemetry.station, this.track.length_m);
   }
 
-  private scheduleStop(index: number, compound: number, repair = false, reason: PitReason = 'Arrêt demandé') {
+  private scheduleStop(index: number, compound: number, repair = false, reason: PitReason = 'Arrêt demandé', doubleStack = false) {
     const time = this.frames[index].time;
-    this.visits[index] = { compound, repair, status: 'Entrée prévue', along: 0, started: time, lastMoving: time, reason };
+    const entryLap = this.drivers[index].telemetry.laps + 1;
+    this.visits[index] = { compound, repair, status: 'Entrée prévue', along: 0, started: time, lastMoving: time, reason, entryLap, doubleStack };
     this.log(index, 'Entrée prévue', compound);
   }
 
@@ -300,33 +312,69 @@ export class RaceSession {
 
   private updateStrategy(weather: WeatherSession) {
     const forecast = weather.snapshot();
-    for (const [i, frame] of this.frames.entries()) {
+    const ordered = this.frames.map((frame, index) => {
+      const entry = this.distanceToEntry(index);
+      const eta = entry / clamp(frame.forward, 16, 60);
+      return { frame, index, entry, eta };
+    }).sort((a, b) => a.eta - b.eta);
+    for (const { frame, index: i, entry: nextEntry, eta } of ordered) {
       const tyres = frame.tyres;
       if (!tyres || this.visits[i] || this.finishes[i] !== undefined || this.retirements.has(i)) continue;
       const human = this.grid[i].code === this.player?.code;
       const distance = this.distance(i);
-      const nextEntry = this.distanceToEntry(i);
-      const remaining = Math.max(0, this.laps - Math.max(0, distance) / this.track.length_m);
-      const afterEntry = remaining - nextEntry / this.track.length_m;
+      const remaining = Math.max(0, this.laps - distance / this.track.length_m);
+      const entryDistance = (distance + nextEntry) / this.track.length_m;
+      const afterEntry = this.laps - entryDistance;
+      const entryLap = Math.floor(entryDistance) + 1;
       const required = !this.setup && this.laps >= 3 && this.stops[i] === 0;
-      const quotaDue = required && afterEntry <= Math.ceil(this.laps / 2) - 0.55;
+      const deadline = required && entryLap >= this.laps - 1;
       const damage = repairableDamage(frame);
+      const boxDelay = this.boxDelay(i, eta);
       const traffic = this.frames.filter((other, id) => id !== i && this.finishes[id] === undefined
         && !this.retirements.has(id) && Math.hypot(other.x - frame.x, other.y - frame.y) < 55).length;
       const decision = this.agents[i].evaluate({ time: frame.time, weather: forecast, water: tyres.water, wear: tyres.wear,
-        slip: tyres.slip, nextEntry: nextEntry / this.track.length_m,
+        slip: tyres.slip, compound: tyres.compound, nextEntry: nextEntry / this.track.length_m,
         remaining,
         lapEstimate: this.drivers[i].telemetry.bestLap ?? this.track.length_m / 35,
-        pitLoss: this.pit.pitLoss, trafficLoss: 1.6 * traffic,
+        pitLoss: this.pit.pitLoss, trafficLoss: 1.6 * traffic, boxDelay,
         preview: (water, speed) => this.cars[i].previewGrip(water, speed),
       });
+      const quotaDue = required && entryLap >= (decision.team?.firstStopLap ?? this.laps - 1);
       const need = pitNeed(decision, tyres.compound, damage, afterEntry, quotaDue);
-      this.choices[i] = { ...decision, stopReason: need?.reason };
-      const automatic = !human || this.autoStrategy || quotaDue;
-      if (automatic && (!human || !this.pending) && need && nextEntry < 185 && nextEntry > 20) {
-        this.scheduleStop(i, need.compound, damage >= 0.24, need.reason);
+      this.choices[i] = { ...decision, stopReason: need?.reason, stopCompound: need?.compound };
+      if (!need || nextEntry >= 185 || nextEntry <= 10 || (human && (this.pending || (!this.autoStrategy && !deadline)))) continue;
+      const canWait = !deadline && afterEntry > 1.15 && damage < 0.24 && tyres.wear < 0.70
+        && (need.reason !== 'Changement de météo' || (decision.forecast < 0.65 && tyres.grip > 0.62));
+      if (boxDelay <= 1.3 || !canWait) {
+        this.scheduleStop(i, need.compound, damage >= 0.24, need.reason, boxDelay > 1.3);
       }
     }
+  }
+
+  private boxDelay(index: number, eta: number) {
+    const teammate = this.teammates[index], visit = this.visits[teammate];
+    if (!visit || visit.status === 'Sortie des stands' || this.retirements.has(teammate)) return 0;
+    const box = this.pit.boxFor(driverProfile(this.grid[index].code).team);
+    const frame = this.frames[teammate];
+    const ourArrival = eta + box / 18;
+    const otherArrival = visit.segment === undefined ? this.distanceToEntry(teammate) / clamp(frame.forward, 16, 60) + box / 18
+      : Math.max(0, box - visit.along) / 18;
+    const service = visit.serviceUntil === undefined ? stopDuration(frame, Boolean(visit.repair)) / 60
+      : Math.max(0, visit.serviceUntil - frame.tick) / 60;
+    return ourArrival + service < otherArrival ? 0 : Math.max(0, otherArrival + service - ourArrival);
+  }
+
+  private yieldAtPitExit(index: number, along: number) {
+    const merge = this.pit.mergePriority;
+    if (!merge || along < merge.hold - 85 || along > merge.hold + 3) return;
+    const length = this.track.length_m;
+    const horizon = 5.8 + (merge.hold - along) / 21;
+    const traffic = this.frames.some((other, id) => {
+      if (id === index || this.visits[id]?.segment !== undefined || this.retirements.has(id)) return false;
+      const distance = wrap(merge.station - this.drivers[id].telemetry.station + length / 2, length) - length / 2;
+      return distance >= -14 && distance <= clamp(other.forward, 12, 78) * horizon;
+    });
+    return traffic ? merge.hold : undefined;
   }
 
   private drivePit(index: number, visit: PitVisit): DriverInput | undefined {
@@ -382,9 +430,12 @@ export class RaceSession {
       if (gap > 0 && gap < 40) queue = Math.min(queue, Math.max(0, this.frames[otherIndex].forward + 0.56 * (gap - 8)));
     }
     const limiter = visit.forcedLimiter || this.grid[index].code !== this.player?.code || this.pitLimiter;
-    const command = this.pit.command(frame, location, visit.status === 'Voie des stands' ? box : Infinity, queue, limiter);
+    const yieldPoint = visit.status === 'Sortie des stands' ? this.yieldAtPitExit(index, location.along) : undefined;
+    const stop = visit.status === 'Voie des stands' ? box : yieldPoint ?? Infinity;
+    const command = this.pit.command(frame, location, stop, queue, limiter);
     const servicing = visit.status === 'Changement de pneus';
     this.drivers[index].observePit(frame, this.pit.station(visit.along), command.target, location.point, servicing ? 0 : command.targetSpeed);
+    if (yieldPoint !== undefined) visit.lastMoving = frame.time;
     if (frame.time - visit.lastMoving > 24 || frame.time - visit.started > 180) this.retirements.add(index);
     return servicing ? holdAtBox : command.input;
   }
@@ -419,11 +470,15 @@ export class RaceSession {
     const decisionTicks = this.setup ? 60 / this.setup.decisionHz : DEFAULT_DECISION_TICKS;
     if (this.frames[0].tick % decisionTicks === 0) {
       this.updateYellow();
-      this.targets = raceTargets(this.track, this.frames.map((frame, i) => ({
-        frame, guide: this.drivers[i].telemetry, inPit: this.visits[i]?.segment !== undefined,
-        canPass: i !== playerIndex && !this.visits[i] && this.finishes[i] === undefined && !this.retirements.has(i)
-          && this.yellowDistance(i) > 220,
-      })), this.targets, this.grid);
+      this.targets = raceTargets(this.track, this.frames.map((frame, i) => {
+        const visit = this.visits[i];
+        const inPit = visit?.segment !== undefined && !this.pit.sharesTrack(visit.along);
+        return {
+          frame, guide: this.drivers[i].telemetry, inPit, pitTransition: Boolean(visit) && !inPit,
+          canPass: i !== playerIndex && !visit && this.finishes[i] === undefined && !this.retirements.has(i)
+            && this.yellowDistance(i) > 220,
+        };
+      }), this.targets, this.grid);
     }
     const commands = this.drivers.map((driver, i) => {
       if (this.retirements.has(i)) return HOLD;
@@ -454,7 +509,8 @@ export class RaceSession {
       const pitCommand = visit ? this.drivePit(i, visit) : undefined;
       const target = this.targets[i];
       const choice = this.choices[i]?.choice.action;
-      const pace = target.pace * (choice === 'manage' ? this.grid.length > 4 ? 0.986 : 0.965 : choice === 'push' ? 1.015 : 1);
+      const pace = target.pace * (choice === 'manage' ? this.grid.length > 4 ? 0.986 : 0.965 : choice === 'push' ? 1.015 : 1)
+        * (this.choices[i]?.rainPace ?? 1);
       const ahead = this.yellowDistance(i);
       const yellowLimit = ahead <= 125 ? YELLOW_LIMIT : ahead < 220 ? Math.sqrt(YELLOW_LIMIT ** 2 + 3.2 * (ahead - 125)) : Infinity;
       let caution = { ...target, pace, limit: Math.min(target.limit, yellowLimit) };

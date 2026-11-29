@@ -1,4 +1,5 @@
 import type { RaceView } from './raceSession';
+import { driverProfile } from './roster';
 import type { StrategyOption } from './strategyAgent';
 import { compounds } from './weatherTypes';
 
@@ -13,10 +14,12 @@ function label(option: StrategyOption) {
 export function StrategyPanel({ race }: { race: RaceView }) {
   const focus = race.entries.find((entry) => entry.code === race.selected);
   const decision = focus?.strategy;
+  const suggestedCompound = decision?.stopCompound ?? decision?.bestStop?.compound;
+  const boxDelay = decision?.boxDelay ?? 0;
   const events = race.events.slice(-12).reverse();
   return (
     <section className="lap-results strategy-panel" aria-labelledby="strategy-heading">
-      <h3 id="strategy-heading">Stratégie · {race.selected}</h3>
+      <h3 id="strategy-heading">Stratégie · {race.selected} · {driverProfile(race.selected).teamName}</h3>
       {decision ? (
         <>
           <p className="simulation-hint">
@@ -29,7 +32,19 @@ export function StrategyPanel({ race }: { race: RaceView }) {
             <dt>Temps au tour de référence</dt><dd>{number.format(decision.lapEstimate)} s</dd>
             <dt>Perte estimée aux stands · trafic</dt><dd>{number.format(decision.pitLoss)} s · {number.format(decision.trafficLoss)} s</dd>
             {decision.estimatedTyreLaps !== undefined && <><dt>Tours avant une forte usure (estimés)</dt><dd>{number.format(decision.estimatedTyreLaps)}</dd></>}
-            {decision.bestStop && <><dt>Meilleur composé en cas d’arrêt</dt><dd>{compounds[decision.bestStop.compound!]}</dd></>}
+            {decision.team && <><dt>Tendance simulée de l’équipe</dt>
+              <dd>{decision.team.risk > 0.33 ? 'Audacieuse' : decision.team.risk < -0.33 ? 'Prudente' : 'Équilibrée'}</dd></>}
+            {decision.team && focus?.stops === 0 && race.laps >= 3 && <>
+              <dt>Tour visé pour le premier arrêt</dt><dd>{decision.team.firstStopLap}</dd>
+            </>}
+            {boxDelay > 1.3 && <><dt>Attente estimée au box partagé</dt><dd>{number.format(boxDelay)} s</dd></>}
+            {suggestedCompound !== undefined && <><dt>Composé privilégié</dt><dd>{compounds[suggestedCompound]}</dd></>}
+            {decision.stintPlan?.twoStops !== undefined && <><dt>Temps estimé depuis l’entrée · un / deux arrêts</dt>
+              <dd>{number.format(decision.stintPlan.oneStop)} s / {number.format(decision.stintPlan.twoStops)} s</dd></>}
+            {decision.stintPlan?.nextStopIn !== undefined && decision.stintPlan.nextCompound !== undefined && <>
+              <dt>Plan estimé à deux arrêts</dt>
+              <dd>{compounds[decision.stintPlan.compound]} puis {compounds[decision.stintPlan.nextCompound]} après {decision.stintPlan.nextStopIn} tr</dd>
+            </>}
           </dl>
           <table>
             <thead><tr><th scope="col">Option évaluée</th><th scope="col">Temps estimé sur l’horizon</th></tr></thead>
@@ -47,7 +62,9 @@ export function StrategyPanel({ race }: { race: RaceView }) {
         <ul aria-label="Journal des stands">
           {events.map((event) => <li key={`${event.time}-${event.code}-${event.status}`} data-event={event.status}
             data-driver={event.code} data-compound={event.compound} data-time={event.time}>
-            {number.format(event.time)} s · {event.code} · {event.status} · {compounds[event.compound]}{event.reason && ` · ${event.reason}`}
+            Tour {event.lap} · {number.format(event.time)} s · {event.code} · {event.status} · {compounds[event.compound]}
+            {event.reason && ` · ${event.reason}`}
+            {event.doubleStack && ' · Double arrêt d’équipe'}
           </li>)}
         </ul>
       </details>}

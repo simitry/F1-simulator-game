@@ -60,7 +60,9 @@ export function SimulationControls({
         Durée de course
         <select value={simulation.raceLaps} disabled={playing || loadingModel}
           onChange={(event) => simulation.setRaceLaps(Number(event.target.value))}>
-          {[1, 2, 3, 4, 5].map((laps) => <option key={laps} value={laps}>{laps} tour{laps > 1 && 's'}</option>)}
+          {Array.from({ length: 20 }, (_, index) => index + 1).map((laps) => (
+            <option key={laps} value={laps}>{laps} tour{laps > 1 && 's'}</option>
+          ))}
         </select>
       </label>}
       {!sandbox && <label className="circuit-choice race-driver-choice">Pilote et monoplace · 2024
