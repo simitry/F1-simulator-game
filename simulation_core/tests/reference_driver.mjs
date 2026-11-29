@@ -232,26 +232,29 @@ function manualBraking(rain, from = 200, to = 80) {
   }
 }
 
-function manualFastTurn(rain, kmh = 220) {
+function manualTurn(rain, kmh = 220, stick) {
   const car = module._f1_create_experiment(0, 0, 0, kmh / 3.6, 798, 550000, 1, 120);
   const weather = module._f1_weather_create(1, 4, 2024, rain);
   assert.ok(car && weather);
-  const keys = new Set(['ArrowUp', 'ArrowLeft']);
+  const keys = new Set(stick === undefined ? ['ArrowUp', 'ArrowLeft'] : ['ArrowUp']);
   try {
     assert.equal(module._f1_weather_apply(weather, car, 0), 1);
     let slip = 0;
+    let turnIn = 0;
     for (let tick = 0; tick < 105; tick++) {
       if (tick === 45) keys.delete('ArrowLeft');
       const frame = snapshot(car);
+      if (tick === 12) turnIn = frame.heading;
       const angle = Math.abs(Math.atan2(frame.lateral, frame.forward));
       slip = Math.max(slip, angle);
-      const input = manualControls(frame, keys);
+      const pad = stick === undefined || tick >= 45 ? undefined : { axes: [-stick], buttons: [] };
+      const input = manualControls(frame, keys, pad);
       assert.equal(module._f1_step(car, input.throttle, input.brake, input.steering), 1);
     }
     const end = snapshot(car);
     assert.ok(Math.abs(end.yawRate) < 0.03, 'Le volant doit se recentrer après relâchement.');
-    assert.ok(slip < 0.07, `Le braquage à ${kmh} km/h doit conserver une dérive modérée.`);
-    return { heading: end.heading, slip };
+    assert.ok(slip < (kmh < 90 ? 0.13 : 0.07), `Le braquage à ${kmh} km/h doit conserver une dérive modérée.`);
+    return { heading: end.heading, slip, turnIn };
   } finally {
     module._f1_weather_destroy(weather);
     module._f1_destroy(car);
@@ -346,11 +349,21 @@ if (optimizeIndex >= 0) {
   assert.ok(Math.abs(jeddahBrake.distance - 115) <= 4, 'Le freinage plat de 325 à 116 km/h doit approcher la référence Brembo à Jeddah.');
   assert.ok(Math.abs(jeddahBrake.peakG - 4.5) < 0.65);
   console.log(`Essai sec 325 à 116 km/h · ${jeddahBrake.distance.toFixed(1)} m · ${jeddahBrake.time.toFixed(2)} s · ${jeddahBrake.peakG.toFixed(2)} g au maximum`);
-  const dryTurn = manualFastTurn(0);
-  const wetTurn = manualFastTurn(0.90);
+  const slow = manualTurn(0, 75);
+  const slowWet = manualTurn(0.90, 75);
+  assert.ok(slow.heading < 0.85 && slowWet.heading < slow.heading, 'Le lacet doit rester contrôlé à la sortie d’un virage lent.');
+  const middle = manualTurn(0, 120);
+  const padSmall = manualTurn(0, 120, 0.30), padLarge = manualTurn(0, 120, 0.55);
+  assert.ok(middle.turnIn > 0.053 && middle.heading > 0.32, 'Le clavier doit répondre dès l’entrée en courbe à 120 km/h.');
+  assert.equal(manualTurn(0, 120, 0.07).heading, 0);
+  assert.ok(padSmall.heading > 0.08 && padLarge.heading > padSmall.heading && padLarge.heading < middle.heading,
+    'Le stick doit braquer progressivement après la zone morte.');
+  console.log(`Braquage clavier à 120 km/h · cap ${(180 * middle.turnIn / Math.PI).toFixed(1)}° après 0,2 s`);
+  const dryTurn = manualTurn(0);
+  const wetTurn = manualTurn(0.90);
   assert.ok(dryTurn.heading > 0.15 && dryTurn.heading < 0.32 && wetTurn.heading > 0.075 && wetTurn.heading < dryTurn.heading);
   console.log(`Braquage clavier à 220 km/h · cap ${(180 * dryTurn.heading / Math.PI).toFixed(1)}° sur sec · ${(180 * wetTurn.heading / Math.PI).toFixed(1)}° sous forte pluie`);
-  const fast = manualFastTurn(0, 290);
+  const fast = manualTurn(0, 290);
   assert.ok(fast.heading > 0.18 && fast.heading < 0.33, 'Le braquage doit utiliser l’appui disponible à 290 km/h.');
   console.log(`Braquage clavier à 290 km/h · cap ${(180 * fast.heading / Math.PI).toFixed(1)}° sur sec`);
 }

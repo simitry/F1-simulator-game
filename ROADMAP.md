@@ -60,3 +60,5 @@ Le travail de fidélité des quatre circuits précède la course contre l’IA. 
 L’éclairage nocturne de Jeddah doit rester fixe tout au long du circuit. La vérification compare le rendu à caméra fixe après avoir déplacé la monoplace, dans les trois niveaux de qualité.
 
 L’extension de pilotage ajoute des halos visibles à distance, la trajectoire activable dans tous les modes, la course contre trois IA, la manette, les arrêts et réparations, les drapeaux jaunes, le replay, les fantômes historiques et le coach par virage. Les critères couvrent un arrêt demandé par le joueur avec changement de pneus, un drapeau déclenché par une voiture à l’arrêt, un passage mesuré à Jeddah et l’activation du guide en dehors du contre-la-montre. Les sessions de qualification courtes et les défis de course sont exclus de ce lot.
+
+La révision du braquage manuel vérifie la stabilité au relâchement vers 75 km/h, la rapidité d’inscription à 120 km/h, la progressivité du stick et la marge de dérive à 220 et 290 km/h. Le premier virage de Jeddah reste franchissable à environ 60 km/h.
