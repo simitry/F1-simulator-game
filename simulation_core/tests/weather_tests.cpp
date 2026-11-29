@@ -37,6 +37,11 @@ int main()
         require(scenario.mean().rain > 0.55 && scenario.mean().water > 0.12 && scenario.mean().humidity == 0.82,
                 "L’averse doit mouiller le circuit en conservant l’humidité réglée.");
 
+        WeatherAgent drying(9, WeatherMode::wet, 2024, 0);
+        for (int step = 0; step < 750; ++step) drying.step({10, 10, -1, -1});
+        require(drying.at(1, 1).water < drying.at(1).water - 0.10 && drying.at(2, 1).water == drying.at(2).water,
+            "Le passage des voitures assèche la trajectoire dans sa zone seulement.");
+
         const VehicleState speeding{{0, 0}, 0, 45};
         SimulationEngine dry({}, speeding);
         SimulationEngine wet_slick({}, speeding);

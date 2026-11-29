@@ -8,7 +8,7 @@ L’API native de `SimulationEngine` reçoit la configuration initiale et une co
 
 `f1_wasm` lie `f1_core` et exporte une ABI C versionnée. Le module crée, réinitialise, fait avancer et libère un moteur via une adresse opaque. Une commande contient les fractions de pédales et l’angle de braquage en radians. Chaque appel à `f1_step` exécute exactement un pas de 1/60 s.
 
-`f1_snapshot` écrit 89 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 10. L’ordre est défini dans le pont C++ et son adaptateur TypeScript. Les trois derniers champs contiennent les dégâts de l’aileron avant, de la suspension et du groupe moteur. Ils suivent la distance hors piste plafonnée et l’adhérence relative du terrain. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois. [Pont C++](simulation_core/src/wasm_bridge.cpp) · [Adaptateur TypeScript](frontend/src/physics/wasmEngine.ts)
+`f1_snapshot` écrit 92 nombres IEEE 754 de 64 bits dans un tampon du moteur avec l’ABI 11. Les dégâts suivent la distance hors piste et l’adhérence relative du terrain. La charge ERS, l’ouverture DRS et le déploiement ERS occupent les trois derniers champs. La boucle d’affichage accumule le temps entre images pour appeler le moteur à pas fixe et borne sa contribution à 100 ms par image. En pause, le bouton de pas individuel appelle le moteur une fois. [Pont C++](simulation_core/src/wasm_bridge.cpp) · [Adaptateur TypeScript](frontend/src/physics/wasmEngine.ts)
 
 Le module binaire est partagé entre les instances. Chaque carte crée sa propre monoplace puis libère son moteur au changement de circuit. La pose vient de la ligne de départ, ou à défaut de la ligne de contrôle, et le cap suit les 100 premiers mètres du tracé.
 
@@ -36,11 +36,15 @@ Les réglages de style adaptent l’anticipation du virage, le point de freinage
 
 Le navigateur enregistre le meilleur tour par circuit et réglage météo et gomme, avec des positions échantillonnées à 10 Hz et les passages de ligne interpolés. `TimeTrial` interpole le fantôme selon le temps et calcule l’écart à distance parcourue égale. `drivingGuide` produit les segments affichés en 2D et en 3D à partir de la trajectoire et de l’instantané du moteur. Le fantôme et le guide sont des éléments d’affichage.
 
+Le fantôme de qualification utilise les temps estimés et les coordonnées OpenF1 alignées sur la carte. Il interpole les positions entre les échantillons du tour archivé. Le coach compare des fenêtres de virage estimées par courbure et annonce les écarts disponibles. `CornerPractice` relance un tronçon avec une prise d’élan et mémorise le passage précédent pour les mêmes réglages. L’aide de trajectoire est commune aux modes et son état est mémorisé dans le navigateur.
+
 ## Course
 
 `RaceSession` charge les quatre profils et leur attribue une place sur la grille simulée. Un appel WebAssembly avance les quatre monoplaces ensemble à chaque pas. Le C++ résout les contacts et attribue les intersections de rayons. Les règles de course limitent la vitesse de suivi et autorisent un changement de ligne lorsqu’un espace est libre. Le classement suit la distance projetée, puis le temps de passage à l’arrivée. Le changement de pilote suivi sélectionne l’instantané à afficher et à sonoriser.
 
 Chaque pilote de course possède un `StrategyAgent` évalué à 1 Hz. Il demande au C++ l’adhérence prévisionnelle du train actuel et des cinq gommes neuves. Une fois un arrêt décidé, `PitLane` pilote les raccordements et le passage aux stands à partir de la position physique. Le moteur reçoit les bords ouverts de la branche durant ce passage et retrouve les bords de la piste à la sortie. Le chronomètre reporte la position dans la voie sur l’anneau principal, avec un repère de passage au droit de la ligne. Les commandes de pédales et le remplacement de la gomme sont appliqués dans le moteur.
+
+En course contre l’IA, la voiture sélectionnée accepte le clavier ou une manette standard. Un arrêt demandé est pris en charge à l’approche de l’entrée et relaie la conduite au joueur à la sortie. Un véhicule immobilisé peut déclencher un drapeau jaune dans sa zone. Le contrôle IA baisse alors sa vitesse d’approche. Le replay conserve quinze secondes d’instantanés et mémorise la séquence qui précède le dernier choc ou dépassement détecté.
 
 ## Sandbox et télémétrie
 
@@ -60,7 +64,7 @@ La scène 3D charge uniquement le circuit sélectionné. Elle dessine à chaque 
 
 `trackSurroundings` calcule les segments de protection à partir des bords 2024. Les vues 2D et 3D et le pont C++ consomment les mêmes points. Le calcul laisse les voies de course et des stands dégagées selon leur largeur modélisée. Les surfaces latérales et les repères de décor utilisent l’axe, les virages nommés et le relief disponible.
 
-À Jeddah, `floodlightMap` combine les contributions des 176 mâts dans une texture fixe en coordonnées monde. Le rendu échantillonne cette texture sur l’asphalte, le terrain, les barrières et les carrosseries, y compris les monoplaces ajoutées en cours de simulation. La brume liée à la météo atténue les éléments distants. L’exercice fait avancer deux voitures en un pas groupé, la seconde restant freinée. Le diagnostic lit les rayons et les contacts du moteur.
+À Jeddah, `floodlightMap` combine les contributions des 176 mâts dans une texture fixe en coordonnées monde. Le rendu échantillonne cette texture sur l’asphalte, le terrain, les barrières et les carrosseries. Les 176 halos partagent un lot de points avec une taille minimale à l’écran. La météo atténue les éléments distants de façon progressive. L’exercice fait avancer deux voitures en un pas groupé, la seconde restant freinée. Le diagnostic lit les rayons et les contacts du moteur.
 
 ## Audio
 

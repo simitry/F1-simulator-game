@@ -11,7 +11,7 @@ import { trackSurroundings } from '../../frontend/src/trackSurroundings.ts';
 const root = new URL('../../', import.meta.url);
 const binary = await readFile(new URL('frontend/src/physics/generated/f1_engine.wasm', root));
 const module = await createModule({ wasmBinary: binary });
-assert.equal(module._f1_abi_version(), 10);
+assert.equal(module._f1_abi_version(), 11);
 
 function loadTrack(handle, track) {
   const { left_boundary, right_boundary } = track.geometry;

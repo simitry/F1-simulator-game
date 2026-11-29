@@ -11,8 +11,9 @@ import { StrategyPanel } from './physics/StrategyPanel';
 import { SimulationControls } from './physics/SimulationControls';
 import { PerceptionPanel } from './physics/PerceptionPanel';
 import { SandboxPanel } from './physics/SandboxPanel';
-import { useSimulation } from './physics/useSimulation';
+import { useSimulation, type ReplayFrame } from './physics/useSimulation';
 import { drivingGuide } from './physics/drivingGuide';
+import { driverNames, type DriverCode } from './physics/neuralRoute';
 import { WeatherControls, WeatherDiagnostics } from './physics/WeatherPanel';
 import type { CircuitCamera } from './scene/cameraViews';
 import { CircuitSceneView } from './scene/CircuitSceneView';
@@ -22,7 +23,7 @@ const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 5;
 const LENGTH = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const cameras: [CircuitCamera, string][] = [
-  ['map', 'Carte 2D'], ['follow', 'Suivi 2D'], ['cockpit', 'Cockpit'], ['chase', 'Poursuite'], ['aerial', 'Aérienne'],
+  ['map', 'Carte 2D'], ['follow', 'Suivi 2D'], ['cockpit', 'Cockpit'], ['chase', 'Poursuite'], ['aerial', 'Aérienne'], ['tv', 'Caméra TV'],
 ];
 const ProfileComparison = lazy(() => import('./physics/ProfileComparison'));
 const TelemetryPanel = lazy(() => import('./physics/TelemetryPanel'));
@@ -37,7 +38,9 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const [pan, setPan] = useState<[number, number]>([0, 0]);
   const [showCenter, setShowCenter] = useState(true);
   const [showRacingLine, setShowRacingLine] = useState(false);
-  const [showTrialGuide, setShowTrialGuide] = useState(true);
+  const [showGuide, setShowGuide] = useState(() => {
+    try { return localStorage.getItem('f1-driving-guide') === 'on'; } catch { return false; }
+  });
   const [showPit, setShowPit] = useState(true);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showComparison, setShowComparison] = useState(false);
@@ -46,22 +49,63 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const [quality, setQuality] = useState<GraphicsQuality>('medium');
   const [diagnosticLayers, setDiagnosticLayers] = useState(initialLayers);
   const [vectorScale, setVectorScale] = useState(1);
+  const [ghostSource, setGhostSource] = useState<DriverCode | 'personal'>('personal');
+  const [historicalGhost, setHistoricalGhost] = useState<typeof import('./physics/qualifyingGhost').qualifyingGhost>();
+  const [replay, setReplay] = useState<ReplayFrame[]>();
+  const [replayIndex, setReplayIndex] = useState(0);
+  const [replaying, setReplaying] = useState(false);
   const simulation = useSimulation(track, audio.observe);
-  const { snapshot, history, reference, race, weather, obstacle, perception, trial } = simulation;
+  const { history, reference, perception, trial } = simulation;
+  const selectedReplay = !simulation.playing ? replay?.[replayIndex] : undefined;
+  const snapshot = selectedReplay?.frame ?? simulation.snapshot;
+  const race = selectedReplay ? selectedReplay.race : simulation.race;
+  const weather = selectedReplay ? selectedReplay.weather : simulation.weather;
+  const obstacle = selectedReplay ? selectedReplay.obstacle : simulation.obstacle;
+  const ghost = !selectedReplay && trial && (ghostSource === 'personal' ? trial.ghost
+    : trial.time === undefined ? undefined : historicalGhost?.(track, ghostSource, trial.time));
   const mapVisible = camera === 'map' || camera === 'follow';
   const solidBoundary = simulation.mode === 'exercise' || (simulation.mode === 'sandbox' && (track.id === 'monza' || track.id === 'jeddah'));
-  const focusOnReady = (simulation.mode === 'manual' || simulation.mode === 'trial') && simulation.playing;
-  const guidePoints = showTrialGuide && trial && snapshot ? drivingGuide(track, trial.station, snapshot) : undefined;
+  const focusOnReady = (simulation.mode === 'manual' || simulation.mode === 'trial' || simulation.mode === 'practice' || Boolean(simulation.race?.player)) && simulation.playing;
+  const guidePoints = showGuide && snapshot ? drivingGuide(track, selectedReplay?.station ?? simulation.station, snapshot) : undefined;
   const diagnostics = showDiagnostics ? { layers: diagnosticLayers, history, scale: vectorScale, reference } : undefined;
   const { sync: syncAudio, reset: resetAudio } = audio;
 
   useEffect(() => () => resetAudio(), [resetAudio]);
+  useEffect(() => {
+    if (ghostSource === 'personal' || historicalGhost) return;
+    let active = true;
+    void import('./physics/qualifyingGhost').then(({ qualifyingGhost }) => {
+      if (active) setHistoricalGhost(() => qualifyingGhost);
+    }).catch(() => { if (active) setGhostSource('personal'); });
+    return () => { active = false; };
+  }, [ghostSource, historicalGhost]);
+  useEffect(() => {
+    if (!replaying || !replay || simulation.playing || replayIndex >= replay.length - 1) return;
+    const delay = Math.max(18, (replay[replayIndex + 1].frame.time - replay[replayIndex].frame.time) * 2000);
+    const timer = window.setTimeout(() => setReplayIndex(replayIndex + 1), delay);
+    return () => window.clearTimeout(timer);
+  }, [replaying, replay, replayIndex, simulation.playing]);
+  useEffect(() => {
+    if (simulation.playing && replay) {
+      setReplay(undefined);
+      setReplaying(false);
+    }
+  }, [simulation.playing, replay]);
   useEffect(() => {
     syncAudio(snapshot, simulation.playing && !simulation.headless, camera);
   }, [snapshot, simulation.playing, simulation.headless, camera, syncAudio, audio.status]);
 
   function focusViewport() {
     viewportRef.current?.querySelector('canvas')?.focus({ preventScroll: true });
+  }
+
+  function openReplay(incident: boolean) {
+    const frames = simulation.readReplay(incident);
+    if (!frames.length) return;
+    simulation.pause();
+    setReplay(frames);
+    setReplayIndex(0);
+    setReplaying(true);
   }
 
   function selectCamera(next: CircuitCamera) {
@@ -76,8 +120,9 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const renderMap = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (canvas) drawCircuit(canvas, track, {
-      zoom, pan, showCenter, showRacingLine, showPit, vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle, marker,
-      guidePoints, ghost: trial?.ghost, solidBoundary,
+      zoom, pan, showCenter, showRacingLine: showRacingLine || (showGuide && camera === 'map'), showPit,
+      vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle, marker,
+      guidePoints, ghost: ghost || undefined, solidBoundary,
     });
   });
 
@@ -91,7 +136,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
 
   useEffect(() => {
     renderMap();
-  }, [track, camera, zoom, pan, showCenter, showRacingLine, showPit, snapshot, diagnostics, race, weather, obstacle, marker, guidePoints, trial, solidBoundary]);
+  }, [track, camera, zoom, pan, showCenter, showRacingLine, showGuide, showPit, snapshot, diagnostics, race, weather, obstacle, marker, guidePoints, ghost, solidBoundary]);
 
   useEffect(() => {
     if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
@@ -125,7 +170,12 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             </label>}
             <button type="button" disabled={!snapshot} aria-pressed={showDiagnostics}
               onClick={() => setShowDiagnostics(!showDiagnostics)}>Diagnostic</button>
-            {trial && <button type="button" aria-pressed={showTrialGuide} onClick={() => setShowTrialGuide(!showTrialGuide)}>Aide de trajectoire</button>}
+            <button type="button" aria-pressed={showGuide} onClick={() => {
+              setShowGuide(!showGuide);
+              try { localStorage.setItem('f1-driving-guide', showGuide ? 'off' : 'on'); } catch { /* Option conservée pour la session. */ }
+            }}>Aide de trajectoire</button>
+            {simulation.mode && <button type="button" disabled={!simulation.hasReplay} onClick={() => openReplay(false)}>Replay · 15 s</button>}
+            {simulation.mode && <button type="button" disabled={!simulation.hasIncidentReplay} onClick={() => openReplay(true)}>Dernier incident</button>}
             <button type="button" aria-pressed={audio.status === 'on'} onClick={audio.toggle}>
               {audio.status === 'on' ? 'Couper le son' : audio.status === 'starting' ? 'Activation du son…' : 'Activer le son'}
             </button>
@@ -162,12 +212,13 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             />
           ) : snapshot && (
             <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather} obstacle={obstacle}
-              guidePoints={guidePoints} ghost={trial?.ghost}
+              guidePoints={guidePoints} ghost={ghost || undefined}
               solidBoundary={solidBoundary}
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <figcaption>
             {guidePoints && <span className="guide-key">Vert · allure adaptée. Orange · relâche. Rouge · freine.</span>}
+            {race?.yellow?.local && <span className="guide-key race-yellow" role="status">Drapeau jaune · voiture immobilisée</span>}
             <a href={track.source.attribution_url}>{track.source.attribution}</a>
             {' · '}
             <a href={track.source.licence_url}>{track.source.licence}</a>
@@ -175,6 +226,18 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
           </figcaption>
         </figure>
         <div className="lap-results circuit-info">
+          {selectedReplay && replay && <section className="replay-panel" aria-label="Replay au ralenti">
+            <h3>Replay ×0,5</h3>
+            <input type="range" min="0" max={replay.length - 1} value={replayIndex} aria-label="Position du replay"
+              onChange={(event) => { setReplayIndex(Number(event.target.value)); setReplaying(false); }} />
+            <p>Temps simulé · {selectedReplay.frame.time.toFixed(1)} s · Aileron {Math.round((selectedReplay.frame.damage?.frontWing ?? 0) * 100)} %</p>
+            {selectedReplay.frame.contact && <p>Point d’impact · {selectedReplay.frame.contact.x.toFixed(1)} m est · {selectedReplay.frame.contact.y.toFixed(1)} m nord</p>}
+            <div className="simulation-actions">
+              <button type="button" onClick={() => { if (replayIndex === replay.length - 1) { setReplayIndex(0); setReplaying(true); } else setReplaying(!replaying); }}>
+                {replaying && replayIndex < replay.length - 1 ? 'Pause replay' : 'Lire le replay'}</button>
+              <button type="button" onClick={() => { setReplay(undefined); setReplaying(false); }}>Quitter le replay</button>
+            </div>
+          </section>}
           {sandbox ? <SandboxPanel track={track} locked={!simulation.ready || simulation.playing || simulation.loadingModel}
             result={simulation.sandboxResult} start={(setup, headless) => {
               void simulation.startSandbox(setup, headless).then((started) => {
@@ -186,7 +249,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
               });
             }} /> : <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup}
             locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />}
-          <SimulationControls simulation={simulation} sandbox={sandbox} focusViewport={focusViewport} onTrial={() => {
+          <SimulationControls simulation={simulation} track={track} sandbox={sandbox} focusViewport={focusViewport} onTrial={() => {
             if (camera === 'map') selectCamera('follow');
             simulation.start('trial');
             focusViewport();
@@ -199,9 +262,22 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
               }
             });
           } : undefined} />
-          {trial && <Suspense fallback={<p role="status">Chargement des chronos…</p>}><TrialPanel trackId={track.id} trial={trial} /></Suspense>}
+          {trial && <>
+            <label className="circuit-choice">Fantôme
+              <select value={ghostSource} onChange={(event) => setGhostSource(event.target.value as DriverCode | 'personal')}>
+                <option value="personal">Record personnel</option>
+                {Object.entries(driverNames).map(([code, name]) => <option key={code} value={code}>{name} · Qualifications 2024</option>)}
+              </select>
+            </label>
+            {ghostSource !== 'personal' && <p className="simulation-hint">Position et temps interpolés à partir des relevés OpenF1.</p>}
+            <Suspense fallback={<p role="status">Chargement des chronos…</p>}><TrialPanel track={track} trial={trial} ghostSource={ghostSource} /></Suspense>
+          </>}
           {perception && <PerceptionPanel reading={perception} />}
-          {race && <RaceStandings race={race} onFocus={(code) => {
+          {race && <RaceStandings race={race} requestService={selectedReplay ? undefined : (compound, repair) => {
+            simulation.requestService(compound, repair);
+            focusViewport();
+          }} onFocus={(code) => {
+            if (selectedReplay) return;
             if (code !== race.selected) resetAudio();
             simulation.selectDriver(code);
           }} />}

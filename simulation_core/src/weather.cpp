@@ -36,6 +36,7 @@ WeatherAgent::WeatherAgent(int cells, WeatherMode mode, std::uint32_t seed, doub
         throw std::invalid_argument("Paramètres météo invalides.");
     }
     water_.resize(static_cast<std::size_t>(cells));
+    dry_line_.resize(water_.size());
     target_rain_ = mode == WeatherMode::dynamic ? 0.3 : mode == WeatherMode::custom ? unit(rain) : 0;
     climate_.rain = target_rain_;
     for (int i = 0; i < cells; ++i) {
@@ -61,6 +62,7 @@ void WeatherAgent::set_history(std::vector<WeatherRecord> records)
     replay_ = 0;
     tick_ = 0;
     std::fill(water_.begin(), water_.end(), climate_.rain * 0.95);
+    std::fill(dry_line_.begin(), dry_line_.end(), 0);
 }
 
 void WeatherAgent::set_experiment(double humidity, double rain, double delay_s)
@@ -117,20 +119,23 @@ void WeatherAgent::step(const std::array<int, 4>& passages)
         climate_.wind_mps = 2 + 3.3 * climate_.rain;
     }
     for (int cell = 0; cell < cells(); ++cell) {
-        const auto cars = std::count(passages.begin(), passages.end(), cell);
+        const auto on_line = std::count(passages.begin(), passages.end(), cell + cells());
+        const auto cars = std::count(passages.begin(), passages.end(), cell) + on_line;
         const double drainage = 0.0022 + 0.0024 * (1 - climate_.humidity) + 0.00025 * cars;
         auto& water = water_[cell];
         const double runoff = 0.016 * std::pow(std::max(0.0, water - 0.62), 2);
         water = unit(water + dt * (0.022 * rain_at(cell) * (1 - water) - drainage * water - runoff));
+        auto& dry = dry_line_[cell];
+        dry = std::clamp(dry + dt * (0.020 * on_line * water - (0.013 + 0.090 * rain_at(cell)) * dry), 0.0, water * 0.58);
     }
 }
 
-SurfaceReading WeatherAgent::at(int cell) const
+SurfaceReading WeatherAgent::at(int cell, double lane) const
 {
     const int index = std::clamp(cell, 0, cells() - 1);
     auto reading = climate_;
     reading.rain = rain_at(index);
-    reading.water = water_[index];
+    reading.water = water_[index] - dry_line_[index] * unit(lane);
     return reading;
 }
 

@@ -2,11 +2,11 @@ import createModule from './generated/f1_engine.mjs';
 import wasmUrl from './generated/f1_engine.wasm?url';
 import type { CircuitTrack } from '../circuitMap';
 import { trackSurroundings } from '../trackSurroundings';
-import type { DriverInput, ExperimentVehicle, PhysicsModule, VehiclePose, VehicleSnapshot } from './wasmTypes';
+import type { DriverInput, ExperimentVehicle, PhysicsModule, VehiclePose, VehicleSetup, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSnapshot } from './weatherTypes';
 import { RoadProfile } from './roadProfile';
 
-const SNAPSHOT_SIZE = 89;
+const SNAPSHOT_SIZE = 92;
 const RAY_OFFSET = 37;
 const RACE_OFFSET = 61;
 let runtime: Promise<PhysicsModule> | undefined;
@@ -16,7 +16,7 @@ type TrackLayout = keyof typeof trackLayouts;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 10 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 11 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -87,11 +87,11 @@ export class WasmEngine {
     this.handle = 0;
   }
 
-  reset(pose: VehiclePose) {
+  reset(pose: VehiclePose, station?: number) {
     if (!this.module._f1_reset(this.handle, pose.x, pose.y, pose.heading)) {
       throw new Error('La réinitialisation du moteur a échoué.');
     }
-    this.road?.reset();
+    this.road?.reset(station);
     this.updateRoad(pose);
   }
 
@@ -103,6 +103,7 @@ export class WasmEngine {
   }
 
   step(input: DriverInput) {
+    this.module._f1_power_aids(this.handle, Number(Boolean(input.drs)), Number(Boolean(input.boost)));
     if (!this.module._f1_step(this.handle, input.throttle, input.brake, input.steering)) {
       throw new Error('Le moteur a rejeté la commande.');
     }
@@ -115,7 +116,8 @@ export class WasmEngine {
     const ptr = module._f1_group_commands(first.handle);
     if (!ptr) throw new Error('Commandes de course indisponibles.');
     let index = ptr / Float64Array.BYTES_PER_ELEMENT;
-    for (const command of actions) {
+    for (const [car, command] of actions.entries()) {
+      module._f1_power_aids(grid[car].handle, Number(Boolean(command.drs)), Number(Boolean(command.boost)));
       module.HEAPF64[index++] = command.throttle;
       module.HEAPF64[index++] = command.brake;
       module.HEAPF64[index++] = command.steering;
@@ -144,8 +146,16 @@ export class WasmEngine {
     return this.module.HEAPF64.slice(index, index + 6);
   }
 
-  setWeather(weather: WasmWeather | null, zone: number) {
-    if (!this.module._f1_weather_apply(weather?.handle ?? 0, this.handle, zone)) throw new Error('Surface indisponible.');
+  setWeather(weather: WasmWeather | null, zone: number, lane = 0) {
+    if (!this.module._f1_weather_apply(weather?.handle ?? 0, this.handle, zone, lane)) throw new Error('Surface indisponible.');
+  }
+
+  setSetup({ wing, brakeBias }: VehicleSetup) {
+    if (!this.module._f1_setup_vehicle(this.handle, wing, brakeBias)) throw new Error('Réglage de monoplace invalide.');
+  }
+
+  repairWing() {
+    if (!this.module._f1_repair_front_wing(this.handle)) throw new Error('Réparation de l’aileron impossible.');
   }
 
   snapshot(): VehicleSnapshot {
@@ -166,7 +176,7 @@ export class WasmEngine {
     const [contactOpponent, vehicleContactCount] = values.subarray(RACE_OFFSET);
     const [surface, water, compound, temperature, wear, age, grip, slip] = values.subarray(71);
     const [elevation, gradeX, gradeY, roadForceX, roadForceY] = values.subarray(79);
-    const [outside, groundGrip, frontWing, suspension, powertrain] = values.subarray(84);
+    const [outside, groundGrip, frontWing, suspension, powertrain, charge, drs, deploying] = values.subarray(84);
     const tyres = surface ? { water, compound, temperature, wear, age, grip, slip } : undefined;
     const contact = hit ? { x: contactX, y: contactY, normalX, normalY, penetration, impulseX, impulseY,
       opponent: contactOpponent < 0 ? undefined : contactOpponent } : undefined;
@@ -174,6 +184,7 @@ export class WasmEngine {
       driveForce, brakeForce, drag, rolling, downforce, forceX, forceY, accelerationX, accelerationY,
       dragY, rollingY, frontTyreX, frontTyreY, rearTyreY, frontAxle, rearAxle, collisionRadius, collisionCount,
       vehicleContactCount, contact, rays, tyres, terrain: { outside, grip: groundGrip }, damage: { frontWing, suspension, powertrain },
+      energy: { charge, drs: Boolean(drs), deploying: Boolean(deploying) },
       road: this.road ? { elevation, gradeX, gradeY, forceX: roadForceX, forceY: roadForceY } : undefined };
   }
 }
@@ -211,7 +222,8 @@ export class WasmWeather {
     const start = ptr / Float64Array.BYTES_PER_ELEMENT;
     const [time, air, track, humidity, wind, rain, water, visibility] = this.module.HEAPF64.subarray(start, start + 8);
     const zones = Array.from({ length: this.zones }, (_, i) => ({
-      water: this.module.HEAPF64[start + 8 + 2 * i], rain: this.module.HEAPF64[start + 9 + 2 * i],
+      water: this.module.HEAPF64[start + 8 + 3 * i], rain: this.module.HEAPF64[start + 9 + 3 * i],
+      lineWater: this.module.HEAPF64[start + 10 + 3 * i],
     }));
     return { time, air, track, humidity, wind, rain, water, visibility, zones };
   }

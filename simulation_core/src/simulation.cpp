@@ -267,6 +267,7 @@ void SimulationEngine::reset(VehicleState initial_state)
         throw std::invalid_argument("L’état initial doit être fini et en marche avant.");
     }
     initial_state.heading_rad = std::remainder(initial_state.heading_rad, two_pi);
+    drs_requested_ = boost_requested_ = false;
     tyre_.reset(tyre_.state().compound);
     snapshot_ = sample(0, initial_state, {}, config_, tyre_, surface_, road_, terrain_at(initial_state.position_m), {});
     snapshot_.rays = sense(initial_state);
@@ -339,6 +340,29 @@ void SimulationEngine::set_tyre_condition(double temperature_c, double wear)
     if (surface_) snapshot_.grip_ratio = tyre_.grip(*surface_, std::abs(snapshot_.state.forward_mps));
 }
 
+void SimulationEngine::set_setup(double wing, double front_bias)
+{
+    if (snapshot_.tick != 0 || !(wing >= 0.84 && wing <= 1.16) || !(front_bias >= 0.50 && front_bias <= 0.68)) {
+        throw std::invalid_argument("Réglage de monoplace invalide.");
+    }
+    wing_ = wing;
+    config_.front_brake_fraction = front_bias;
+}
+
+void SimulationEngine::request_power_aids(bool drs, bool boost)
+{
+    drs_requested_ = drs;
+    boost_requested_ = boost;
+}
+
+void SimulationEngine::repair_front_wing()
+{
+    if (std::hypot(snapshot_.state.forward_mps, snapshot_.state.lateral_mps) > 0.56) {
+        throw std::invalid_argument("Réparation à l’arrêt uniquement.");
+    }
+    snapshot_.damage.front_wing = 0;
+}
+
 void SimulationEngine::set_road(RoadReading road)
 {
     if (!finite({road.elevation_m, road.gradient.x, road.gradient.y}) || std::hypot(road.gradient.x, road.gradient.y) > 1) {
@@ -377,6 +401,8 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
     }
     std::array<VehicleState, 4> states{};
     std::array<DriverInput, 4> inputs{};
+    std::array<VehicleConfig, 4> configurations{};
+    std::array<EnergyRecovery, 4> energy{};
     std::array<std::optional<TrackContact>, 4> contacts{};
     std::array<bool, 4> wall{};
     std::array<bool, 4> touched_car{};
@@ -386,6 +412,29 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
         }
         states[i] = engines[i]->snapshot_.state;
         inputs[i] = normalize_input(commands[i], engines[i]->config_.max_steering_rad);
+        const auto& engine = *engines[i];
+        auto& config = configurations[i];
+        config = engine.config_;
+        config.downforce_area_m2 *= engine.wing_;
+        config.drag_area_m2 *= 1 + 0.36 * (engine.wing_ - 1);
+        const auto& input = inputs[i];
+        const double forward = states[i].forward_mps;
+        auto& recovery = energy[i];
+        recovery = engine.snapshot_.energy;
+        recovery.drs = engine.drs_requested_ && forward >= 24 && input.brake == 0 && input.throttle > 0.2
+            && (!engine.surface_ || (engine.surface_->rain < 0.05 && engine.surface_->water < 0.25));
+        if (recovery.drs) {
+            config.drag_area_m2 *= 0.79;
+            config.downforce_area_m2 *= 0.88;
+        }
+        const double boost_w = std::min(105000.0, recovery.joules / step_s);
+        recovery.deploying = engine.boost_requested_ && forward >= 7 && input.brake == 0 && input.throttle > 0.45 && boost_w > 1;
+        if (recovery.deploying) {
+            config.max_wheel_power_w += boost_w;
+            recovery.joules -= boost_w * step_s;
+        } else if (forward > 9 && input.brake > 0) {
+            recovery.joules = std::min(4e6, recovery.joules + 75000 * input.brake * step_s);
+        }
     }
     for (int index = 0; index < substeps; ++index) {
         for (std::size_t i = 0; i < count; ++i) {
@@ -395,8 +444,8 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
             const auto previous = state;
             const double grip = engine.surface_ ? engine.tyre_.grip(*engine.surface_, std::abs(state.forward_mps)) : 1.0;
             const auto terrain = engine.terrain_at(state.position_m);
-            integrate(state, evaluate(engine.config_, state, inputs[i], grip, engine.surface_.has_value(), engine.road_,
-                      terrain, engine.snapshot_.damage), engine.config_, inputs[i]);
+            integrate(state, evaluate(configurations[i], state, inputs[i], grip, engine.surface_.has_value(), engine.road_,
+                      terrain, engine.snapshot_.damage), configurations[i], inputs[i]);
             const auto* limits = engine.collision_limits();
             if (!limits) continue;
             auto hit = limits->contact(previous.position_m, state.position_m, collision_radius_m);
@@ -460,12 +509,13 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
             const auto displacement = add(state.position_m, scaled(engine.snapshot_.state.position_m, -1));
             const double speed = std::abs(state.forward_mps);
             const double grip = tyres[i].grip(*engine.surface_, speed);
-            const auto forces = evaluate(engine.config_, state, inputs[i], grip, true, engine.road_, terrain, damage);
+            const auto forces = evaluate(configurations[i], state, inputs[i], grip, true, engine.road_, terrain, damage);
             const double slip = std::max(std::abs(forces.front.slip_angle_rad), std::abs(forces.rear.slip_angle_rad));
             tyres[i].step(*engine.surface_, std::hypot(displacement.x, displacement.y), speed, slip,
                          std::max(std::abs(inputs[i].throttle), inputs[i].brake));
         }
-        next[i] = sample(tick + 1, state, inputs[i], engine.config_, tyres[i], engine.surface_, engine.road_, terrain, damage);
+        next[i] = sample(tick + 1, state, inputs[i], configurations[i], tyres[i], engine.surface_, engine.road_, terrain, damage);
+        next[i].energy = energy[i];
         next[i].rays = engine.sense(state);
         for (std::size_t j = 0; j < count; ++j) {
             if (i != j) sense_cars(next[i], states[j], static_cast<int>(j));

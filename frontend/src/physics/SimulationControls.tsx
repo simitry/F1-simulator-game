@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { driverNames, type DriverCode } from './neuralRoute';
 import type { useSimulation } from './useSimulation';
 import { driverStyles } from './referenceDriver';
+import type { CircuitSection, CircuitTrack } from '../circuitMap';
+import { practiceSections } from './cornerPractice';
 
 const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const timeRate = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
@@ -16,12 +18,14 @@ function lapTime(seconds?: number) {
 
 export function SimulationControls({
   simulation,
+  track,
   focusViewport,
   onExercise,
   onTrial,
   sandbox = false,
 }: {
   simulation: ReturnType<typeof useSimulation>;
+  track: CircuitTrack;
   focusViewport: () => void;
   onExercise?: (manual?: boolean) => void;
   onTrial?: () => void;
@@ -30,6 +34,10 @@ export function SimulationControls({
   const { ready, snapshot, reference, mode, playing, error, finished } = simulation;
   const { loadingModel, modelError } = simulation;
   const [profile, setProfile] = useState<DriverCode>('VER');
+  const [corner, setCorner] = useState(0);
+  const sections = practiceSections(track);
+  const practice = simulation.practice;
+  const tuning = simulation.vehicleSetup;
   const blocked = reference?.status === 'blocked' && mode !== 'race' && mode !== 'sandbox';
   const recovering = reference?.status === 'recovering';
   const status = error ?? (loadingModel ? 'Préparation de la simulation…' : ready
@@ -57,6 +65,8 @@ export function SimulationControls({
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace()}>
           Course à 4
         </button>
+        <button type="button" disabled={!ready || playing || loadingModel}
+          onClick={() => void simulation.startRace(profile).then(focusViewport)}>Course contre l’IA</button>
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => simulation.start('reference')}>
           Pilote autonome
         </button>
@@ -76,7 +86,7 @@ export function SimulationControls({
           if (playing) simulation.pause();
           else {
             simulation.resume();
-            if (mode === 'manual' || mode === 'trial') focusViewport();
+            if (mode === 'manual' || mode === 'trial' || mode === 'practice' || simulation.race?.player) focusViewport();
           }
         }}>
           {playing ? 'Mettre en pause' : 'Reprendre'}
@@ -108,7 +118,44 @@ export function SimulationControls({
           onClick={() => void simulation.startNeural(profile)}>Pilote neuronal</button>
       </div>}
       {modelError && <p role="alert">{modelError}</p>}
-      {(mode === 'manual' || mode === 'trial') && <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer · R reculer</p>}
+      {!sandbox && <details open={practice ? true : undefined}>
+        <summary>Entraînement par virage et réglages</summary>
+        {sections.length > 0 && <div className="neural-controls">
+          <label className="circuit-choice">Virage
+            <select value={corner} disabled={playing} onChange={(event) => setCorner(Number(event.target.value))}>
+              {sections.map((section: CircuitSection, index) => <option key={section.start_m + '-' + index} value={index}>{section.label}</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={!ready || playing || loadingModel} onClick={() => {
+            simulation.startPractice(sections[corner]);
+            focusViewport();
+          }}>{practice ? 'Refaire le virage' : 'Entraînement par virage'}</button>
+        </div>}
+        {practice && <dl className="reference-readout" data-practice-time={practice.result?.time}>
+          <dt>{practice.label}</dt><dd>{practice.time === undefined ? 'Prise d’élan' : `${timeRate.format(practice.time)} s`}</dd>
+          {practice.result && <>
+            <dt>Passage</dt><dd>{practice.result.valid ? 'Valide' : 'Invalidé par une sortie ou un contact'}</dd>
+            <dt>Vitesse de sortie</dt><dd>{format.format(practice.result.exitSpeed * 3.6)} km/h</dd>
+            <dt>Freinage depuis l’entrée</dt><dd>{practice.result.brakeAt === undefined ? '—' : `${format.format(practice.result.brakeAt)} m`}</dd>
+            {practice.previous && <><dt>Passage précédent</dt><dd>{timeRate.format(practice.previous.time)} s · {format.format(practice.previous.exitSpeed * 3.6)} km/h
+              {practice.previous.brakeAt !== undefined && ` · frein à ${format.format(practice.previous.brakeAt)} m`}</dd></>}
+          </>}
+        </dl>}
+        <label className="circuit-choice">Appui au prochain départ · {format.format(tuning.wing * 100)} %
+          <input type="range" min="0.84" max="1.16" step="0.02" value={tuning.wing} disabled={playing}
+            onChange={(event) => simulation.setVehicleSetup({ ...tuning, wing: Number(event.target.value) })} />
+        </label>
+        <label className="circuit-choice">Freinage avant · {format.format(tuning.brakeBias * 100)} %
+          <input type="range" min="0.50" max="0.68" step="0.01" value={tuning.brakeBias} disabled={playing}
+            onChange={(event) => simulation.setVehicleSetup({ ...tuning, brakeBias: Number(event.target.value) })} />
+        </label>
+      </details>}
+      {(mode === 'manual' || mode === 'trial' || mode === 'practice' || simulation.race?.player) && <>
+        <p className="simulation-hint">↑ accélérer · ↓ freiner · ← → braquer · R reculer · D DRS · E ERS</p>
+        <p className="simulation-hint">Manette standard · stick gauche, gâchettes, boutons X et A pour DRS et ERS.</p>
+        {snapshot?.energy && <dl className="reference-readout"><dt>Batterie ERS</dt><dd>{format.format(snapshot.energy.charge * 100)} %
+          {snapshot.energy.deploying && ' · Déploiement'}</dd><dt>DRS</dt><dd>{snapshot.energy.drs ? 'Ouvert' : 'Fermé'}</dd></dl>}
+      </>}
       {mode === 'reference' && <p className="simulation-hint">Pilote de référence à règles</p>}
       {reference?.neural && (
         <p className="simulation-hint">

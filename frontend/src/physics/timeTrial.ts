@@ -1,6 +1,6 @@
 import type { CircuitTrack } from '../circuitMap';
 import { clamp, gridPose, projectPosition, sectorDistances, timingOrigin, wrap } from './referenceDriver';
-import type { VehiclePose, VehicleSnapshot } from './wasmTypes';
+import type { VehiclePose, VehicleSetup, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSetup } from './weatherTypes';
 
 export const trialRunup = 120;
@@ -62,11 +62,12 @@ export class TimeTrial {
   private best?: TrialLap;
   private last?: TrialLap;
 
-  constructor(private readonly track: CircuitTrack, initial: VehicleSnapshot, weather: WeatherSetup) {
+  constructor(private readonly track: CircuitTrack, initial: VehicleSnapshot, weather: WeatherSetup, setup?: VehicleSetup) {
     this.gates = sectorDistances(track);
     this.station = wrap(timingOrigin(track) - trialRunup, track.length_m);
     this.previous = initial;
-    this.key = `f1-trial-v1/${track.id}/${weather.mode}/${weather.compound}/${weather.seed}/${weather.rain}`;
+    const tuning = setup && (setup.wing !== 1 || setup.brakeBias !== 0.58) ? `/${setup.wing}/${setup.brakeBias}` : '';
+    this.key = `f1-trial-v1/${track.id}/${weather.mode}/${weather.compound}/${weather.seed}/${weather.rain}${tuning}`;
     this.best = loadLap(this.key, track.length_m);
   }
 

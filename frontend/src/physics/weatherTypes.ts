@@ -27,7 +27,7 @@ export interface WeatherSnapshot {
   rain: number;
   water: number;
   visibility: number;
-  zones: { water: number; rain: number }[];
+  zones: { water: number; rain: number; lineWater?: number }[];
 }
 
 export interface TyreSnapshot {

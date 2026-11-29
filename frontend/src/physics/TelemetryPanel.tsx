@@ -17,6 +17,7 @@ const metrics = {
   off_track_m_capped: ['Distance hors piste plafonnée', 'm', 1, 0], ground_grip_ratio: ['Adhérence relative du sol', '%', 100, 0],
   front_wing_damage: ['Dégâts de l’aileron avant', '%', 100, 0], suspension_damage: ['Dégâts de suspension', '%', 100, 0],
   powertrain_damage: ['Dégâts du groupe moteur', '%', 100, 0],
+  ers_charge_fraction: ['Charge ERS', '%', 100, 0], drs_open: ['DRS ouvert', '', 1, 0], ers_deploying: ['Déploiement ERS', '', 1, 0],
 } as const;
 type Metric = keyof typeof metrics;
 type Slot = { x: number; y: number; station: number } | null;

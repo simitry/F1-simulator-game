@@ -10,11 +10,11 @@
 
 namespace {
 
-constexpr int abi_version = 10;
+constexpr int abi_version = 11;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
-constexpr std::size_t snapshot_size = tyre_offset + 18;
+constexpr std::size_t snapshot_size = tyre_offset + 21;
 
 f1::VehicleState pose(double x, double y, double heading)
 {
@@ -197,7 +197,7 @@ WeatherContext* f1_weather_create(int cells, int mode, std::uint32_t seed, doubl
 {
     try {
         return new WeatherContext{f1::WeatherAgent(cells, static_cast<f1::WeatherMode>(mode), seed, rain),
-                                  std::vector<double>(8 + 2 * static_cast<std::size_t>(cells)), {}};
+                                  std::vector<double>(8 + 3 * static_cast<std::size_t>(cells)), {}};
     } catch (...) {
         return nullptr;
     }
@@ -249,15 +249,34 @@ void f1_weather_step(WeatherContext* weather, int a, int b, int c, int d)
     if (weather) weather->agent.step({a, b, c, d});
 }
 
-int f1_weather_apply(WeatherContext* weather, Context* car, int cell)
+int f1_weather_apply(WeatherContext* weather, Context* car, int cell, double lane)
 {
     if (!car) return 0;
     try {
-        car->engine.set_surface(weather ? std::optional<f1::SurfaceReading>(weather->agent.at(cell)) : std::nullopt);
+        car->engine.set_surface(weather ? std::optional<f1::SurfaceReading>(weather->agent.at(cell, std::isfinite(lane) ? lane : 0)) : std::nullopt);
         return 1;
     } catch (...) {
         return 0;
     }
+}
+
+int f1_setup_vehicle(Context* car, double wing, double front_bias)
+{
+    if (!car) return 0;
+    try { car->engine.set_setup(wing, front_bias); return 1; }
+    catch (...) { return 0; }
+}
+
+void f1_power_aids(Context* car, int drs, int boost)
+{
+    if (car) car->engine.request_power_aids(drs != 0, boost != 0);
+}
+
+int f1_repair_front_wing(Context* car)
+{
+    if (!car) return 0;
+    try { car->engine.repair_front_wing(); return 1; }
+    catch (...) { return 0; }
 }
 
 int f1_tyre_set(Context* car, int compound)
@@ -297,8 +316,9 @@ const double* f1_weather_snapshot(WeatherContext* weather)
     values[7] = 1 - 0.60 * mean.rain;
     for (int i = 0; i < weather->agent.cells(); ++i) {
         const auto local = weather->agent.at(i);
-        values[8 + 2 * i] = local.water;
-        values[9 + 2 * i] = local.rain;
+        values[8 + 3 * i] = local.water;
+        values[9 + 3 * i] = local.rain;
+        values[10 + 3 * i] = weather->agent.at(i, 1).water;
     }
     return values.data();
 }
@@ -350,7 +370,10 @@ const double* f1_snapshot(Context* context)
     context->values[offset++] = sample.terrain.grip_ratio;
     context->values[offset++] = sample.damage.front_wing;
     context->values[offset++] = sample.damage.suspension;
-    context->values[offset] = sample.damage.powertrain;
+    context->values[offset++] = sample.damage.powertrain;
+    context->values[offset++] = sample.energy.joules / 4e6;
+    context->values[offset++] = sample.energy.drs;
+    context->values[offset] = sample.energy.deploying;
     return context->values.data();
 }
 

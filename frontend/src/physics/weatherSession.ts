@@ -1,5 +1,5 @@
 import type { CircuitTrack } from '../circuitMap';
-import { projectPosition } from './referenceDriver';
+import { clamp, projectPosition, racingLine } from './referenceDriver';
 import type { WasmEngine, WasmWeather } from './wasmEngine';
 import type { VehicleSnapshot } from './wasmTypes';
 import archive from './weather-history.json';
@@ -52,14 +52,18 @@ export class WeatherSession {
 
   step(cars: readonly WasmEngine[], frames: readonly VehicleSnapshot[], pitStations?: (number | undefined)[]) {
     const seed = (this.track.start_line ?? this.track.control_line).s_m;
-    const zones = cars.map((car, i) => {
+    const line = racingLine(this.track);
+    const cells = cars.map((car, i) => {
       const frame = frames[i];
-      const station = pitStations?.[i] ?? projectPosition(this.track, frame.x, frame.y, this.stations.get(car) ?? seed).station;
+      const projected = projectPosition(this.track, frame.x, frame.y, this.stations.get(car) ?? seed);
+      const station = pitStations?.[i] ?? projected.station;
       this.stations.set(car, station);
-      return this.zone(station);
+      const lane = pitStations?.[i] === undefined && (frame.terrain?.outside ?? 0) === 0
+        ? clamp(1 - Math.abs(projected.lateralError - line.offset(station)) / 2.2, 0, 1) : 0;
+      return { zone: this.zone(station), lane };
     });
-    this.model.step(zones);
-    cars.forEach((car, i) => car.setWeather(this.model, zones[i]));
+    this.model.step(cells.map(({ zone, lane }, i) => zone + (lane > 0.43 && frames[i].forward > 7 ? this.model.zones : 0)));
+    cars.forEach((car, i) => car.setWeather(this.model, cells[i].zone, cells[i].lane));
   }
 
   snapshot() {

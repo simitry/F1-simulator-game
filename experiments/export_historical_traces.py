@@ -42,8 +42,11 @@ def export(dataset: Path, output: Path) -> None:
                 samples[row.slot] = [round(float(row.station_m), 3), round(float(row.speed_mps), 4),
                                      round(float(row.throttle), 4), int(row.brake), str(row.position_kind)]
             sectors = [round(float(items[column].iloc[0]), 3) if pd.notna(items[column].iloc[0]) else None for column in split_columns]
+            timed = items.loc[items["elapsed_est_s"].between(0, time)].sort_values("elapsed_est_s").drop_duplicates("elapsed_est_s")
+            ghost = [[round(float(row.elapsed_est_s), 3), round(float(row.station_m), 2), round(float(row.east_m), 2),
+                      round(float(row.north_m), 2), round(float(row.speed_mps), 2)] for row in timed.itertuples()]
             profiles[driver] = {"session": session_key, "lap": lap, "lap_s": time, "coverage": count,
-                                "sectors_s": sectors, "samples": samples}
+                                "sectors_s": sectors, "samples": samples, "ghost": ghost}
         circuits[circuit] = profiles
     report = {"schema": 1, "dataset": provenance["dataset"], "season": 2024, "bins": BINS,
               "source": "OpenF1", "columns": ["station_estimated_m", "speed_mps", "throttle_fraction", "brake_applied", "position_kind"],

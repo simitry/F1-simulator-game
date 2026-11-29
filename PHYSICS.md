@@ -156,3 +156,13 @@ Pour le contact retenu du pas physique, la sévérité simulée vaut `s = clamp(
 L’aileron retire `min(0,38, 0,8 × fraction_avant) × dégât_aileron` de l’appui nominal total, sur l’essieu avant. La suspension applique un facteur `1 − 0,42 × dégât_suspension` à l’adhérence des deux essieux. Le groupe moteur applique `1 − 0,68 × dégât_moteur` à la demande de couple aux roues. Ces coefficients de dégâts sont des estimations pour le simulateur.
 
 En conduite et en course, les barrières sont des segments de collision placés au-delà des lignes blanches. Le moteur balaie le disque de la voiture vers ces obstacles. Il calcule la perte d’adhérence et l’augmentation de la résistance au roulement depuis les lignes blanches, avec la loi de dégagement commune aux quatre circuits. La représentation du gravier et de l’asphalte en bord de piste indique le type de surface estimé pour le rendu.
+
+## Réglage, DRS et ERS
+
+Le réglage d’appui `a ∈ [0,84, 1,16]` s’applique à la surface d’appui et multiplie la surface de traînée par `1 + 0,36(a − 1)`. La part du freinage à l’avant se règle entre 50 % et 68 %. Le DRS applique des facteurs de 0,79 à la traînée et 0,88 à l’appui. Il requiert une demande en ligne droite estimée, 24 m/s au minimum, une accélération active et une piste suffisamment sèche. Le frein ferme le DRS.
+
+La batterie démarre à 2,8 MJ sur une capacité estimée de 4 MJ. Le déploiement donne jusqu’à 105 kW et `ΔE = −PΔt`. Le freinage au-dessus de 9 m/s recharge jusqu’à 75 kW proportionnellement à la demande. La stratégie énergétique et les zones DRS sont simplifiées.
+
+Un changement de pneus immobilise la voiture pendant 2,8 s au box. Le remplacement de pneus avec réparation de l’aileron prend 7 s. Les autres dégâts persistent.
+
+Sous pluie, la réduction d’eau `d` sur la trajectoire par zone évolue à `dd/dt = 0,020 N w − (0,013 + 0,090 r)d`, où `N` compte les voitures en mouvement proches de la trajectoire, `w` est l’eau hors ligne et `r` la pluie locale. `d` reste entre 0 et `0,58w`. L’eau locale appliquée aux pneus vaut `w − dL`. Le coefficient `L` décroît de 1 à 0 à mesure que l’écart à la trajectoire passe de 0 à 2,2 m. Le rendu reprend la différence calculée par le moteur.

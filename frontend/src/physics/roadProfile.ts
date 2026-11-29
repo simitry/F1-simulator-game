@@ -21,8 +21,8 @@ export class RoadProfile {
     this.station = station ?? (track.start_line ?? track.control_line).s_m;
   }
 
-  reset() {
-    this.station = (this.track.start_line ?? this.track.control_line).s_m;
+  reset(station = (this.track.start_line ?? this.track.control_line).s_m) {
+    this.station = station;
   }
 
   sample(x: number, y: number, pitStation?: number) {

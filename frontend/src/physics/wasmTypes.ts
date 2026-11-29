@@ -22,7 +22,10 @@ export interface PhysicsModule {
   _f1_weather_records(weather: number, count: number): number;
   _f1_weather_use_records(weather: number): number;
   _f1_weather_step(weather: number, a: number, b: number, c: number, d: number): void;
-  _f1_weather_apply(weather: number, car: number, zone: number): number;
+  _f1_weather_apply(weather: number, car: number, zone: number, lane: number): number;
+  _f1_setup_vehicle(car: number, wing: number, brakeBias: number): number;
+  _f1_power_aids(car: number, drs: number, boost: number): void;
+  _f1_repair_front_wing(car: number): number;
   _f1_weather_snapshot(weather: number): number;
   _f1_tyre_set(car: number, compound: number): number;
   _f1_tyre_condition(car: number, temperature: number, wear: number): number;
@@ -49,7 +52,11 @@ export interface DriverInput {
   throttle: number;
   brake: number;
   steering: number;
+  drs?: boolean;
+  boost?: boolean;
 }
+
+export type VehicleSetup = { wing: number; brakeBias: number };
 
 export interface TrackRay {
   angle: number;
@@ -99,5 +106,6 @@ export interface VehicleSnapshot extends VehiclePose, DriverInput {
   contact?: TrackContact;
   terrain?: { outside: number; grip: number };
   damage?: { frontWing: number; suspension: number; powertrain: number };
+  energy?: { charge: number; drs: boolean; deploying: boolean };
   rays: TrackRay[];
 }

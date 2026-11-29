@@ -30,7 +30,7 @@ public:
     void set_history(std::vector<WeatherRecord> records);
     void set_experiment(double humidity, double rain, double delay_s);
     void step(const std::array<int, 4>& passages);
-    SurfaceReading at(int cell) const;
+    SurfaceReading at(int cell, double lane = 0) const;
     SurfaceReading mean() const;
     int cells() const { return static_cast<int>(water_.size()); }
     double time_s() const;
@@ -44,6 +44,7 @@ private:
     std::size_t replay_ = 0;
     SurfaceReading climate_;
     std::vector<double> water_;
+    std::vector<double> dry_line_;
     std::vector<WeatherRecord> history_;
     struct Experiment { double humidity; double rain; double delay_s; };
     std::optional<Experiment> experiment_;

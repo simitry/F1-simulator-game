@@ -3,18 +3,18 @@ import { estimatedTransmission } from '../scene/vehiclePresentation';
 import type { DriverCode } from './neuralRoute';
 import type { RaceEntry } from './raceSession';
 import type { ReferenceTelemetry } from './referenceDriver';
-import type { VehicleSnapshot } from './wasmTypes';
+import type { VehicleSetup, VehicleSnapshot } from './wasmTypes';
 import type { SandboxSetup } from './sandboxConfig';
 import type { WeatherSetup, WeatherSnapshot } from './weatherTypes';
 
 export type VehicleId = DriverCode | 'solo' | 'obstacle';
-export type RunSetup = { mode: string; weather?: WeatherSetup; scenario?: SandboxSetup; laps?: number };
+export type RunSetup = { mode: string; weather?: WeatherSetup; scenario?: SandboxSetup; laps?: number; vehicleSetup?: VehicleSetup };
 
 export const columns = ['tick', 'time_s', 'station_estimated_m', 'east_m', 'north_m', 'speed_mps', 'throttle_fraction', 'brake_fraction',
   'steering_rad', 'rpm_estimated', 'gear_estimated', 'acceleration_x_mps2', 'acceleration_y_mps2', 'force_x_n', 'force_y_n',
   'water_fraction', 'rain_fraction', 'humidity_fraction', 'grip_ratio', 'tyre_compound', 'tyre_temperature_c', 'tyre_wear_fraction',
   'lap', 'last_lap_s', 'gap_m', 'contacts', 'inference_batch_ms', 'off_track_m_capped', 'ground_grip_ratio',
-  'front_wing_damage', 'suspension_damage', 'powertrain_damage'] as const;
+  'front_wing_damage', 'suspension_damage', 'powertrain_damage', 'ers_charge_fraction', 'drs_open', 'ers_deploying'] as const;
 export const channel = Object.fromEntries(columns.map((name, index) => [name, index])) as Record<typeof columns[number], number>;
 export type Sample = (number | null)[];
 
@@ -82,7 +82,8 @@ export class TelemetryRecorder {
       frame.tyres?.grip ?? null, frame.tyres?.compound ?? null, frame.tyres?.temperature ?? null, frame.tyres?.wear ?? null,
       guide ? guide.laps + 1 : null, guide?.lastLap ?? null, race?.gap ?? null, frame.collisionCount,
       guide?.neural?.inference.inferenceMs ?? null, frame.terrain?.outside ?? null, frame.terrain?.grip ?? null,
-      frame.damage?.frontWing ?? null, frame.damage?.suspension ?? null, frame.damage?.powertrain ?? null], this.capacity);
+      frame.damage?.frontWing ?? null, frame.damage?.suspension ?? null, frame.damage?.powertrain ?? null,
+      frame.energy?.charge ?? null, frame.energy ? Number(frame.energy.drs) : null, frame.energy ? Number(frame.energy.deploying) : null], this.capacity);
   }
 }
 

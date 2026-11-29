@@ -1,4 +1,5 @@
-import { DataTexture, LinearFilter, Mesh, MeshLambertMaterial, MeshStandardMaterial, RedFormat, Vector4, type Object3D } from 'three';
+import { AdditiveBlending, BufferGeometry, DataTexture, Float32BufferAttribute, LinearFilter, Mesh, MeshLambertMaterial,
+  MeshStandardMaterial, Points, RedFormat, ShaderMaterial, Vector4, type Object3D } from 'three';
 import type { Floodlight } from '../trackSurroundings';
 
 const resolution = 3;
@@ -73,4 +74,37 @@ export function buildFloodlightMap(fixtures: Floodlight[]) {
   }
 
   return { texture, area, apply, dispose: () => texture.dispose() };
+}
+
+export function buildFloodlightGlows(positions: readonly { x: number; y: number; z: number }[]) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions.flatMap(({ x, y, z }) => [x, y - 0.08, z]), 3));
+  const material = new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending,
+    uniforms: { height: { value: 540 }, visibility: { value: 1 } },
+    vertexShader: `
+      uniform float height;
+      uniform float visibility;
+      varying float intensity;
+      void main() {
+        vec4 eye = modelViewMatrix * vec4(position, 1.0);
+        float distance = -eye.z;
+        gl_Position = projectionMatrix * eye;
+        gl_PointSize = clamp(2.2 + 1.05 * height * projectionMatrix[1][1] / max(1.0, distance), 4.2, 27.0);
+        intensity = 1.0 - smoothstep(130.0, 600.0, distance / max(visibility, 0.48));
+      }
+    `,
+    fragmentShader: `
+      varying float intensity;
+      void main() {
+        float radius = 2.0 * length(gl_PointCoord - vec2(0.5));
+        float core = 1.0 - smoothstep(0.10, 0.50, radius);
+        float halo = 1.0 - smoothstep(0.14, 1.0, radius);
+        gl_FragColor = vec4(vec3(0.68, 0.83, 1.0), intensity * (0.79 * core + 0.21 * halo));
+      }
+    `,
+  });
+  const points = new Points(geometry, material);
+  points.frustumCulled = false;
+  return { points, uniforms: material.uniforms, dispose() { geometry.dispose(); material.dispose(); } };
 }

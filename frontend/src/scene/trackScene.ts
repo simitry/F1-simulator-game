@@ -19,7 +19,8 @@ import { buildGuideMesh } from './drivingGuideScene';
 import type { GuidePoint } from '../physics/drivingGuide';
 import type { TrialGhost } from '../physics/timeTrial';
 import { trackSurroundings } from '../trackSurroundings';
-import { buildFloodlightMap } from './floodlightMap';
+import { buildFloodlightGlows, buildFloodlightMap } from './floodlightMap';
+import { buildTrackDetails } from './trackDetails';
 
 function skyDome(night: boolean, horizon: Color) {
   const material = new ShaderMaterial({
@@ -85,11 +86,13 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   canvas.tabIndex = 0;
   canvas.dataset.quality = quality;
   canvas.setAttribute('role', 'img');
-  const camera = new CameraManager();
+  const camera = new CameraManager(track);
   const scene = new Scene();
   const night = track.id === 'jeddah';
   const fixtures = night ? trackSurroundings(track).floodlights : [];
   const floodlights = fixtures.length ? buildFloodlightMap(fixtures) : undefined;
+  let lampGlows: ReturnType<typeof buildFloodlightGlows> | undefined;
+  let details: ReturnType<typeof buildTrackDetails> | undefined;
   const horizon = new Color(night ? '#192845' : '#d5e2d9');
   const clearHorizon = horizon.clone();
   const wetHorizon = new Color(night ? '#28374e' : '#a6b4bc');
@@ -135,6 +138,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     geometries.forEach((geometry) => geometry.dispose());
     materials.forEach((material) => material.dispose());
     floodlights?.dispose();
+    lampGlows?.dispose();
+    details?.dispose();
     spray.dispose();
     rain.dispose();
     renderer.dispose();
@@ -149,10 +154,17 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     const ambient = new HemisphereLight(night ? '#98aacc' : '#e3f4ff', night ? '#6f7791' : '#a19475', night ? 1.10 : 2.0);
     scene.add(sky.dome, car.root, debug.lines, spray.points, rain.streaks, guide.mesh, sunlight, ambient);
     const scenery = buildScenery(track, night);
+    if (scenery.lampPositions.length) {
+      lampGlows = buildFloodlightGlows(scenery.lampPositions);
+      scene.add(lampGlows.points);
+      canvas.dataset.visibleFixtures = String(scenery.lampPositions.length);
+    }
     const trackMeshes = buildTrackMeshes(track, night, roadWeather, scenery.groundHeight);
     barriers = trackMeshes.getObjectByName('track-barriers');
     exerciseBarriers = trackMeshes.getObjectByName('exercise-barriers');
     scene.add(trackMeshes, scenery.group);
+    details = buildTrackDetails(track);
+    scene.add(details.group);
     if (stoppedCar) scene.add(stoppedCar.root);
     floodlights?.apply(scene);
   } catch (error) {
@@ -168,6 +180,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit));
       renderer.setSize(width, height, false);
       camera.resize(width, height);
+      if (lampGlows) lampGlows.uniforms.height.value = canvas.height;
       spray.resize(canvas.height);
       rain.resize(canvas.width, canvas.height);
     },
@@ -225,8 +238,10 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       roadWeather.wetness.value = Math.max(localWater, (weather?.water ?? 0) * 0.65);
       roadWeather.intensity.value = intensity;
       roadWeather.time.value = clock;
+      details?.update(weather);
       sky.uniforms.storm.value = intensity;
       sky.uniforms.time.value = clock;
+      if (lampGlows) lampGlows.uniforms.visibility.value = weather?.visibility ?? 1;
       if (scene.fog instanceof Fog) {
         const visibility = weather?.visibility ?? 1;
         horizon.copy(clearHorizon).lerp(wetHorizon, Math.max(intensity, 0.35 * localWater));

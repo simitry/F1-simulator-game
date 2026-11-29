@@ -13,6 +13,7 @@ const cameraLabels: Record<SceneCamera, string> = {
   cockpit: 'Vue du cockpit',
   chase: 'Vue de poursuite',
   aerial: 'Vue aérienne',
+  tv: 'Caméra TV de bord de piste',
 };
 
 const rpmFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });

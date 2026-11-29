@@ -81,6 +81,12 @@ struct VehicleDamage {
     double powertrain = 0;
 };
 
+struct EnergyRecovery {
+    double joules = 2.8e6;
+    bool drs = false;
+    bool deploying = false;
+};
+
 struct SimulationSnapshot {
     std::uint64_t tick = 0;
     double time_s = 0.0;
@@ -98,6 +104,7 @@ struct SimulationSnapshot {
     RoadReading road;
     TerrainReading terrain;
     VehicleDamage damage;
+    EnergyRecovery energy;
 };
 
 class SimulationEngine {
@@ -117,6 +124,9 @@ public:
     void set_road(RoadReading road);
     void set_compound(Compound compound);
     void set_tyre_condition(double temperature_c, double wear);
+    void set_setup(double wing, double front_bias);
+    void request_power_aids(bool drs, bool boost);
+    void repair_front_wing();
     std::array<double, 6> preview_grip(double water, double speed_mps) const;
     void step(DriverInput input);
     static void step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count);
@@ -124,6 +134,9 @@ public:
 private:
     TerrainReading terrain_at(Vec2 position) const;
     VehicleConfig config_;
+    double wing_ = 1;
+    bool drs_requested_ = false;
+    bool boost_requested_ = false;
     SimulationSnapshot snapshot_;
     TrackLimits limits_;
     std::optional<TrackLimits> barriers_;

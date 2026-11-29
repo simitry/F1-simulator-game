@@ -66,7 +66,7 @@ export function WeatherDiagnostics({ weather, tyres }: { weather: WeatherSnapsho
       </div>
       <div className="weather-zone-list" aria-label="Humidité par portion, dans l’ordre des stations">
         {weather.zones.map((zone, i) => (
-          <span key={i} title={`Portion ${i + 1} · eau ${percent(zone.water)} · pluie ${percent(zone.rain)}`}
+          <span key={i} title={`Portion ${i + 1} · eau ${percent(zone.water)} · sur la ligne ${percent(zone.lineWater ?? zone.water)} · pluie ${percent(zone.rain)}`}
             style={{ backgroundColor: `rgba(105, 180, 255, ${0.10 + 0.88 * zone.water})` }} />
         ))}
       </div>

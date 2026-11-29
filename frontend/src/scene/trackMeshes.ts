@@ -169,6 +169,10 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
   if (pit.length > 1) {
     const [pitLeft, pitRight] = laneEdges(pit, track.pit_lane.width_m ?? 6);
     strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, track.elevation?.pit_m, true);
+    for (const edge of [pitLeft, pitRight]) {
+      strip.ribbon(edge, offsetBoundary(pit, edge, -0.13), 0.039,
+        (index) => index >= 2 && index < pit.length - 3 ? paint : undefined, undefined, track.elevation?.pit_m);
+    }
   }
   for (const [sideIndex, side] of [left, right].entries()) {
     const sign = sideIndex === 0 ? 1 : -1;

@@ -298,6 +298,13 @@ export class ReferenceDriver {
 
   get completedTime() { return this.lapStarted; }
 
+  observeManual(state: VehicleSnapshot) {
+    const pose = projectPosition(this.track, state.x, state.y, this.previousStation);
+    this.observePit(state, pose.station, pose.point, pose.point, Math.hypot(state.forward, state.lateral));
+    this.telemetry.lateralError = pose.lateralError;
+    this.telemetry.headingError = angleDelta(state.heading - pose.heading);
+  }
+
   private targetSpeed(station: number, grip = 1) {
     return this.line.speed(station, grip);
   }

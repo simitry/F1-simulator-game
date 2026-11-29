@@ -9,8 +9,8 @@ assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exéc
 
 const wasmBinary = await readFile(new URL('../../frontend/src/physics/generated/f1_engine.wasm', import.meta.url));
 const engine = await createModule({ wasmBinary });
-assert.equal(engine._f1_abi_version(), 10);
-assert.equal(engine._f1_snapshot_size(), 89);
+assert.equal(engine._f1_abi_version(), 11);
+assert.equal(engine._f1_snapshot_size(), 92);
 assert.equal(engine._f1_create(NaN, 0, 0), 0);
 
 const pose = [123.4, -520.5, 0.6];
@@ -112,6 +112,19 @@ try {
   assert.ok(Math.abs(east * corner[31] + north * corner[32]) < 1e-8);
   assert.ok(Math.hypot(forward, lateral) > 1, 'Un choc oblique conserve une vitesse tangentielle');
   console.log(`Collision simulée au premier enchaînement de Jeddah après ${corner[1].toFixed(2)} s.`);
+  const power = engine._f1_create_experiment(0, 0, 0, 55, 798, 550000, 1, 120);
+  try {
+    assert.ok(power);
+    assert.equal(engine._f1_setup_vehicle(power, 1.12, 0.63), 1);
+    engine._f1_power_aids(power, 1, 1);
+    assert.equal(engine._f1_step(power, 1, 0, 0), 1);
+    const deployed = snapshot(power)[89];
+    assert.ok(deployed < 0.7 && snapshot(power)[90] === 1 && snapshot(power)[91] === 1);
+    assert.equal(engine._f1_step(power, 0, 1, 0), 1);
+    assert.ok(snapshot(power)[89] > deployed && snapshot(power)[90] === 0 && snapshot(power)[91] === 0);
+  } finally {
+    engine._f1_destroy(power);
+  }
 } finally {
   engine._f1_destroy(otherCar);
   engine._f1_destroy(car);

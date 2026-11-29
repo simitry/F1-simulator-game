@@ -9,6 +9,7 @@ import { indexAt, pointAt, racingLine } from './physics/referenceDriver';
 import type { GuidePoint } from './physics/drivingGuide';
 import type { TrialGhost } from './physics/timeTrial';
 import { lateralPoint, trackSurroundings } from './trackSurroundings';
+import { brakingMarkers } from './trackMarkers';
 
 export type Point = readonly number[];
 
@@ -261,6 +262,12 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
       if (end > first && zone.water >= 0.02) {
         line(geometry.centerline.slice(first, end + 1), `rgb(112 181 255 / ${0.22 + zone.water * 0.67})`,
           Math.max(2, Math.min(7, 0.6 * geometry.width_m * scale)));
+        const difference = zone.water - (zone.lineWater ?? zone.water);
+        if (view.follow && difference > 0.012) {
+          const course = racingLine(track);
+          line(geometry.stations_m.slice(first, end + 1).map((station) => course.sample(station)),
+            `rgb(147 170 180 / ${Math.min(0.7, 3.4 * difference)})`, 2.8 * scale);
+        }
       }
       first = end;
     }
@@ -279,6 +286,28 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   }
   canvas.dataset.guide = String(view.guidePoints?.length ?? 0);
   if (view.showPit) line(pit.centerline, '#ffbb74', 2, [6, 4]);
+  if (view.follow) {
+    for (const marker of brakingMarkers(track)) {
+      const [x, y] = project(marker.point);
+      if (x < -18 || x > width + 18 || y < -14 || y > height + 14) continue;
+      context.fillStyle = '#f1f3ef';
+      context.fillRect(x - 11.5, y - 6, 23, 12);
+      context.fillStyle = '#15191b';
+      context.font = 'bold 9px system-ui';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(String(marker.distance), x, y + 0.5);
+    }
+  }
+  if (view.race?.yellow) {
+    const [x, y] = project(pointAt(track, view.race.yellow.station));
+    context.fillStyle = '#ffdc63';
+    context.beginPath();
+    context.moveTo(x, y - 11);
+    context.lineTo(x - 8, y + 3);
+    context.lineTo(x + 8, y + 3);
+    context.fill();
+  }
   if (track.focusSection) {
     const { label, start_m, end_m } = track.focusSection;
     const first = indexAt(geometry.stations_m, start_m);

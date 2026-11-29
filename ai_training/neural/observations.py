@@ -57,7 +57,7 @@ def prepare_dataset(folder: Path, circuit_root: Path) -> tuple[pd.DataFrame, dic
     laps = pd.read_parquet(folder / "laps.parquet", columns=[*LAP_KEYS, "lap_time_s"])
     fast = laps["lap_time_s"] <= 1.045 * laps.groupby(["session_key", "driver_code"])["lap_time_s"].transform("min")
     telemetry = pd.read_parquet(folder / "telemetry.parquet", columns=[
-        *LAP_KEYS, "x_est_m", "y_est_m", "speed_mps", "throttle_pct", "brake_applied", "position_kind",
+        *LAP_KEYS, "x_est_m", "y_est_m", "speed_mps", "throttle_pct", "brake_applied", "position_kind", "elapsed_est_s",
     ])
     telemetry = telemetry.merge(laps.loc[fast, LAP_KEYS], on=LAP_KEYS, validate="many_to_one")
     telemetry = telemetry.dropna(subset=["x_est_m", "y_est_m", "speed_mps", "throttle_pct", "brake_applied"])
@@ -78,11 +78,12 @@ def prepare_dataset(folder: Path, circuit_root: Path) -> tuple[pd.DataFrame, dic
         ])
         points = records[["x_est_m", "y_est_m"]].to_numpy()
         score, rotation, shift = register_frame(axis, points)
-        distance, projected = cKDTree(axis).query(points @ rotation + shift)
+        aligned = points @ rotation + shift
+        distance, projected = cKDTree(axis).query(aligned)
         keep = distance <= MAX_POSITION_ERROR_M
         usable = records.loc[keep].reset_index(drop=True)
         features = geometry_features(stations[projected[keep]], track)
-        usable = usable.assign(split=assignments[circuit], station_m=stations[projected[keep]])
+        usable = usable.assign(split=assignments[circuit], station_m=stations[projected[keep]], east_m=aligned[keep, 0], north_m=aligned[keep, 1])
         frames.append(pd.concat([usable, pd.DataFrame(features, columns=FEATURES)], axis=1))
         calibration[circuit] = {
             "median_error_m": round(score, 3), "retained": int(keep.sum()), "rejected": int((~keep).sum()),
