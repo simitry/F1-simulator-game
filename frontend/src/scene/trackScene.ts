@@ -243,10 +243,13 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       guide.update(guidePoints);
       const service = pit ?? race?.entries.find((entry) => entry.code === race.selected);
       const atBox = service?.serviceTime !== undefined;
+      const rivalCode = mode === 'tv' && !atBox ? race?.tvShot?.rival : undefined;
+      const rival = rivalCode ? fleet.get(rivalCode)?.root : undefined;
+      const paired = rival && subject.root.position.distanceToSquared(rival.position) <= 44 ** 2 ? rival : undefined;
       if (atBox) {
         const garage = pitLaneFor(track).garages.find(({ team }) => team === driverProfile(service.code).team);
         camera.followPit(subject.root, garage?.side ?? 1);
-      } else camera.follow(mode, subject.root);
+      } else camera.follow(mode, subject.root, paired);
       sky.dome.position.copy(camera.camera.position);
       const intensity = weather?.rain ?? 0;
       const localWater = snapshot.tyres?.water ?? 0;
@@ -278,6 +281,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       canvas.dataset.cars = race ? String(race.entries.length) : obstacle ? '2' : '1';
       canvas.dataset.chassis = subject.root.name;
       canvas.dataset.pitCamera = String(atBox);
+      if (paired && rivalCode) canvas.dataset.tvRival = rivalCode;
+      else delete canvas.dataset.tvRival;
       canvas.dataset.wheels = String(subject.wheels.filter(({ pivot }) => pivot.visible).length);
       canvas.dataset.wing = String(subject.frontWing.visible);
       canvas.dataset.ghost = String(Boolean(ghost));

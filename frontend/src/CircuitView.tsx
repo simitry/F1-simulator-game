@@ -8,6 +8,7 @@ import { CornerPassPanel } from './physics/CornerPassPanel';
 import { NeuralInspector } from './physics/NeuralInspector';
 import { RaceStandings } from './physics/RaceStandings';
 import { TimingTower } from './physics/TimingTower';
+import type { TvShot } from './physics/raceDirector';
 import { RaceRadio, RaceSignals } from './physics/RaceSignals';
 import { StrategyPanel } from './physics/StrategyPanel';
 import { lapTime, SimulationControls } from './physics/SimulationControls';
@@ -30,6 +31,10 @@ const cameras: [CircuitCamera, string][] = [
 const ProfileComparison = lazy(() => import('./physics/ProfileComparison'));
 const TelemetryPanel = lazy(() => import('./physics/TelemetryPanel'));
 const TrialPanel = lazy(() => import('./physics/TrialPanel'));
+const tvLabels: Record<TvShot['kind'], string> = {
+  start: 'Départ', rotation: 'En piste', battle: 'Duel', overtake: 'Dépassement',
+  incident: 'Incident', pit: 'Arrêt aux stands', finish: 'Arrivée',
+};
 
 export function CircuitView({ track, audio, sandbox = false }: { track: CircuitTrack; audio: RaceAudio; sandbox?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -37,6 +42,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const drag = useRef<{ id: number; x: number; y: number; pan: [number, number] }>(null);
   const [zoom, setZoom] = useState(1);
   const [camera, setCamera] = useState<CircuitCamera>('map');
+  const [autoTv, setAutoTv] = useState(true);
   const [pan, setPan] = useState<[number, number]>([0, 0]);
   const [showCenter, setShowCenter] = useState(true);
   const [showRacingLine, setShowRacingLine] = useState(false);
@@ -56,11 +62,14 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const [replay, setReplay] = useState<ReplayFrame[]>();
   const [replayIndex, setReplayIndex] = useState(0);
   const [replaying, setReplaying] = useState(false);
-  const simulation = useSimulation(track, audio.observe);
+  const simulation = useSimulation(track, audio.observe, audio.reset);
   const { history, reference, perception, trial } = simulation;
   const selectedReplay = !simulation.playing ? replay?.[replayIndex] : undefined;
   const snapshot = selectedReplay?.frame ?? simulation.snapshot;
-  const race = selectedReplay ? selectedReplay.race : simulation.race;
+  const raceFrame = selectedReplay ? selectedReplay.race : simulation.race;
+  const race = !selectedReplay && !autoTv && raceFrame?.tvShot ? { ...raceFrame, tvShot: undefined } : raceFrame;
+  const tvAvailable = camera === 'tv' && race?.entries.length === 20 && !race.player;
+  const tvShot = tvAvailable ? race.tvShot : undefined;
   const pit = selectedReplay ? selectedReplay.pit : simulation.manualPit;
   const pitCamera = (pit ?? race?.entries.find((entry) => entry.code === race.selected))?.serviceTime !== undefined;
   const weather = selectedReplay ? selectedReplay.weather : simulation.weather;
@@ -116,6 +125,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   function selectCamera(next: CircuitCamera) {
     if (next === camera) return;
     setCamera(next);
+    simulation.setTvDirection(next === 'tv' && autoTv);
     setZoom(1);
     setPan([0, 0]);
     drag.current = null;
@@ -159,6 +169,10 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
               <button key={id} type="button" disabled={id !== 'map' && !snapshot}
                 aria-pressed={camera === id} onClick={() => selectCamera(id)}>{label}</button>
             ))}
+            {tvAvailable && !selectedReplay && <button type="button" aria-pressed={autoTv} onClick={() => {
+              setAutoTv(!autoTv);
+              simulation.setTvDirection(!autoTv);
+            }}>Réalisation auto</button>}
           </div>
           <div className="map-controls" role="group" aria-label="Outils de la vue">
             {mapVisible && (
@@ -192,6 +206,10 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
       <div className={sandbox ? 'broadcast-deck sandbox-deck' : 'broadcast-deck'}>
         {!sandbox && <TimingTower race={race} selectedLaps={simulation.raceLaps} playing={simulation.playing}
           tyre={simulation.weatherSetup.compound} replay={Boolean(selectedReplay)} onFocus={(code) => {
+            if (tvAvailable) {
+              setAutoTv(false);
+              simulation.setTvDirection(false);
+            }
             if (code !== race?.selected) resetAudio();
             simulation.selectDriver(code);
           }} />}
@@ -235,6 +253,10 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
                 <span>{selectedReplay ? 'Replay' : pitCamera && !mapVisible ? 'Caméra des stands' : cameras.find(([id]) => id === camera)?.[1]}</span>
                 {speed !== undefined && <span><strong>{speed}</strong> km/h</span>}
               </div>
+              {tvAvailable && race && <div className="tv-caption" data-tv-shot={tvShot?.kind ?? 'manual'} data-tv-driver={race.selected}>
+                <span>{tvShot ? tvLabels[tvShot.kind] : 'Pilote suivi'}</span>
+                <strong>{race.selected}{tvShot?.rival ? ' / ' + tvShot.rival : ''}</strong>
+              </div>}
               {(!selectedReplay && simulation.manualClock || race?.elapsed !== undefined) && <div className="drive-clock" aria-label="Chronométrage simulé">
                 <span>{race ? 'Course' : 'Session'}</span>
                 <time>{lapTime(race?.elapsed ?? simulation.manualClock?.session)}</time>

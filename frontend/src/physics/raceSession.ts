@@ -10,6 +10,7 @@ import type { DriverInput, VehicleSetup, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSession } from './weatherSession';
 import { experimentVehicle, type SandboxSetup } from './sandboxConfig';
 import { holdAtBox, stopDuration } from './pitService';
+import type { RaceMoment, TvShot } from './raceDirector';
 
 export type PitStatus = 'Entrée prévue' | 'Voie des stands' | 'Changement de pneus' | 'Sortie des stands';
 
@@ -72,6 +73,8 @@ export interface RaceView {
   laps: number;
   elapsed?: number;
   events: readonly PitEvent[];
+  moments?: readonly RaceMoment[];
+  tvShot?: TvShot;
   grid: RaceCode[];
   section?: string;
   player?: RaceCode;
@@ -113,6 +116,8 @@ export class RaceSession {
   private readonly pit: PitLane;
   private readonly sectionGoal?: number;
   private events: PitEvent[] = [];
+  private moments: RaceMoment[] = [];
+  private readonly contactTicks = new Map<number, number>();
   private overtakes = 0;
   private followed = 0;
   private pending?: { compound: number; repair: boolean };
@@ -474,6 +479,16 @@ export class RaceSession {
     });
     this.integrate(commands, weather);
     this.updatePitSpeed();
+    const moments: RaceMoment[] = [];
+    for (const [index, frame] of this.frames.entries()) {
+      const hit = frame.contact;
+      if (!hit || Math.hypot(hit.impulseX, hit.impulseY) < 900 || frame.tick - (this.contactTicks.get(index) ?? -Infinity) < 240) continue;
+      const opponent = hit.opponent;
+      this.contactTicks.set(index, frame.tick);
+      if (opponent !== undefined) this.contactTicks.set(opponent, frame.tick);
+      moments.push({ kind: 'incident', tick: frame.tick, code: this.grid[index].code,
+        rival: opponent === undefined ? undefined : this.grid[opponent]?.code });
+    }
     for (let i = 0; i < this.grid.length; i++) {
       for (let j = i + 1; j < this.grid.length; j++) {
         const key = i * this.grid.length + j;
@@ -485,10 +500,18 @@ export class RaceSession {
         const sign = Math.sign(delta);
         if (old !== undefined && old !== sign && Math.min(first, second) >= 0
           && !this.visits[i] && !this.visits[j] && !this.retirements.has(i) && !this.retirements.has(j)
-          && this.finishes[i] === undefined && this.finishes[j] === undefined) this.overtakes++;
+          && this.finishes[i] === undefined && this.finishes[j] === undefined) {
+          this.overtakes++;
+          const a = this.frames[i], b = this.frames[j];
+          if (Math.hypot(a.x - b.x, a.y - b.y) <= 42) {
+            moments.push({ kind: 'overtake', tick: a.tick, code: this.grid[sign > 0 ? i : j].code,
+              rival: this.grid[sign > 0 ? j : i].code });
+          }
+        }
         this.passes.set(key, sign);
       }
     }
+    if (moments.length) this.moments = [...this.moments, ...moments].slice(-20);
   }
 
   view(): RaceView {
@@ -530,6 +553,7 @@ export class RaceSession {
         serviceProgress: this.serviceProgress(index), penalty: this.penaltyTimes[index], pitSpeed: this.pitSpeed[index],
       })),
       selected: this.grid[this.followed].code, overtakes: this.overtakes, finished: this.finished, laps: this.laps, events: this.events,
+      moments: this.moments,
       elapsed: Math.max(0, time - this.greenAt),
       grid: this.grid.map(({ code }) => code), section: this.setup?.circuit === 'silverstone' ? this.track.focusSection?.label : undefined,
       player: this.player?.code, pendingPit: Boolean(this.pending),

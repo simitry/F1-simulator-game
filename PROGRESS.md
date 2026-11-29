@@ -401,3 +401,9 @@ Deux variantes d’entraînement ont surpondéré la vitesse et testé une archi
 ## Lisibilité du chrono en caméra TV
 
 - `CircuitView.tsx` regroupe la caméra, l’unique indicateur de vitesse et le chrono. Les styles placent les alertes à gauche et les mesures du cockpit en bas. `node .tool-tmp/viewport_hud.mjs` vérifie l’absence de chevauchement en caméra TV à 1 440 et 390 px, ainsi que le cockpit et le suivi 2D sur la version statique. `npm.cmd --prefix frontend test` passe avec 19 tests et `npm.cmd --prefix frontend run build` actualise la version locale et son archive.
+
+## Réalisation TV de la course à vingt
+
+- `raceDirector.ts` alterne les plans entre les pilotes. Les dépassements détectés et les contacts significatifs priment sur la rotation. La réalisation réserve aussi des plans aux duels serrés, aux arrêts aux stands et à l’arrivée. `CameraManager.ts` cadre deux voitures proches, et le bandeau indique les pilotes et le motif du plan. Le clic dans le classement verrouille le suivi. **Réalisation auto** réactive la rotation.
+- `node .tool-tmp/tv_director_race.mjs` vérifie que chacun des vingt pilotes a été le sujet principal d’au moins un plan dans trois courses de contrôle à Monza, Spa-Francorchamps et Jeddah. La caméra suit des duels et des arrêts à Spa. Les trois courses de contrôle ne produisent aucun dépassement. Un scénario provoqué dans le moteur vérifie la détection du dépassement de Verstappen par Hamilton et la sélection des deux pilotes par la caméra.
+- `npm.cmd --prefix frontend test` passe avec 22 tests. `npm.cmd --prefix frontend run build` actualise [le simulateur local](http://127.0.0.1:4173/f1-sim/) et son archive. Sur la version statique, `node .tool-tmp/tv_director_ui.mjs http://127.0.0.1:4173/f1-sim/` confirme les changements de pilote et le cadrage à deux en 3D, puis le suivi de Hülkenberg verrouillé depuis le classement et la reprise de la rotation.

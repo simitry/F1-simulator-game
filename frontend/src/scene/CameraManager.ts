@@ -7,6 +7,7 @@ import { roadHeight } from '../physics/roadProfile';
 export class CameraManager {
   readonly camera = new PerspectiveCamera(62, 1, 0.065, 2400);
   private readonly lookAt = new Vector3();
+  private readonly secondCar = new Vector3();
   private readonly positions: Vector3[];
   private tvCamera?: Vector3;
 
@@ -26,23 +27,28 @@ export class CameraManager {
     this.camera.updateProjectionMatrix();
   }
 
-  follow(mode: SceneCamera, car: Object3D) {
+  follow(mode: SceneCamera, car: Object3D, rival?: Object3D) {
     const rig = cameraRigs[mode];
-    if (this.camera.fov !== rig.fov) {
-      this.camera.fov = rig.fov;
-      this.camera.near = rig.near;
-      this.camera.updateProjectionMatrix();
-    }
     if (mode === 'tv' && this.positions.length) {
       const subject = car.getWorldPosition(this.lookAt);
+      let span = 0;
+      if (rival) {
+        rival.getWorldPosition(this.secondCar);
+        span = subject.distanceTo(this.secondCar);
+        subject.lerp(this.secondCar, 0.48);
+      }
       let nearest = this.positions[0];
       for (const position of this.positions) if (position.distanceToSquared(subject) < nearest.distanceToSquared(subject)) nearest = position;
       if (!this.tvCamera || this.tvCamera.distanceTo(subject) > nearest.distanceTo(subject) + 16) this.tvCamera = nearest;
       this.camera.position.copy(this.tvCamera);
+      const distance = this.tvCamera.distanceTo(subject);
+      const groupFov = span > 0 ? 2 * Math.atan2((span * 0.60 + 3) / Math.min(1, this.camera.aspect), distance) * 180 / Math.PI : rig.fov;
+      this.setProjection(Math.min(76, Math.max(rig.fov, groupFov)), rig.near);
       subject.y += 0.65;
       this.camera.lookAt(subject);
       return;
     }
+    this.setProjection(rig.fov, rig.near);
     this.tvCamera = undefined;
     this.camera.position.set(...rig.position);
     car.localToWorld(this.camera.position);
@@ -52,15 +58,18 @@ export class CameraManager {
   }
 
   followPit(car: Object3D, side: number) {
-    if (this.camera.fov !== 50 || this.camera.near !== 0.1) {
-      this.camera.fov = 50;
-      this.camera.near = 0.1;
-      this.camera.updateProjectionMatrix();
-    }
+    this.setProjection(50, 0.1);
     this.camera.position.set(4.65, 4.4, -side * 6.4);
     car.localToWorld(this.camera.position);
     this.lookAt.set(0.26, 0.38, 0);
     car.localToWorld(this.lookAt);
     this.camera.lookAt(this.lookAt);
+  }
+
+  private setProjection(fov: number, near: number) {
+    if (this.camera.fov === fov && this.camera.near === near) return;
+    this.camera.fov = fov;
+    this.camera.near = near;
+    this.camera.updateProjectionMatrix();
   }
 }

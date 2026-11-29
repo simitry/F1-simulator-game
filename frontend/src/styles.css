@@ -914,6 +914,11 @@ h2 {
 }
 .viewport-readout > span { border: 1px solid #586474; background: #101720ed; border-radius: 0.25rem; padding: 0.4rem 0.54rem; white-space: nowrap; }
 .viewport-readout strong { font-variant-numeric: tabular-nums; }
+.tv-caption {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.26rem 0.5rem; padding: 0.42rem 0.56rem;
+  border: 1px solid #586474; border-radius: 0.25rem; background: #101720ed; color: #d9e2ed; font-size: 0.73rem;
+}
+.tv-caption strong { color: #fff; white-space: nowrap; }
 .broadcast-controls { grid-column: 1 / -1; border-radius: 0.48rem; min-width: 0; }
 .broadcast-controls .simulation-actions button { font-size: 0.78rem; }
 .broadcast-controls .simulation-status { color: #9cd7c2; margin-block: 0.35rem 0.6rem; }

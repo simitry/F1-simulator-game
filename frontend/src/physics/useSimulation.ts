@@ -6,6 +6,7 @@ import type { RaceCode } from './roster';
 import { ManualPit, type PitVisual } from './pitService';
 import { DEFAULT_DECISION_TICKS, indexAt, projectPosition, ReferenceDriver, startingPose, timingOrigin, wrap, type ReferenceTelemetry } from './referenceDriver';
 import type { RaceSession, RaceView } from './raceSession';
+import { RaceDirector } from './raceDirector';
 import { WasmEngine } from './wasmEngine';
 import type { DriverInput, VehicleSetup, VehicleSnapshot } from './wasmTypes';
 import { WeatherSession } from './weatherSession';
@@ -45,7 +46,7 @@ function controls(track: CircuitTrack, station: number, mode: DirectMode, state:
       Math.abs(zones.curvature_per_m[indexAt(zones.stations_m, wrap(station + ahead, track.length_m))]) < 0.0024) };
 }
 
-export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnapshot) => void) {
+export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnapshot) => void, onCameraCut?: () => void) {
   const pose = useMemo(() => startingPose(track), [track]);
   const keys = useRef(new Set<string>());
   const running = useRef(false);
@@ -61,6 +62,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const lastOvertakes = useRef(0);
   const latestRace = useRef<RaceView | undefined>(undefined);
   const race = useRef<RaceSession | null>(null);
+  const tvDirector = useRef<RaceDirector | undefined>(undefined);
   const manualPit = useRef<ManualPit | undefined>(undefined);
   const manualChrono = useRef<ReferenceDriver | undefined>(undefined);
   const exercise = useRef<JeddahExercise | null>(null);
@@ -171,8 +173,18 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   }
 
   function raceUpdate(session: RaceSession, publish = true) {
+    let view = session.view();
+    const shot = view.entries.length === 20 && !view.player ? tvDirector.current?.update(view) : undefined;
+    if (shot) {
+      if (shot.code !== view.selected) {
+        onCameraCut?.();
+        session.select(shot.code);
+        view = session.view();
+        setHistory([]);
+      }
+      view.tvShot = shot;
+    }
     const { frame, guide } = session.focus;
-    const view = session.view();
     latestRace.current = view;
     for (const entry of view.entries) {
       if (entry.finish === undefined && !entry.retired) observeCorners(entry.frame, entry.code, entry.guide.station);
@@ -389,7 +401,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     }
     frameId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(frameId);
-  }, [engine, mode, playing, onStep, rate, headless]);
+  }, [engine, mode, playing, onStep, onCameraCut, rate, headless]);
 
   function reset() {
     if (!engine) return false;
@@ -415,6 +427,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       engine.reset(pose);
       race.current?.dispose();
       race.current = null;
+      if (tvDirector.current) tvDirector.current = new RaceDirector();
       exercise.current?.dispose();
       exercise.current = null;
       laboratory.current?.dispose();
@@ -662,6 +675,10 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     },
     hasReplay: replay.current.length > 0, hasIncidentReplay: incidentReplay.current.length > 0,
     readReplay(incident: boolean) { return (incident ? incidentReplay.current : replay.current).slice(); },
+    setTvDirection(enabled: boolean) {
+      if (enabled) tvDirector.current ??= new RaceDirector();
+      else tvDirector.current = undefined;
+    },
     rate, setRate, startSandbox, sandboxResult, recorder, traceVersion, headless, trial: trialView,
     finished: mode === 'race' ? raceView?.finished === true : mode === 'exercise' ? exercise.current?.finished === true
       : mode === 'sandbox' ? Boolean(sandboxResult && sandboxResult.status !== 'running')

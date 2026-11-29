@@ -59,6 +59,8 @@ Clique sur **Activer le son**, puis lance un essai ou démarre le pilotage. **R�
 
 Choisis **Durée de course**, puis lance **Course à 20** ou **Course à 4** pour comparer Verstappen, Hamilton, Leclerc et Norris. Avec météo et pneus actifs, les pilotes décident de leur rythme et de leurs changements de gomme. **Diagnostic** détaille les coûts et affiche le journal des stands.
 
+Dans **Course à 20**, choisis **Caméra TV** pour suivre la réalisation automatique. Le bandeau indique le pilote ou les deux pilotes à l’écran et le motif du plan. Clique sur un pilote dans le classement pour rester sur lui. **Réalisation auto** relance la couverture du peloton.
+
 Ouvre **Météo et pneus** avant de partir pour choisir le scénario et le composé. Le réglage couvre le sec, la piste humide, la pluie évolutive, la pluie personnalisée et le rejeu OpenF1. **Diagnostic** affiche l’eau par portion, la température, l’adhérence, la dérive et l’usure. Le scénario **Référence · adhérence fixe** permet de rejouer les essais des phases précédentes.
 
 À Spa-Francorchamps, la carte repère Eau Rouge et Raidillon. **Poursuite** et **Cockpit** suivent le relief du circuit. **Diagnostic** affiche l’altitude estimée, la pente et la force de gravité appliquée à la monoplace.
