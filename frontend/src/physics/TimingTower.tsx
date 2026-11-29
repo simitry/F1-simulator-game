@@ -5,6 +5,7 @@ import { compounds } from './weatherTypes';
 
 const tyreCodes = ['S', 'M', 'H', 'I', 'W'];
 const seconds = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const gridPreview = fullGrid();
 
 function lapTime(value: number) {
   const milliseconds = Math.round(value * 1000);
@@ -29,19 +30,19 @@ export function TimingTower({ race, selectedLaps, playing, tyre, replay, onFocus
   const lap = Math.min(total, (race?.entries[0]?.guide.laps ?? 0) + 1);
   const status = replay ? 'Replay' : race?.finished ? 'Arrivée' : race?.yellow ? 'Drapeau jaune'
     : race?.start?.lights ? 'Départ' : race ? playing ? 'En course' : 'En pause' : 'Grille';
-  const rows = race?.entries ?? fullGrid;
+  const rows = race?.entries ?? gridPreview;
   const fastest = Math.min(...(race?.entries.map((row) => row.guide.bestLap ?? Infinity) ?? []));
   return <aside className="timing-tower" aria-label="Classement de course">
     <div className="tower-header"><span>Chronométrage</span><span className={race?.yellow ? 'tower-state yellow' : 'tower-state'}>{status}</span></div>
     <div className="tower-lap"><span>Tour</span><strong>{race ? lap : '—'}</strong><span>/ {total}</span></div>
     <div className="timing-scroll"><table className="timing-table">
       <thead><tr><th scope="col">Pos</th><th scope="col">Pilote</th><th scope="col">Écart / temps</th><th scope="col">Pneu</th></tr></thead>
-      <tbody>{rows.map((row, index) => {
+      <tbody>{rows.map((row) => {
         const car = 'frame' in row ? row : undefined;
         const compound = car?.frame.tyres?.compound ?? (car ? undefined : tyre);
         return <tr key={row.code} data-driver={row.code} data-tick={car?.frame.tick} className={row.code === race?.selected ? 'tower-selected' : undefined}
           style={{ '--team-color': row.color } as React.CSSProperties}>
-          <td>{car?.rank ?? index + 1}</td>
+          <td>{car?.rank ?? '—'}</td>
           <th scope="row"><button type="button" disabled={!race || replay} aria-pressed={race?.selected === row.code}
             title={driverProfile(row.code).name + ' · ' + driverProfile(row.code).chassis}
             onClick={() => onFocus(row.code)}>{row.code}{race?.player === row.code && <small>Toi</small>}{car?.controller === 'Règles' && <small title="Pilote à règles">R</small>}</button>

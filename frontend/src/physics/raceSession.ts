@@ -163,11 +163,12 @@ export class RaceSession {
 
   static async create(track: CircuitTrack, laps: number, setup?: SandboxSetup, player?: Player, completeGrid = false) {
     const { loadNeuralRoute } = await import('./neuralInference');
+    const history = completeGrid ? await import('./qualifyingGhost') : undefined;
     const cars: WasmEngine[] = [];
     const drivers: ReferenceDriver[] = [];
     const grid: readonly GridEntry[] = setup?.circuit === 'silverstone' ? [
       { ...raceGrid[0], pace: 0.84 }, { ...raceGrid[3], distance: -13, pace: 0.84 },
-    ] : completeGrid ? fullGrid : raceGrid;
+    ] : history ? fullGrid((code) => history.qualifyingLap(track, code)?.lap_s) : raceGrid;
     const origin = (track.start_line ?? track.control_line).s_m;
     try {
       for (const driver of grid) {
@@ -418,7 +419,11 @@ export class RaceSession {
     const decisionTicks = this.setup ? 60 / this.setup.decisionHz : DEFAULT_DECISION_TICKS;
     if (this.frames[0].tick % decisionTicks === 0) {
       this.updateYellow();
-      this.targets = raceTargets(this.track, this.frames.map((frame, i) => ({ frame, guide: this.drivers[i].telemetry })), this.targets, this.grid);
+      this.targets = raceTargets(this.track, this.frames.map((frame, i) => ({
+        frame, guide: this.drivers[i].telemetry, inPit: this.visits[i]?.segment !== undefined,
+        canPass: i !== playerIndex && !this.visits[i] && this.finishes[i] === undefined && !this.retirements.has(i)
+          && this.yellowDistance(i) > 220,
+      })), this.targets, this.grid);
     }
     const commands = this.drivers.map((driver, i) => {
       if (this.retirements.has(i)) return HOLD;
@@ -449,7 +454,7 @@ export class RaceSession {
       const pitCommand = visit ? this.drivePit(i, visit) : undefined;
       const target = this.targets[i];
       const choice = this.choices[i]?.choice.action;
-      const pace = target.pace * (choice === 'manage' ? 0.965 : choice === 'push' ? 1.015 : 1);
+      const pace = target.pace * (choice === 'manage' ? this.grid.length > 4 ? 0.986 : 0.965 : choice === 'push' ? 1.015 : 1);
       const ahead = this.yellowDistance(i);
       const yellowLimit = ahead <= 125 ? YELLOW_LIMIT : ahead < 220 ? Math.sqrt(YELLOW_LIMIT ** 2 + 3.2 * (ahead - 125)) : Infinity;
       let caution = { ...target, pace, limit: Math.min(target.limit, yellowLimit) };
@@ -458,6 +463,7 @@ export class RaceSession {
         caution = { ...caution, lane: left > right ? 2.5 : -2.5, limit: 4.5 };
       }
       let action = pitCommand ?? (human ? playerInput ?? { throttle: 0, brake: 0, steering: 0 } : driver.drive(frame, caution));
+      if (!human && !visit && ahead > 220 && target.drs) action = { ...action, drs: true, boost: target.boost };
       if (this.finishes[i] === undefined && frame.tick % decisionTicks === 0) this.recordTiming(i, frame.time);
       const pitSpeed = this.pitSpeed[i];
       if (human && !pitCommand && this.pitLimiter && pitSpeed !== undefined) {

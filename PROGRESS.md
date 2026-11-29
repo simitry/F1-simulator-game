@@ -407,3 +407,19 @@ Deux variantes d’entraînement ont surpondéré la vitesse et testé une archi
 - `raceDirector.ts` alterne les plans entre les pilotes. Les dépassements détectés et les contacts significatifs priment sur la rotation. La réalisation réserve aussi des plans aux duels serrés, aux arrêts aux stands et à l’arrivée. `CameraManager.ts` cadre deux voitures proches, et le bandeau indique les pilotes et le motif du plan. Le clic dans le classement verrouille le suivi. **Réalisation auto** réactive la rotation.
 - `node .tool-tmp/tv_director_race.mjs` vérifie que chacun des vingt pilotes a été le sujet principal d’au moins un plan dans trois courses de contrôle à Monza, Spa-Francorchamps et Jeddah. La caméra suit des duels et des arrêts à Spa. Les trois courses de contrôle ne produisent aucun dépassement. Un scénario provoqué dans le moteur vérifie la détection du dépassement de Verstappen par Hamilton et la sélection des deux pilotes par la caméra.
 - `npm.cmd --prefix frontend test` passe avec 22 tests. `npm.cmd --prefix frontend run build` actualise [le simulateur local](http://127.0.0.1:4173/f1-sim/) et son archive. Sur la version statique, `node .tool-tmp/tv_director_ui.mjs http://127.0.0.1:4173/f1-sim/` confirme les changements de pilote et le cadrage à deux en 3D, puis le suivi de Hülkenberg verrouillé depuis le classement et la reprise de la rotation.
+
+## Peloton et dépassements en course à vingt
+
+- `raceTactics.ts` raccourcit le suivi sur piste sèche, rétablit une marge au freinage et sur le mouillé, et réserve une voie de dépassement si sa largeur et son dégagement le permettent. Le contrôleur peut utiliser le DRS pour revenir au contact et l’ERS pour dépasser. `referenceDriver.ts` applique la consigne de trafic après adaptation de l’allure libre à l’adhérence et permet la relance après l’arrêt temporaire d’une file. Les quatre premiers rangs de départ sont ordonnés avec leurs tours de qualifications OpenF1 2024 archivés. Les seize autres rangs suivent l’ordre simulé du projet.
+- `node .tool-tmp/competitive_grid.mjs` simule un tour sec à vingt sur chaque tracé. Les vingt voitures finissent à chaque fois, sans contact. L’écart entre la première et la deuxième place diminue de 33 à 40 % selon le circuit. Norris gagne à Monza, Hamilton à Silverstone et Verstappen à Spa et Jeddah.
+
+| Circuit | Écart du deuxième avant → après | Écart du dernier avant → après | Dépassements proches observés |
+| --- | ---: | ---: | ---: |
+| Monza | 2,32 → 1,38 s | 37,13 → 23,61 s | 6 |
+| Spa-Francorchamps | 2,79 → 1,88 s | 42,24 → 26,79 s | 0 |
+| Silverstone | 2,52 → 1,67 s | 37,95 → 22,54 s | 0 |
+| Jeddah | 2,52 → 1,57 s | 37,30 → 22,90 s | 0 |
+
+- `node .tool-tmp/competitive_grid_long.mjs` confirme vingt arrivées et un arrêt par voiture sur trois tours secs sur chaque circuit et sur deux tours sous forte pluie à Monza et Jeddah. Les quatre courses sèches et la course mouillée à Jeddah se terminent sans contact. Sous forte pluie à Monza, plusieurs voitures se touchent dans une file après les arrêts. Les dépassements restent rares hors du départ de Monza dans cette série.
+- `npm.cmd --prefix frontend test` valide 24 tests. `npm.cmd --prefix frontend run build` compile le site et actualise [le simulateur local](http://127.0.0.1:4173/f1-sim/) et l’archive `build/phase17/f1-neural-racing-web.zip`. L’essai du navigateur et la compilation Vite requièrent l’autorisation de créer les processus enfants sous Windows.
+- `node .tool-tmp/competitive_grid_ui.mjs http://127.0.0.1:4173/f1-sim/` confirme que la caméra TV cadre le dépassement de Sargeant par Tsunoda, diffuse huit pilotes pendant la vérification et reprend automatiquement la rotation après un suivi manuel.

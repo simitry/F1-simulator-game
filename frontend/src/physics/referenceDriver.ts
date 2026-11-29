@@ -247,6 +247,9 @@ export interface DriveOptions {
   pace: number;
   limit: number;
   centerline?: boolean;
+  parallelLane?: boolean;
+  neuralFloor?: number;
+  trafficLimit?: number;
 }
 
 export function pursuitSteering(state: VehicleSnapshot, target: Point, speed: number, damping = 0) {
@@ -351,12 +354,13 @@ export class ReferenceDriver {
     const headingError = angleDelta(state.heading - projected.heading);
     const lane = options?.lane ?? 0;
     const laneLimit = this.track.geometry.width_m / 2 - 1.85;
-    const weight = options?.centerline ? 0 : 1 - 0.85 * clamp(Math.abs(lane) / 1.65, 0, 1);
+    const weight = options?.centerline ? 0 : options?.parallelLane ? 1 : 1 - 0.85 * clamp(Math.abs(lane) / 1.65, 0, 1);
     const desiredOffset = (station: number) => clamp(weight * this.line.offset(station) + lane, -laneLimit, laneLimit);
     const lineError = projected.lateralError - desiredOffset(projected.station);
     const recovering = Math.abs(lineError) > (options ? 2.45 : 1.85)
       || Math.abs(headingError) > 0.55 || Boolean(state.contact) || (state.terrain?.outside ?? 0) > 0.1;
-    this.stalledTime = speed < 0.4 && increment < 0.02 && (options?.limit ?? Infinity) > 2
+    const speedLimit = Math.min(options?.limit ?? Infinity, options?.trafficLimit ?? Infinity);
+    this.stalledTime = speed < 0.4 && increment < 0.02 && speedLimit > 2
       ? this.stalledTime + this.decisionSeconds : 0;
     const status: DriverStatus = this.stalledTime >= 2.5 ? 'blocked' : recovering ? 'recovering' : 'tracking';
 
@@ -379,7 +383,7 @@ export class ReferenceDriver {
       const threshold = this.neural.model.brake_threshold;
       const brakeFactor = 1 - 0.05 * Math.max(0, prediction.brake - threshold);
       const requestedSpeed = lerp(planned, prediction.speed * (0.98 + 0.02 * prediction.throttle) * brakeFactor, 0.30);
-      const minimum = 0.89 * planned;
+      const minimum = (options?.neuralFloor ?? 0.89) * planned;
       if (status === 'tracking') {
         targetSpeed = clamp(requestedSpeed, minimum, planned);
         if (requestedSpeed !== targetSpeed) interventions.push({ reason: requestedSpeed > planned ? 'reference-limit' : 'minimum-pace',
@@ -398,6 +402,10 @@ export class ReferenceDriver {
       const adapted = targetSpeed * this.targetSpeed(speedStation, state.tyres.grip) / planned;
       if (neural && targetSpeed - adapted > 0.01) interventions.push({ reason: 'grip', before: targetSpeed, after: adapted });
       targetSpeed = adapted;
+    }
+    if (options?.trafficLimit !== undefined && options.trafficLimit < targetSpeed) {
+      if (neural) interventions.push({ reason: 'race', before: targetSpeed, after: options.trafficLimit });
+      targetSpeed = options.trafficLimit;
     }
     if (neural) {
       neural.correction = interventions.at(-1)?.reason ?? 'none';
