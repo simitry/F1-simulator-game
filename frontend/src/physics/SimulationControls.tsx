@@ -4,11 +4,12 @@ import type { useSimulation } from './useSimulation';
 import { driverStyles } from './referenceDriver';
 import type { CircuitSection, CircuitTrack } from '../circuitMap';
 import { practiceSections } from './cornerPractice';
+import { driverProfile, roster, type RaceCode } from './roster';
 
 const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const timeRate = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 
-function lapTime(seconds?: number) {
+export function lapTime(seconds?: number) {
   if (seconds === undefined) return '—';
   const milliseconds = Math.round(seconds * 1000);
   const minutes = Math.floor(milliseconds / 60000);
@@ -22,6 +23,7 @@ export function SimulationControls({
   focusViewport,
   onExercise,
   onTrial,
+  onManual,
   sandbox = false,
 }: {
   simulation: ReturnType<typeof useSimulation>;
@@ -29,6 +31,7 @@ export function SimulationControls({
   focusViewport: () => void;
   onExercise?: (manual?: boolean) => void;
   onTrial?: () => void;
+  onManual?: () => void;
   sandbox?: boolean;
 }) {
   const { ready, snapshot, reference, mode, playing, error, finished } = simulation;
@@ -60,13 +63,25 @@ export function SimulationControls({
           {[1, 2, 3, 4, 5].map((laps) => <option key={laps} value={laps}>{laps} tour{laps > 1 && 's'}</option>)}
         </select>
       </label>}
+      {!sandbox && <label className="circuit-choice race-driver-choice">Pilote et monoplace · 2024
+        <select value={simulation.raceDriver} disabled={Boolean(mode) || loadingModel}
+          onChange={(event) => simulation.setRaceDriver(event.target.value as RaceCode)}>
+          {roster.map((code) => {
+            const profile = driverProfile(code);
+            return <option key={code} value={code}>{profile.name} · {profile.chassis}</option>;
+          })}
+        </select>
+      </label>}
       <div className="simulation-actions">
         {!sandbox && <>
         <button className="main-action" type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace()}>
+          Course à 20
+        </button>
+        <button type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace(undefined, false)}>
           Course à 4
         </button>
         <button type="button" disabled={!ready || playing || loadingModel}
-          onClick={() => void simulation.startRace(profile).then(focusViewport)}>Course contre l’IA</button>
+          onClick={() => void simulation.startRace(simulation.raceDriver).then(focusViewport)}>Course contre l’IA</button>
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => simulation.start('reference')}>
           Pilote autonome
         </button>
@@ -77,7 +92,7 @@ export function SimulationControls({
           <button type="button" disabled={!ready || playing || loadingModel} onClick={() => onExercise()}>Obstacle en virage</button>
           <button type="button" disabled={!ready || playing || loadingModel} onClick={() => onExercise(true)}>Collision au clavier</button>
         </>}
-        <button type="button" disabled={!ready || playing || loadingModel} onClick={() => { simulation.start('manual'); focusViewport(); }}>
+        <button type="button" disabled={!ready || playing || loadingModel} onClick={onManual}>
           Conduire au clavier
         </button>
         {onTrial && <button type="button" disabled={!ready || playing || loadingModel} onClick={onTrial}>Contre-la-montre</button>}

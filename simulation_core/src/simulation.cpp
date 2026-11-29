@@ -407,20 +407,20 @@ void SimulationEngine::step(DriverInput input)
 
 void SimulationEngine::step_group(SimulationEngine* const* engines, const DriverInput* commands, std::size_t count)
 {
-    if (count == 0 || count > 4 || !engines[0]) throw std::invalid_argument("Grille de course invalide.");
+    if (count == 0 || count > max_group_size || !engines[0]) throw std::invalid_argument("Grille de course invalide.");
     const auto tick = engines[0]->snapshot_.tick;
     if (tick == std::numeric_limits<std::uint64_t>::max()) {
         throw std::overflow_error("Compteur de pas épuisé.");
     }
-    std::array<VehicleState, 4> states{};
-    std::array<DriverInput, 4> inputs{};
-    std::array<VehicleConfig, 4> configurations{};
-    std::array<EnergyRecovery, 4> energy{};
-    std::array<double, 4> wake{};
-    std::array<double, 4> launch_spin{};
-    std::array<std::optional<TrackContact>, 4> contacts{};
-    std::array<bool, 4> wall{};
-    std::array<bool, 4> touched_car{};
+    std::array<VehicleState, max_group_size> states{};
+    std::array<DriverInput, max_group_size> inputs{};
+    std::array<VehicleConfig, max_group_size> configurations{};
+    std::array<EnergyRecovery, max_group_size> energy{};
+    std::array<double, max_group_size> wake{};
+    std::array<double, max_group_size> launch_spin{};
+    std::array<std::optional<TrackContact>, max_group_size> contacts{};
+    std::array<bool, max_group_size> wall{};
+    std::array<bool, max_group_size> touched_car{};
     for (std::size_t i = 0; i < count; ++i) {
         if (!engines[i] || engines[i]->snapshot_.tick != tick || std::find(engines, engines + i, engines[i]) != engines + i) {
             throw std::invalid_argument("Monoplaces désynchronisées.");
@@ -525,8 +525,8 @@ void SimulationEngine::step_group(SimulationEngine* const* engines, const Driver
             }
         }
     }
-    std::array<SimulationSnapshot, 4> next{};
-    std::array<TyreModel, 4> tyres{};
+    std::array<SimulationSnapshot, max_group_size> next{};
+    std::array<TyreModel, max_group_size> tyres{};
     for (std::size_t i = 0; i < count; ++i) {
         auto& engine = *engines[i];
         const auto& state = states[i];

@@ -10,7 +10,9 @@ import type { GuidePoint } from './physics/drivingGuide';
 import type { TrialGhost } from './physics/timeTrial';
 import { lateralPoint, trackSurroundings } from './trackSurroundings';
 import { brakingMarkers } from './trackMarkers';
-import { pitCrewActivity, pitLaneFor, pitLimitKmh } from './physics/pitLane';
+import { pitLaneFor, pitLimitKmh } from './physics/pitLane';
+import { driverProfile, type RaceCode } from './physics/roster';
+import { serviceMotion, type PitVisual } from './physics/pitService';
 
 export type Point = readonly number[];
 
@@ -109,6 +111,8 @@ export interface MapView {
   vehicle?: VehicleSnapshot;
   follow?: boolean;
   race?: RaceView;
+  driver?: RaceCode;
+  pit?: PitVisual;
   obstacle?: VehicleSnapshot;
   marker?: number;
   weather?: WeatherSnapshot;
@@ -303,14 +307,35 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
       context.fillRect(x - labelWidth / 2, y - 7, labelWidth, 14);
       context.fillStyle = '#fff';
       context.fillText(garage.name, x, y);
-      const progress = view.race?.entries.find((entry) => entry.code === garage.code)?.serviceProgress;
-      const work = pitCrewActivity(progress);
+      const entry = view.pit && driverProfile(view.pit.code).team === garage.team ? view.pit : view.race?.entries.find((car) =>
+        (car.serviceTime !== undefined || car.distanceToBox !== undefined && car.distanceToBox < 19)
+        && driverProfile(car.code).team === garage.team);
+      const motion = serviceMotion(entry?.serviceTime);
       if (scale < 2) continue;
       for (const end of [-1, 1]) for (const side of [-1, 1]) {
         const along = end * 2.3;
         const person = { ...garage, x: garage.x + along * Math.cos(garage.heading), y: garage.y + along * Math.sin(garage.heading) };
-        const [px, py] = toSide(person, garage.side * (5.3 + 0.5 * side) * (1 - work) + side * 1.72 * work);
+        const [px, py] = toSide(person, garage.side * (5.3 + 0.5 * side) * (1 - motion.tyre) + side * 1.72 * motion.tyre);
         context.fillRect(px - 1.5, py - 1.5, 3, 3);
+        if (motion.wheelOff) {
+          const [wx, wy] = toSide(person, side * (1.28 + 1.15 * motion.remove));
+          context.fillStyle = '#1a1c20';
+          context.fillRect(wx - 1.65, wy - 1.65, 3.3, 3.3);
+          context.fillStyle = '#fff';
+        }
+      }
+      if (entry?.servicingWing && motion.wingOff) {
+        const part = { ...garage, x: garage.x + 2.45 * Math.cos(garage.heading), y: garage.y + 2.45 * Math.sin(garage.heading) };
+        const [px, py] = toSide(part, garage.side * (1 - motion.wing) * 3.7);
+        context.fillStyle = garage.accent;
+        context.fillRect(px - 2.5, py - 1.5, 5, 3);
+      }
+      if (entry?.distanceToBox !== undefined && entry.distanceToBox < 19) {
+        const marshal = { ...garage, x: garage.x + 4.3 * Math.cos(garage.heading), y: garage.y + 4.3 * Math.sin(garage.heading) };
+        const lateral = garage.side * (2.6 + 2.4 * Math.max(0, entry.distanceToBox) / 19);
+        const [px, py] = toSide(marshal, lateral);
+        context.fillStyle = '#ff9a70';
+        context.fillRect(px - 2, py - 2, 4, 4);
       }
     }
     for (const [index, gate] of lane.gates.entries()) {
@@ -401,10 +426,19 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     context.restore();
   }
   canvas.dataset.ghost = String(Boolean(view.ghost));
-  function car(vehicle: VehicleSnapshot, color: string, code?: string) {
+  function car(vehicle: VehicleSnapshot, color: string, code?: string, stop?: PitVisual, paint = color) {
     const origin = project([vehicle.x, vehicle.y]);
+    if (origin[0] < -32 || origin[0] > width + 32 || origin[1] < -32 || origin[1] > height + 32) return;
     context.save();
     context.translate(...origin);
+    if (scale < 0.7 && view.race && code !== view.race.selected) {
+      context.beginPath();
+      context.arc(0, 0, 2.8, 0, Math.PI * 2);
+      context.fillStyle = color;
+      context.fill();
+      context.restore();
+      return;
+    }
     context.rotate(-vehicle.heading);
     const spray = sprayStrength(vehicle);
     if (spray > 0.005) {
@@ -428,17 +462,18 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     context.lineWidth = 1;
     context.strokeRect(-7, -6, 2, 12);
     context.fillRect(-7, -6, 2, 12);
-    const wing = vehicle.damage?.frontWing ?? 0;
-    if (wing < 0.94) {
+    const motion = serviceMotion(stop?.serviceTime);
+    const wing = stop?.servicingWing && (stop.serviceTime ?? 0) >= 4.5 ? 0 : vehicle.damage?.frontWing ?? 0;
+    if (wing < 0.94 && (!stop?.servicingWing || !motion.wingOff)) {
       context.strokeRect(7 - wing * 2, -6 + wing * 4, 2, 12 - wing * 5);
       context.fillRect(7 - wing * 2, -6 + wing * 4, 2, 12 - wing * 5);
     }
     context.fillStyle = '#172126';
-    for (const y of [-5.7, 2.6]) {
+    for (const y of motion.wheelOff ? [] : [-5.7, 2.6]) {
       context.fillRect(-5.6, y, 4.6, 3.1);
       context.fillRect(3.1, y, 3.7, 3.1);
     }
-    context.fillStyle = color;
+    context.fillStyle = paint;
     context.beginPath();
     context.moveTo(8, -0.9);
     context.lineTo(2, -1.4);
@@ -472,13 +507,14 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     }
     if (view.race) {
       for (const entry of view.race.entries) {
-        if (entry.code !== view.race.selected) car(entry.frame, entry.color, entry.code);
+        if (entry.code !== view.race.selected) car(entry.frame, entry.color, entry.code, entry, driverProfile(entry.code).color);
       }
       const focus = view.race.entries.find((entry) => entry.code === view.race?.selected);
-      if (focus) car(focus.frame, focus.color, focus.code);
+      if (focus) car(focus.frame, focus.color, focus.code, focus, driverProfile(focus.code).color);
     } else {
       if (view.obstacle) car(view.obstacle, '#ffbc65', 'Immobilisée');
-      car(vehicle, '#ff8d79');
+      const livery = view.driver ? driverProfile(view.driver) : undefined;
+      car(vehicle, livery?.accent ?? '#ff8d79', undefined, view.pit, livery?.color);
     }
   }
   canvas.dataset.spraying = String(spraying);

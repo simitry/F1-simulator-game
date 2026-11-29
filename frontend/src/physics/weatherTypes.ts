@@ -8,6 +8,7 @@ export const weatherModes = {
 } as const;
 
 export const compounds = ['Tendre', 'Medium', 'Dur', 'Intermédiaire', 'Pluie'];
+export const compoundColors = ['#ee5349', '#efd13f', '#e6e8e9', '#5ecf61', '#4a9bf7'];
 
 export interface WeatherSetup {
   mode: keyof typeof weatherModes;

@@ -1,13 +1,13 @@
 import type { CircuitTrack } from '../circuitMap';
 import { estimatedTransmission } from '../scene/vehiclePresentation';
-import type { DriverCode } from './neuralRoute';
+import type { RaceCode } from './roster';
 import type { RaceEntry } from './raceSession';
 import type { ReferenceTelemetry } from './referenceDriver';
 import type { VehicleSetup, VehicleSnapshot } from './wasmTypes';
 import type { SandboxSetup } from './sandboxConfig';
 import type { WeatherSetup, WeatherSnapshot } from './weatherTypes';
 
-export type VehicleId = DriverCode | 'solo' | 'obstacle';
+export type VehicleId = RaceCode | 'solo' | 'obstacle';
 export type RunSetup = { mode: string; weather?: WeatherSetup; scenario?: SandboxSetup; laps?: number; vehicleSetup?: VehicleSetup };
 
 export const columns = ['tick', 'time_s', 'station_estimated_m', 'east_m', 'north_m', 'speed_mps', 'throttle_fraction', 'brake_fraction',

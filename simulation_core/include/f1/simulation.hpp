@@ -111,6 +111,7 @@ struct SimulationSnapshot {
 
 class SimulationEngine {
 public:
+    static constexpr std::size_t max_group_size = 20;
     static constexpr double step_s = 1.0 / 60.0;
     static constexpr double collision_radius_m = 2.5;
 

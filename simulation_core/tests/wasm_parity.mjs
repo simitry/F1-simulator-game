@@ -9,7 +9,7 @@ assert.ok(executable, 'Usage : node simulation_core/tests/wasm_parity.mjs <exéc
 
 const wasmBinary = await readFile(new URL('../../frontend/src/physics/generated/f1_engine.wasm', import.meta.url));
 const engine = await createModule({ wasmBinary });
-assert.equal(engine._f1_abi_version(), 13);
+assert.equal(engine._f1_abi_version(), 14);
 assert.equal(engine._f1_snapshot_size(), 96);
 assert.equal(engine._f1_create(NaN, 0, 0), 0);
 
@@ -162,3 +162,26 @@ try {
 console.log(`${trace.length} instantanés comparés sur ${snapshotColumns.length} champs. Écart absolu maximal ${maximumError}.`);
 console.log('Transfert des bords, rayons, dégagement franchissable et réponse du collider WebAssembly vérifiés.');
 console.log('Traînée et appui dans le sillage, ainsi que le patinage transitoire au départ, vérifiés.');
+
+const grid = Array.from({ length: 20 }, (_, index) => engine._f1_create(-9 * index, 0, 0));
+const weather = engine._f1_weather_create(1, 1, 2024, 0);
+try {
+  assert.ok(grid.every(Boolean) && weather);
+  const handles = engine._f1_group_handles(grid[0]) / Uint32Array.BYTES_PER_ELEMENT;
+  const commands = engine._f1_group_commands(grid[0]) / Float64Array.BYTES_PER_ELEMENT;
+  const cells = engine._f1_weather_cells(weather) / Int32Array.BYTES_PER_ELEMENT;
+  engine.HEAPU32.set(grid, handles);
+  engine.HEAPF64.set(grid.flatMap(() => [1, 0, 0]), commands);
+  engine.HEAP32.set(grid.map(() => 1), cells);
+  for (let tick = 0; tick < 30; tick++) engine._f1_weather_grid_step(weather, 20);
+  const zone = engine._f1_weather_snapshot(weather) / Float64Array.BYTES_PER_ELEMENT + 8;
+  assert.ok(engine.HEAPF64[zone + 2] < engine.HEAPF64[zone]);
+  assert.equal(engine._f1_grid_step(grid[0], 21), 0);
+  assert.equal(engine._f1_grid_step(grid[0], 20), 1);
+  assert.ok(grid.every((handle) => snapshot(handle)[0] === 1));
+  assert.ok(snapshot(grid.at(-1))[63] >= 0);
+} finally {
+  grid.forEach((handle) => engine._f1_destroy(handle));
+  engine._f1_weather_destroy(weather);
+}
+console.log('Vingt voitures synchronisées, capteurs de la dernière voiture et météo groupée vérifiés.');

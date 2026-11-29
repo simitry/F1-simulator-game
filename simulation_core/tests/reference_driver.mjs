@@ -11,7 +11,7 @@ import { trackSurroundings } from '../../frontend/src/trackSurroundings.ts';
 const root = new URL('../../', import.meta.url);
 const binary = await readFile(new URL('frontend/src/physics/generated/f1_engine.wasm', root));
 const module = await createModule({ wasmBinary: binary });
-assert.equal(module._f1_abi_version(), 13);
+assert.equal(module._f1_abi_version(), 14);
 
 function loadTrack(handle, track) {
   const { left_boundary, right_boundary } = track.geometry;
@@ -269,13 +269,19 @@ if (optimizeIndex >= 0) {
     { ...baselineLine, clearance: 3.1, centering: 0.24 },
     { ...baselineLine, clearance: 2.65, centering: 0.18, spans: [2, 6], weights: [0.95, 0.90] },
     { ...baselineLine, clearance: 2.45, centering: 0.14, spans: [2, 7], weights: [1.05, 0.76] }];
-  const candidates = shapes.flatMap((shape) => [0, 0.0009, 0.00155].flatMap((brakeAero) => [
+  const shared = shapes.flatMap((shape) => [0, 0.0009, 0.00155].flatMap((brakeAero) => [
     { ...shape, brakeAero }, { ...shape, brakeAero, lateralBase: 14.6, lateralAero: 0.00255 },
     { ...shape, brakeAero, lateralBase: 15.7, lateralAero: 0.0030 },
   ]));
   const selected = {};
+  const current = JSON.parse(await readFile(new URL('frontend/src/physics/models/line-settings.json', root), 'utf8'));
   for (const circuit of circuitIds) {
     const track = await readTrack(circuit);
+    const baseline = current[circuit] ?? baselineLine;
+    const adjustments = [-0.12, 0, 0.12].flatMap((clearance) => [-0.035, 0, 0.035].flatMap((centering) =>
+      [0, 0.00022].map((brakeAero) => ({ ...baseline, clearance: baseline.clearance + clearance,
+        centering: baseline.centering + centering, brakeAero: baseline.brakeAero + brakeAero }))));
+    const candidates = [...new Map([baseline, ...shared, ...adjustments].map((candidate) => [JSON.stringify(candidate), candidate])).values()];
     let best;
     let previous;
     let accepted = 0;

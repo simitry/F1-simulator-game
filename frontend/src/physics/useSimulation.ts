@@ -2,6 +2,8 @@ import { manualControls } from './manualControls';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CircuitSection, CircuitTrack } from '../circuitMap';
 import type { DriverCode, NeuralRoute } from './neuralRoute';
+import type { RaceCode } from './roster';
+import { ManualPit, type PitVisual } from './pitService';
 import { DEFAULT_DECISION_TICKS, indexAt, projectPosition, ReferenceDriver, startingPose, timingOrigin, wrap, type ReferenceTelemetry } from './referenceDriver';
 import type { RaceSession, RaceView } from './raceSession';
 import { WasmEngine } from './wasmEngine';
@@ -26,7 +28,8 @@ type Mode = 'demo' | 'manual' | 'trial' | 'practice' | 'reference' | 'neural' | 
 type SingleMode = Exclude<Mode, 'race' | 'exercise' | 'sandbox' | 'practice'>;
 type DirectMode = 'demo' | 'manual' | 'trial' | 'practice';
 const defaultSetup: VehicleSetup = { wing: 1, brakeBias: 0.58 };
-export type ReplayFrame = { frame: VehicleSnapshot; station: number; race?: RaceView; obstacle?: VehicleSnapshot; weather?: WeatherSnapshot };
+export type ReplayFrame = { frame: VehicleSnapshot; station: number; race?: RaceView; obstacle?: VehicleSnapshot; weather?: WeatherSnapshot;
+  pit?: PitVisual };
 
 function controls(track: CircuitTrack, station: number, mode: DirectMode, state: VehicleSnapshot, keys: Set<string>): DriverInput {
   if (mode === 'demo') {
@@ -58,6 +61,8 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const lastOvertakes = useRef(0);
   const latestRace = useRef<RaceView | undefined>(undefined);
   const race = useRef<RaceSession | null>(null);
+  const manualPit = useRef<ManualPit | undefined>(undefined);
+  const manualChrono = useRef<ReferenceDriver | undefined>(undefined);
   const exercise = useRef<JeddahExercise | null>(null);
   const laboratory = useRef<SandboxSession | null>(null);
   const environment = useRef<WeatherSession | null>(null);
@@ -81,9 +86,10 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const [weatherSetup, setWeatherSetup] = useState(defaultWeather);
   const [weather, setWeather] = useState<WeatherSnapshot>();
   const [raceLaps, setRaceLaps] = useState(1);
+  const [raceDriver, setRaceDriver] = useState<RaceCode>('VER');
   const [cornerPass, setCornerPass] = useState<CornerPass>();
   const [sandboxResult, setSandboxResult] = useState<SandboxResult>();
-  const cornerMonitors = useMemo(() => new Map<DriverCode | 'solo', CornerMonitor>(), [track]);
+  const cornerMonitors = useMemo(() => new Map<RaceCode | 'solo', CornerMonitor>(), [track]);
   const recorder = useMemo(() => new TelemetryRecorder(), [track]);
   const [traceVersion, setTraceVersion] = useState(0);
   const stationHint = useRef((track.start_line ?? track.control_line).s_m);
@@ -91,7 +97,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
   const latestFrame = useRef<VehicleSnapshot | undefined>(undefined);
   const weatherForTrace = () => laboratory.current?.weather ?? environment.current;
 
-  function observeCorners(frame: VehicleSnapshot, code: DriverCode | 'solo', station?: number) {
+  function observeCorners(frame: VehicleSnapshot, code: RaceCode | 'solo', station?: number) {
     if (track.id !== 'silverstone' || !track.focusSection) return;
     let monitor = cornerMonitors.get(code);
     if (!monitor) {
@@ -233,10 +239,28 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     } else {
       input = mode !== 'demo' && singleStep ? current : controls(track, stationHint.current, mode, current, keys.current);
     }
-    environment.current?.step([engine], [current]);
-    engine.updateRoad(current);
+    if (mode === 'manual') {
+      manualPit.current ??= ManualPit.capture(track, raceDriver, current, engine);
+      if (manualPit.current) {
+        const automatic = manualPit.current.command(current, engine);
+        if (automatic) input = automatic;
+        else {
+          engine.loadTrack(track.geometry);
+          manualPit.current = undefined;
+          keys.current.clear();
+          input = { throttle: 0, brake: 0, steering: 0 };
+        }
+      }
+    }
+    const pitStation = manualPit.current?.station;
+    environment.current?.step([engine], [current], [pitStation]);
+    engine.updateRoad(current, pitStation);
     engine.step(input);
     const next = engine.snapshot();
+    if (mode === 'manual' && manualChrono.current) {
+      if (pitStation === undefined) manualChrono.current.observeManual(next);
+      else manualChrono.current.observePit(next, pitStation, [next.x, next.y], [next.x, next.y], Math.max(0, next.forward));
+    }
     if (mode === 'trial' && trial.current) {
       trial.current.observe(next);
       setTrialView(trial.current.view());
@@ -271,7 +295,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       if (view) lastOvertakes.current = view.overtakes;
       const station = view?.entries.find(({ code }) => code === view.selected)?.guide.station
         ?? projectPosition(track, frame.x, frame.y, stationHint.current).station;
-      replay.current.push({ frame, station, race: view, obstacle: parked, weather: observedWeather.current });
+      replay.current.push({ frame, station, race: view, obstacle: parked, weather: observedWeather.current, pit: manualPit.current?.view(frame) });
       while (replay.current[0].frame.tick < frame.tick - 15 * 60) replay.current.shift();
       if (contact || pass) {
         const participant = involved?.code;
@@ -385,6 +409,9 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       environment.current = null;
       setWeather(undefined);
       engine.setWeather(null, 0);
+      if (manualPit.current) engine.loadTrack(track.geometry);
+      manualPit.current = undefined;
+      manualChrono.current = undefined;
       engine.reset(pose);
       race.current?.dispose();
       race.current = null;
@@ -452,6 +479,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       stationHint.current = station;
     }
     if (!prepareWeather(engine, undefined, station)) return;
+    if (next === 'manual') manualChrono.current = new ReferenceDriver(track, undefined, 0);
     if (next === 'trial') {
       const initial = engine.snapshot();
       trial.current = new TimeTrial(track, initial, weatherSetup, tuning);
@@ -562,14 +590,14 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
     }
   }
 
-  async function startRace(player?: DriverCode) {
+  async function startRace(player?: RaceCode, completeGrid = true) {
     if (!engine || running.current || loadingModel) return;
     const request = ++modelRequest.current;
     setLoadingModel(true);
     setModelError(undefined);
     try {
       const { RaceSession } = await import('./raceSession');
-      const session = await RaceSession.create(track, raceLaps, undefined, player ? { code: player, setup: vehicleSetup } : undefined);
+      const session = await RaceSession.create(track, raceLaps, undefined, player ? { code: player, setup: vehicleSetup } : undefined, completeGrid);
       const preset = weatherSetup.mode === 'reference' ? { ...weatherSetup, mode: 'dry' as const } : weatherSetup;
       if (modelRequest.current !== request || !reset() || !prepareWeather(engine, session, undefined, preset)) {
         session.dispose();
@@ -613,6 +641,11 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       : timingOrigin(track),
     loadingModel, modelError, startNeural, startRace, race: raceView, raceLaps, setRaceLaps,
     weather, weatherSetup, setWeatherSetup, cornerPass, startExercise, obstacle, perception,
+    raceDriver, setRaceDriver,
+    manualPit: snapshot && manualPit.current?.view(snapshot),
+    manualClock: snapshot && manualChrono.current ? { session: snapshot.time,
+      lap: Math.max(0, snapshot.time - manualChrono.current.completedTime),
+      count: manualChrono.current.telemetry.laps + 1, last: manualChrono.current.telemetry.lastLap } : undefined,
     vehicleSetup, setVehicleSetup, startPractice, practice: practiceView,
     requestService(compound: number, repair: boolean) {
       if (!race.current) return;
@@ -634,7 +667,7 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       : mode === 'sandbox' ? Boolean(sandboxResult && sandboxResult.status !== 'running')
         : mode === 'practice' ? Boolean(practiceView?.result)
         : mode === 'demo' && (snapshot?.tick ?? 0) >= DEMO_TICKS,
-    selectDriver(code: DriverCode) {
+    selectDriver(code: RaceCode) {
       const session = laboratory.current?.race ?? race.current;
       if (!session) return;
       session.select(code);

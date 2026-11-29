@@ -10,7 +10,8 @@
 
 namespace {
 
-constexpr int abi_version = 13;
+constexpr int abi_version = 14;
+constexpr auto max_group_size = f1::SimulationEngine::max_group_size;
 constexpr std::size_t ray_offset = 37;
 constexpr std::size_t race_offset = ray_offset + 3 * f1::TrackLimits::ray_count;
 constexpr std::size_t tyre_offset = race_offset + 2 + f1::TrackLimits::ray_count;
@@ -26,14 +27,16 @@ struct Context {
     std::array<double, snapshot_size> values{};
     std::vector<double> track_points;
     std::size_t left_count = 0;
-    std::array<double, 12> commands{};
+    std::array<double, 3 * max_group_size> commands{};
     std::array<double, 6> grip_preview{};
+    std::array<Context*, max_group_size> group{};
 };
 
 struct WeatherContext {
     f1::WeatherAgent agent;
     std::vector<double> snapshot;
     std::vector<double> records;
+    std::array<int, max_group_size> cells{};
 };
 
 } // namespace
@@ -193,6 +196,26 @@ int f1_group_step(Context* first, Context* second, Context* third, Context* four
     }
 }
 
+Context** f1_group_handles(Context* first) { return first ? first->group.data() : nullptr; }
+
+int f1_grid_step(Context* first, std::size_t count)
+{
+    if (!first || count < 2 || count > max_group_size || first->group[0] != first) return 0;
+    try {
+        std::array<f1::SimulationEngine*, max_group_size> engines{};
+        std::array<f1::DriverInput, max_group_size> inputs{};
+        for (std::size_t i = 0; i < count; ++i) {
+            if (!first->group[i]) return 0;
+            engines[i] = &first->group[i]->engine;
+            inputs[i] = {first->commands[3 * i], first->commands[3 * i + 1], first->commands[3 * i + 2]};
+        }
+        f1::SimulationEngine::step_group(engines.data(), inputs.data(), count);
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
 WeatherContext* f1_weather_create(int cells, int mode, std::uint32_t seed, double rain)
 {
     try {
@@ -247,6 +270,13 @@ int f1_weather_use_records(WeatherContext* weather)
 void f1_weather_step(WeatherContext* weather, int a, int b, int c, int d)
 {
     if (weather) weather->agent.step({a, b, c, d});
+}
+
+int* f1_weather_cells(WeatherContext* weather) { return weather ? weather->cells.data() : nullptr; }
+
+void f1_weather_grid_step(WeatherContext* weather, std::size_t count)
+{
+    if (weather && count <= max_group_size) weather->agent.step(weather->cells.data(), count);
 }
 
 int f1_weather_apply(WeatherContext* weather, Context* car, int cell, double lane)

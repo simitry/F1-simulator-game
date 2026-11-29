@@ -10,7 +10,7 @@ import { RaceStandings } from './physics/RaceStandings';
 import { TimingTower } from './physics/TimingTower';
 import { RaceRadio, RaceSignals } from './physics/RaceSignals';
 import { StrategyPanel } from './physics/StrategyPanel';
-import { SimulationControls } from './physics/SimulationControls';
+import { lapTime, SimulationControls } from './physics/SimulationControls';
 import { PerceptionPanel } from './physics/PerceptionPanel';
 import { SandboxPanel } from './physics/SandboxPanel';
 import { useSimulation, type ReplayFrame } from './physics/useSimulation';
@@ -61,6 +61,8 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   const selectedReplay = !simulation.playing ? replay?.[replayIndex] : undefined;
   const snapshot = selectedReplay?.frame ?? simulation.snapshot;
   const race = selectedReplay ? selectedReplay.race : simulation.race;
+  const pit = selectedReplay ? selectedReplay.pit : simulation.manualPit;
+  const pitCamera = (pit ?? race?.entries.find((entry) => entry.code === race.selected))?.serviceTime !== undefined;
   const weather = selectedReplay ? selectedReplay.weather : simulation.weather;
   const obstacle = selectedReplay ? selectedReplay.obstacle : simulation.obstacle;
   const ghost = !selectedReplay && trial && (ghostSource === 'personal' ? trial.ghost
@@ -125,7 +127,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
     if (canvas) drawCircuit(canvas, track, {
       zoom, pan, showCenter, showRacingLine: showRacingLine || (showGuide && camera === 'map'), showPit,
       vehicle: snapshot, follow: camera === 'follow', diagnostics, race, weather, obstacle, marker,
-      guidePoints, ghost: ghost || undefined, solidBoundary,
+      guidePoints, ghost: ghost || undefined, solidBoundary, driver: simulation.raceDriver, pit,
     });
   });
 
@@ -139,7 +141,8 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
 
   useEffect(() => {
     renderMap();
-  }, [track, camera, zoom, pan, showCenter, showRacingLine, showGuide, showPit, snapshot, diagnostics, race, weather, obstacle, marker, guidePoints, ghost, solidBoundary]);
+  }, [track, camera, zoom, pan, showCenter, showRacingLine, showGuide, showPit, snapshot, diagnostics, race, weather, obstacle, marker,
+    guidePoints, ghost, solidBoundary, simulation.raceDriver, pit]);
 
   useEffect(() => {
     if (mapVisible && focusOnReady) canvasRef.current?.focus({ preventScroll: true });
@@ -221,15 +224,23 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             />
           ) : snapshot && (
             <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather} obstacle={obstacle}
-              guidePoints={guidePoints} ghost={ghost || undefined}
+              guidePoints={guidePoints} ghost={ghost || undefined} driver={simulation.raceDriver} pit={pit}
               solidBoundary={solidBoundary}
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
-          <RaceSignals frame={snapshot} race={race} />
+          <RaceSignals frame={snapshot} race={race} pit={pit} />
           <div className="viewport-readout">
-            <span>{selectedReplay ? 'Replay' : cameras.find(([id]) => id === camera)?.[1]}</span>
+            <span>{selectedReplay ? 'Replay' : pitCamera && !mapVisible ? 'Caméra des stands' : cameras.find(([id]) => id === camera)?.[1]}</span>
             {speed !== undefined && <span><strong>{speed}</strong> km/h</span>}
           </div>
+          {(!selectedReplay && simulation.manualClock || race?.elapsed !== undefined) && <div className="drive-clock" aria-label="Chronométrage simulé">
+            <span>{race ? 'Course' : 'Session'}</span>
+            <time>{lapTime(race?.elapsed ?? simulation.manualClock?.session)}</time>
+            {!race && simulation.manualClock && <>
+              <span>Tour {simulation.manualClock.count}</span><time>{lapTime(simulation.manualClock.lap)}</time>
+              {simulation.manualClock.last !== undefined && <><span>Dernier tour</span><time>{lapTime(simulation.manualClock.last)}</time></>}
+            </>}
+          </div>}
           <figcaption>
             {guidePoints && <span className="guide-key">Vert · allure adaptée. Orange · relâche. Rouge · freine.</span>}
             {race?.yellow?.local && <span className="guide-key race-yellow" role="status">Drapeau jaune · voiture immobilisée</span>}
@@ -262,7 +273,11 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
                 }
               });
             }} />}
-          <SimulationControls simulation={simulation} track={track} sandbox={sandbox} focusViewport={focusViewport} onTrial={() => {
+          <SimulationControls simulation={simulation} track={track} sandbox={sandbox} focusViewport={focusViewport} onManual={() => {
+            if (camera === 'map') selectCamera('follow');
+            simulation.start('manual');
+            focusViewport();
+          }} onTrial={() => {
             if (camera === 'map') selectCamera('follow');
             simulation.start('trial');
             focusViewport();

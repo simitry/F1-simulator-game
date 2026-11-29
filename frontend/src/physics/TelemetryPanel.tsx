@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CircuitTrack } from '../circuitMap';
 import { driverNames, type DriverCode } from './neuralRoute';
+import { driverProfile } from './roster';
 import { channel, downloadText, exportTelemetry, type Sample, type TelemetryRecorder, type VehicleId } from './telemetryRecorder';
 import source from './historical-traces.json';
 
@@ -31,7 +32,7 @@ const archive = source.circuits as Record<string, Record<DriverCode, HistoricalL
 const names = Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const fmt = (n: number) => names.format(n);
 const bins = 360;
-const labelFor = (id: VehicleId) => id === 'solo' ? 'Monoplace' : id === 'obstacle' ? 'Voiture arrêtée' : driverNames[id];
+const labelFor = (id: VehicleId) => id === 'solo' ? 'Monoplace' : id === 'obstacle' ? 'Voiture arrêtée' : driverProfile(id).name;
 
 function curveFor(samples: Sample[], metric: Metric, axis: 'station' | 'time', end: number, lap: number | null) {
   const points: Slot[] = Array(bins).fill(null);

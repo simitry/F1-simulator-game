@@ -1,18 +1,13 @@
 import type { CircuitTrack, Point } from '../circuitMap';
 import { clamp, pointAt, pursuitSteering, wrap } from './referenceDriver';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
+import { constructors, teamOrder, type Team } from './roster';
 
 const APPROACH = 64;
 const EXTENSION = 42;
 export const pitLimitKmh = 80;
 export const pitLimitMps = pitLimitKmh / 3.6;
 const SAMPLE = 3;
-const teams = [
-  { code: 'VER', name: 'Red Bull', color: '#315b9b' },
-  { code: 'HAM', name: 'Mercedes', color: '#237b73' },
-  { code: 'LEC', name: 'Ferrari', color: '#b82d35' },
-  { code: 'NOR', name: 'McLaren', color: '#af5e19' },
-] as const;
 const lanes = new WeakMap<CircuitTrack, PitLane>();
 
 export function pitLaneFor(track: CircuitTrack) {
@@ -22,10 +17,6 @@ export function pitLaneFor(track: CircuitTrack) {
     lanes.set(track, lane);
   }
   return lane;
-}
-
-export function pitCrewActivity(progress = 0) {
-  return clamp(Math.min(progress, 1 - progress) * 5, 0, 1);
 }
 
 function interpolate(a: Point, b: Point, ratio: number): Point {
@@ -155,7 +146,7 @@ export class PitLane {
       };
       return { ...pose, side: distanceToTrack(1) > distanceToTrack(-1) ? 1 : -1 };
     };
-    this.garages = teams.map((team, index) => ({ ...team, ...facility(this.box(index)) }));
+    this.garages = teamOrder.map((team) => ({ team, ...constructors[team], ...facility(this.boxFor(team)) }));
     this.gates = [facility(this.laneStart), facility(this.laneEnd)] as const;
   }
 
@@ -176,6 +167,8 @@ export class PitLane {
     return this.laneStart + 0.60 * (this.laneEnd - this.laneStart) - 15 * index;
   }
 
+  boxFor(team: Team) { return this.box(teamOrder.indexOf(team)); }
+
   pose(along: number) {
     const [x, y] = sample(this.points, this.distances, along);
     const a = sample(this.points, this.distances, along - 2), b = sample(this.points, this.distances, along + 2);
@@ -183,6 +176,15 @@ export class PitLane {
   }
 
   inSpeedZone(along: number) { return along >= this.laneStart && along <= this.laneEnd; }
+
+  capture(frame: VehicleSnapshot) {
+    if ((frame.terrain?.outside ?? 0) < 0.50) return;
+    const location = this.locate(frame);
+    if (!this.inSpeedZone(location.along) || location.error > 2.10) return;
+    const { heading } = this.pose(location.along);
+    if (frame.forward < -0.3 || Math.cos(frame.heading - heading) < 0.67) return;
+    return location;
+  }
 
   released(along: number) {
     return along >= this.laneEnd + 24;
@@ -197,8 +199,10 @@ export class PitLane {
     const steering = pursuitSteering(frame, target, speed);
     const error = targetSpeed - speed;
     const grade = frame.road?.forceX ?? 0;
-    const input: DriverInput = { throttle: clamp(error * 0.21 - grade / 13000, 0, 0.55),
-      brake: clamp(-error * 0.26 + grade / 27000, 0, 1), steering };
+    const totalSpeed = Math.hypot(frame.forward, frame.lateral);
+    const overspeed = limiter && totalSpeed > pitLimitMps;
+    const input: DriverInput = { throttle: overspeed ? 0 : clamp(error * 0.21 - grade / 13000, 0, 0.55),
+      brake: clamp((overspeed ? (totalSpeed - targetSpeed) * 0.52 : -error * 0.26) + grade / 27000, 0, 1), steering };
     return { input, target, targetSpeed };
   }
 }

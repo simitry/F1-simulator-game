@@ -29,7 +29,8 @@ public:
     WeatherAgent(int cells, WeatherMode mode, std::uint32_t seed, double rain);
     void set_history(std::vector<WeatherRecord> records);
     void set_experiment(double humidity, double rain, double delay_s);
-    void step(const std::array<int, 4>& passages);
+    void step(const std::array<int, 4>& passages) { step(passages.data(), passages.size()); }
+    void step(const int* passages, std::size_t count);
     SurfaceReading at(int cell, double lane = 0) const;
     SurfaceReading mean() const;
     int cells() const { return static_cast<int>(water_.size()); }

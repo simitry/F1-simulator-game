@@ -5,10 +5,12 @@ import type { RaceView } from './raceSession';
 import { pitLimitKmh } from './pitLane';
 import type { VehicleSnapshot } from './wasmTypes';
 import { compounds, type WeatherSnapshot } from './weatherTypes';
+import type { PitVisual } from './pitService';
 
-export function RaceSignals({ frame, race }: { frame?: VehicleSnapshot; race?: RaceView }) {
+export function RaceSignals({ frame, race, pit }: { frame?: VehicleSnapshot; race?: RaceView; pit?: PitVisual }) {
   const start = race?.start;
-  const speed = race?.entries.find((entry) => entry.code === race.selected)?.pitSpeed;
+  const speed = pit ? Math.hypot(pit.frame.forward, pit.frame.lateral) * 3.6
+    : race?.entries.find((entry) => entry.code === race.selected)?.pitSpeed;
   const handling = frame?.handling;
   const front = Math.abs(handling?.frontSlip ?? 0), rear = Math.abs(handling?.rearSlip ?? 0);
   const fast = (frame?.forward ?? 0) > 10;
@@ -26,6 +28,7 @@ export function RaceSignals({ frame, race }: { frame?: VehicleSnapshot; race?: R
     </div>}
     {speed !== undefined && <strong className={speed > pitLimitKmh + 0.05 ? 'drive-signal over-limit' : 'drive-signal'}
       data-pit-speed={speed}>{Math.round(speed)} / {pitLimitKmh} km/h · Stands</strong>}
+    {pit && <span className="drive-signal" data-pit-phase={pit.pit}>{pit.servicingWing ? 'Pneus et aileron' : pit.pit} · Pilotage automatique</span>}
     {air && <span className="drive-signal">{air}</span>}
     {grip && <span className="drive-signal grip-warning">{grip}</span>}
     {spin && <span className="drive-signal grip-warning">Patinage · module l’accélérateur</span>}

@@ -1,6 +1,7 @@
 import type { CircuitTrack } from '../circuitMap';
-import type { DriverCode } from './neuralRoute';
-import { gridLane, raceGrid, raceTargets, type DriverTarget, type GridEntry, type RaceAction } from './raceTactics';
+import { driverNames, type DriverCode } from './neuralRoute';
+import { driverProfile, type RaceCode } from './roster';
+import { fullGrid, gridLane, raceGrid, raceTargets, type DriverTarget, type GridEntry, type RaceAction } from './raceTactics';
 import { clamp, DEFAULT_DECISION_TICKS, gridPose, ReferenceDriver, wrap, type ReferenceTelemetry } from './referenceDriver';
 import { pitLaneFor, pitLimitKmh, pitLimitMps, type PitLane } from './pitLane';
 import { pitNeed, StrategyAgent, type PitReason, type StrategyDecision } from './strategyAgent';
@@ -8,6 +9,7 @@ import { WasmEngine } from './wasmEngine';
 import type { DriverInput, VehicleSetup, VehicleSnapshot } from './wasmTypes';
 import type { WeatherSession } from './weatherSession';
 import { experimentVehicle, type SandboxSetup } from './sandboxConfig';
+import { holdAtBox, stopDuration } from './pitService';
 
 export type PitStatus = 'Entrée prévue' | 'Voie des stands' | 'Changement de pneus' | 'Sortie des stands';
 
@@ -22,18 +24,20 @@ interface PitVisit {
   started: number;
   lastMoving: number;
   reason: PitReason;
+  forcedLimiter?: boolean;
+  wing?: boolean;
 }
 
 export interface PitEvent {
   time: number;
-  code: DriverCode;
+  code: RaceCode;
   status: PitStatus | 'Piste rejointe';
   compound: number;
   reason?: PitReason;
 }
 
 export interface RaceEntry {
-  code: DriverCode;
+  code: RaceCode;
   color: string;
   frame: VehicleSnapshot;
   guide: ReferenceTelemetry;
@@ -46,6 +50,11 @@ export interface RaceEntry {
   retired?: boolean;
   pit?: PitStatus;
   repairing?: boolean;
+  servicingWing?: boolean;
+  serviceTime?: number;
+  distanceToBox?: number;
+  nextCompound?: number;
+  controller?: 'ONNX hybride' | 'Règles';
   serviceProgress?: number;
   penalty?: number;
   pitSpeed?: number;
@@ -57,25 +66,26 @@ export interface RaceEntry {
 
 export interface RaceView {
   entries: RaceEntry[];
-  selected: DriverCode;
+  selected: RaceCode;
   overtakes: number;
   finished: boolean;
   laps: number;
+  elapsed?: number;
   events: readonly PitEvent[];
-  grid: DriverCode[];
+  grid: RaceCode[];
   section?: string;
-  player?: DriverCode;
+  player?: RaceCode;
   pendingPit?: boolean;
-  yellow?: { station: number; source: DriverCode; local: boolean };
+  yellow?: { station: number; source: RaceCode; local: boolean };
   start?: { lights: number; green: boolean; reaction?: number };
   penalties?: readonly RacePenalty[];
   pitLimiter?: boolean;
   autoStrategy?: boolean;
 }
 
-export type RacePenalty = { time: number; code: DriverCode; reason: 'Départ anticipé' | 'Excès de vitesse aux stands'; seconds: number; speed?: number };
+export type RacePenalty = { time: number; code: RaceCode; reason: 'Départ anticipé' | 'Excès de vitesse aux stands'; seconds: number; speed?: number };
 
-type Player = { code: DriverCode; setup: VehicleSetup };
+type Player = { code: RaceCode; setup: VehicleSetup };
 const YELLOW_LIMIT = 95 / 3.6;
 const HOLD = { throttle: 0, brake: 1, steering: 0 };
 const TIMING_SPACING = 50;
@@ -146,17 +156,18 @@ export class RaceSession {
     if (player) this.select(player.code);
   }
 
-  static async create(track: CircuitTrack, laps: number, setup?: SandboxSetup, player?: Player) {
+  static async create(track: CircuitTrack, laps: number, setup?: SandboxSetup, player?: Player, completeGrid = false) {
     const { loadNeuralRoute } = await import('./neuralInference');
     const cars: WasmEngine[] = [];
     const drivers: ReferenceDriver[] = [];
     const grid: readonly GridEntry[] = setup?.circuit === 'silverstone' ? [
       { ...raceGrid[0], pace: 0.84 }, { ...raceGrid[3], distance: -13, pace: 0.84 },
-    ] : raceGrid;
+    ] : completeGrid ? fullGrid : raceGrid;
     const origin = (track.start_line ?? track.control_line).s_m;
     try {
       for (const driver of grid) {
-        const model = player?.code === driver.code ? undefined : await loadNeuralRoute(track, driver.code);
+        const model = player?.code === driver.code || !Object.hasOwn(driverNames, driver.code)
+          ? undefined : await loadNeuralRoute(track, driver.code as DriverCode);
         const distance = (setup ? setup.station - origin : 0) + driver.distance;
         const lane = clamp((setup?.lane ?? 0) + driver.side * gridLane(track), -2.9, 2.9);
         const pose = gridPose(track, distance, lane);
@@ -197,7 +208,7 @@ export class RaceSession {
     this.pending = { compound, repair };
   }
 
-  select(code: DriverCode) {
+  select(code: RaceCode) {
     const index = this.grid.findIndex((driver) => driver.code === code);
     if (index >= 0) this.followed = index;
   }
@@ -333,16 +344,16 @@ export class RaceSession {
     const location = this.pit.locate(frame, visit.segment);
     visit.along = location.along;
     visit.segment = location.segment;
-    const box = this.pit.box(index);
+    const box = this.pit.boxFor(driverProfile(this.grid[index].code).team);
     const speed = Math.hypot(frame.forward, frame.lateral);
     if (speed > 0.6) visit.lastMoving = frame.time;
     if (visit.status === 'Voie des stands' && Math.abs(box - visit.along) < 2.2 && speed < 0.55) {
       visit.status = 'Changement de pneus';
       const repair = visit.repair && repairableDamage(frame) > 0.01;
       visit.repair = repair;
+      visit.wing = repair && (frame.damage?.frontWing ?? 0) > 0.01;
       visit.serviceFrom = frame.tick;
-      const mechanical = Math.max(frame.damage?.suspension ?? 0, frame.damage?.powertrain ?? 0) > 0.01;
-      visit.serviceUntil = frame.tick + (repair ? mechanical ? 720 : 420 : 168);
+      visit.serviceUntil = frame.tick + stopDuration(frame, Boolean(repair));
       this.log(index, visit.status, visit.compound);
     }
     if (visit.status === 'Changement de pneus' && visit.serviceUntil !== undefined && frame.tick >= visit.serviceUntil) {
@@ -364,12 +375,12 @@ export class RaceSession {
       const gap = other.along - visit.along;
       if (gap > 0 && gap < 40) queue = Math.min(queue, Math.max(0, this.frames[otherIndex].forward + 0.56 * (gap - 8)));
     }
-    const limiter = this.grid[index].code !== this.player?.code || this.pitLimiter;
+    const limiter = visit.forcedLimiter || this.grid[index].code !== this.player?.code || this.pitLimiter;
     const command = this.pit.command(frame, location, visit.status === 'Voie des stands' ? box : Infinity, queue, limiter);
     const servicing = visit.status === 'Changement de pneus';
     this.drivers[index].observePit(frame, this.pit.station(visit.along), command.target, location.point, servicing ? 0 : command.targetSpeed);
     if (frame.time - visit.lastMoving > 24 || frame.time - visit.started > 180) this.retirements.add(index);
-    return servicing ? { throttle: 0, brake: 1, steering: 0 } : command.input;
+    return servicing ? holdAtBox : command.input;
   }
 
   private integrate(commands: DriverInput[], weather?: WeatherSession | null) {
@@ -411,7 +422,20 @@ export class RaceSession {
       if (human && !this.visits[i]) {
         driver.observeManual(frame);
         const entry = this.distanceToEntry(i);
-        if (this.pending && entry > 38 && entry < 185) {
+        const location = this.pit.capture(frame);
+        if (location) {
+          const compound = this.pending?.compound ?? frame.tyres?.compound ?? 1;
+          const repair = this.pending?.repair ?? true;
+          this.scheduleStop(i, compound, repair);
+          const visit = this.visits[i]!;
+          visit.along = location.along;
+          visit.segment = location.segment;
+          visit.forcedLimiter = true;
+          visit.status = location.along > this.pit.boxFor(driverProfile(this.grid[i].code).team) + 1 ? 'Sortie des stands' : 'Voie des stands';
+          this.cars[i].loadTrack(this.pit, 'pit');
+          this.log(i, visit.status, visit.compound);
+          this.pending = undefined;
+        } else if (this.pending && entry > 38 && entry < 185) {
           this.scheduleStop(i, this.pending.compound, this.pending.repair);
           this.pending = undefined;
         }
@@ -495,9 +519,18 @@ export class RaceSession {
         retired: this.retirements.has(index), disqualified: this.disqualifications.has(index), pit: this.visits[index]?.status,
         pitReason: this.visits[index]?.reason, stops: this.stops[index], strategy: this.choices[index],
         repairing: this.visits[index]?.status === 'Changement de pneus' && this.visits[index]?.repair,
+        servicingWing: Boolean(this.visits[index]?.wing && this.visits[index]?.status === 'Changement de pneus'),
+        serviceTime: this.visits[index]?.status === 'Changement de pneus'
+          ? (this.frames[index].tick - this.visits[index]!.serviceFrom!) / 60 : undefined,
+        nextCompound: this.visits[index]?.compound,
+        distanceToBox: this.visits[index]?.status === 'Voie des stands'
+          ? this.pit.boxFor(driverProfile(this.grid[index].code).team) - this.visits[index]!.along : undefined,
+        controller: this.grid[index].code === this.player?.code ? undefined
+          : Object.hasOwn(driverNames, this.grid[index].code) ? 'ONNX hybride' : 'Règles',
         serviceProgress: this.serviceProgress(index), penalty: this.penaltyTimes[index], pitSpeed: this.pitSpeed[index],
       })),
       selected: this.grid[this.followed].code, overtakes: this.overtakes, finished: this.finished, laps: this.laps, events: this.events,
+      elapsed: Math.max(0, time - this.greenAt),
       grid: this.grid.map(({ code }) => code), section: this.setup?.circuit === 'silverstone' ? this.track.focusSection?.label : undefined,
       player: this.player?.code, pendingPit: Boolean(this.pending),
       yellow: this.yellow && { station: this.yellow.station, source: this.grid[this.yellow.index].code, local: this.yellowDistance(this.followed) <= 160 },

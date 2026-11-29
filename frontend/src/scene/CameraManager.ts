@@ -50,4 +50,17 @@ export class CameraManager {
     car.localToWorld(this.lookAt);
     this.camera.lookAt(this.lookAt);
   }
+
+  followPit(car: Object3D, side: number) {
+    if (this.camera.fov !== 50 || this.camera.near !== 0.1) {
+      this.camera.fov = 50;
+      this.camera.near = 0.1;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.set(4.65, 4.4, -side * 6.4);
+    car.localToWorld(this.camera.position);
+    this.lookAt.set(0.26, 0.38, 0);
+    car.localToWorld(this.lookAt);
+    this.camera.lookAt(this.lookAt);
+  }
 }

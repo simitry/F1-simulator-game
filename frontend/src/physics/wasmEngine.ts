@@ -16,7 +16,7 @@ type TrackLayout = keyof typeof trackLayouts;
 function loadRuntime(): Promise<PhysicsModule> {
   if (!runtime) {
     runtime = createModule({ locateFile: () => wasmUrl }).then((module) => {
-      if (module._f1_abi_version() !== 13 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
+      if (module._f1_abi_version() !== 14 || module._f1_snapshot_size() !== SNAPSHOT_SIZE) {
         throw new Error('Version du pont WebAssembly incompatible.');
       }
       return module;
@@ -110,19 +110,21 @@ export class WasmEngine {
   }
 
   static stepGroup(grid: readonly WasmEngine[], actions: readonly DriverInput[]) {
-    if (grid.length < 2 || grid.length > 4 || actions.length !== grid.length) throw new Error('Groupe de monoplaces invalide.');
-    const [first, second, third, fourth] = grid;
+    if (grid.length < 2 || grid.length > 20 || actions.length !== grid.length) throw new Error('Groupe de monoplaces invalide.');
+    const [first] = grid;
     const module = first.module;
     const ptr = module._f1_group_commands(first.handle);
-    if (!ptr) throw new Error('Commandes de course indisponibles.');
+    const group = module._f1_group_handles(first.handle);
+    if (!ptr || !group) throw new Error('Commandes de course indisponibles.');
     let index = ptr / Float64Array.BYTES_PER_ELEMENT;
     for (const [car, command] of actions.entries()) {
+      module.HEAPU32[group / Uint32Array.BYTES_PER_ELEMENT + car] = grid[car].handle;
       module._f1_power_aids(grid[car].handle, Number(Boolean(command.drs)), Number(Boolean(command.boost)), Number(Boolean(command.launch)));
       module.HEAPF64[index++] = command.throttle;
       module.HEAPF64[index++] = command.brake;
       module.HEAPF64[index++] = command.steering;
     }
-    if (!module._f1_group_step(first.handle, second.handle, third?.handle ?? 0, fourth?.handle ?? 0)) {
+    if (!module._f1_grid_step(first.handle, grid.length)) {
       throw new Error('Le moteur a rejeté le pas groupé.');
     }
   }
@@ -214,7 +216,10 @@ export class WasmWeather {
   }
 
   step(cells: number[]) {
-    this.module._f1_weather_step(this.handle, cells[0] ?? -1, cells[1] ?? -1, cells[2] ?? -1, cells[3] ?? -1);
+    const buffer = this.module._f1_weather_cells(this.handle);
+    if (!buffer || cells.length > 20) throw new Error('Grille météo invalide.');
+    this.module.HEAP32.set(cells, buffer / Int32Array.BYTES_PER_ELEMENT);
+    this.module._f1_weather_grid_step(this.handle, cells.length);
   }
 
   snapshot(): WeatherSnapshot {

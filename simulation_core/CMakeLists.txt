@@ -18,11 +18,11 @@ if(EMSCRIPTEN)
         -fexceptions
         -sMODULARIZE=1
         -sEXPORT_ES6=1
-        -sENVIRONMENT=web
+        -sENVIRONMENT=web,worker
         -sFILESYSTEM=0
         -sALLOW_MEMORY_GROWTH=1
-        -sEXPORTED_RUNTIME_METHODS=HEAPF64
-        -sEXPORTED_FUNCTIONS=_f1_abi_version,_f1_snapshot_size,_f1_create,_f1_destroy,_f1_reset,_f1_step,_f1_snapshot,_f1_track_buffer,_f1_set_track,_f1_barrier_buffer,_f1_set_barriers,_f1_group_commands,_f1_group_step,_f1_weather_create,_f1_weather_destroy,_f1_weather_records,_f1_weather_use_records,_f1_weather_step,_f1_weather_apply,_f1_weather_snapshot,_f1_tyre_set,_f1_tyre_grips,_f1_set_road,_f1_create_experiment,_f1_weather_experiment,_f1_tyre_condition,_f1_setup_vehicle,_f1_power_aids,_f1_repair_damage
+        -sEXPORTED_RUNTIME_METHODS=HEAPF64,HEAPU32,HEAP32
+        -sEXPORTED_FUNCTIONS=_f1_abi_version,_f1_snapshot_size,_f1_create,_f1_destroy,_f1_reset,_f1_step,_f1_snapshot,_f1_track_buffer,_f1_set_track,_f1_barrier_buffer,_f1_set_barriers,_f1_group_commands,_f1_group_step,_f1_group_handles,_f1_grid_step,_f1_weather_create,_f1_weather_destroy,_f1_weather_records,_f1_weather_use_records,_f1_weather_step,_f1_weather_cells,_f1_weather_grid_step,_f1_weather_apply,_f1_weather_snapshot,_f1_tyre_set,_f1_tyre_grips,_f1_set_road,_f1_create_experiment,_f1_weather_experiment,_f1_tyre_condition,_f1_setup_vehicle,_f1_power_aids,_f1_repair_damage
     )
     install(FILES "$<TARGET_FILE:f1_wasm>" "${CMAKE_CURRENT_BINARY_DIR}/f1_engine.wasm" DESTINATION .)
     return()

@@ -8,6 +8,8 @@ import type { TrialGhost } from '../physics/timeTrial';
 import type { GraphicsQuality, SceneCamera } from './cameraViews';
 import type { createTrackScene } from './trackScene';
 import { estimatedTransmission } from './vehiclePresentation';
+import type { RaceCode } from '../physics/roster';
+import type { PitVisual } from '../physics/pitService';
 
 const cameraLabels: Record<SceneCamera, string> = {
   cockpit: 'Vue du cockpit',
@@ -41,7 +43,7 @@ function SceneHud({ vehicle, cockpit }: { vehicle: VehicleSnapshot; cockpit: boo
 }
 
 export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, quality, focusOnReady, backToMap,
-  guidePoints, ghost }: {
+  guidePoints, ghost, driver, pit }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
@@ -52,6 +54,8 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
   solidBoundary: boolean;
   guidePoints?: GuidePoint[];
   ghost?: TrialGhost;
+  driver: RaceCode;
+  pit?: PitVisual;
   quality: GraphicsQuality;
   focusOnReady: boolean;
   backToMap: () => void;
@@ -64,7 +68,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
     const scene = sceneRef.current;
     if (!scene) return;
     scene.canvas.setAttribute('aria-label', `${cameraLabels[camera]}, ${track.name}`);
-    scene.draw(vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost);
+    scene.draw(vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost, pit);
   });
   const focus = useEffectEvent(() => {
     if (focusOnReady) sceneRef.current?.canvas.focus({ preventScroll: true });
@@ -82,7 +86,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
       scene = createTrackScene(track, () => {
         sceneRef.current = null;
         setStatus('lost');
-      }, quality);
+      }, quality, driver);
       sceneRef.current = scene;
       surface.appendChild(scene.canvas);
       const resize = () => {
@@ -108,9 +112,9 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
       sceneRef.current = null;
       scene?.dispose();
     };
-  }, [track, quality]);
+  }, [track, quality, driver]);
 
-  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost]);
+  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost, pit]);
   useEffect(() => { focus(); }, [camera, focusOnReady]);
 
   return (

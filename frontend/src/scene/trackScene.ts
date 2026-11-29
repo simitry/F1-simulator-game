@@ -1,5 +1,5 @@
 import {
-  BackSide, Color, DirectionalLight, Fog, HemisphereLight, InstancedMesh, Line, Mesh, Scene,
+  BackSide, CanvasTexture, Color, DirectionalLight, Fog, HemisphereLight, InstancedMesh, Line, Mesh, Scene,
   ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import type { CircuitTrack, MapView } from '../circuitMap';
@@ -22,6 +22,9 @@ import { trackSurroundings } from '../trackSurroundings';
 import { buildFloodlightGlows, buildFloodlightMap } from './floodlightMap';
 import { buildTrackDetails } from './trackDetails';
 import { buildPitCrew } from './pitCrewScene';
+import { driverProfile, type RaceCode } from '../physics/roster';
+import type { PitVisual } from '../physics/pitService';
+import { pitLaneFor } from '../physics/pitLane';
 
 function skyDome(night: boolean, horizon: Color) {
   const material = new ShaderMaterial({
@@ -75,7 +78,7 @@ function skyDome(night: boolean, horizon: Color) {
   return { dome, uniforms: material.uniforms };
 }
 
-export function createTrackScene(track: CircuitTrack, onContextLost: () => void, quality: GraphicsQuality = 'medium') {
+export function createTrackScene(track: CircuitTrack, onContextLost: () => void, quality: GraphicsQuality = 'medium', driver: RaceCode = 'VER') {
   const renderer = new WebGLRenderer({ antialias: quality !== 'low' });
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvas = renderer.domElement;
@@ -102,7 +105,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const fogFar = night ? 510 : 690;
   scene.fog = new Fog(horizon, fogNear, fogFar);
   const sky = skyDome(night, horizon);
-  const car = buildCar();
+  const car = buildCar(undefined, driverProfile(driver));
   const stoppedCar = night ? buildCar('#ffbc65') : undefined;
   if (floodlights) canvas.dataset.floodlights = String(fixtures.length);
   const fleet = new Map<string, ReturnType<typeof buildCar>>();
@@ -116,12 +119,12 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const roadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } };
   const daylight = night ? 0.38 : 1.8;
   const sunlight = new DirectionalLight(night ? '#9bbbf5' : '#fff0cb', daylight);
-  function present(model: ReturnType<typeof buildCar>, frame: VehicleSnapshot) {
+  function present(model: ReturnType<typeof buildCar>, frame: VehicleSnapshot, stop?: PitVisual) {
     const previous = wheels.get(model);
     const elapsed = previous ? (frame.tick - previous.tick) / 60 : 0;
     const angle = elapsed < 0 ? 0 : ((previous?.angle ?? 0) - elapsed * frame.forward / WHEEL_RADIUS_M) % (2 * Math.PI);
     wheels.set(model, { tick: frame.tick, angle });
-    poseCar(model, frame, angle, datum);
+    poseCar(model, frame, angle, datum, stop?.serviceTime, stop?.servicingWing, stop?.nextCompound);
     model.tailLight.emissiveIntensity = 0.12 + 2.2 * (frame.tyres?.water ?? 0) + 1.5 * frame.brake;
   }
 
@@ -138,11 +141,13 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       if (object instanceof InstancedMesh) object.dispose();
     });
     geometries.forEach((geometry) => geometry.dispose());
-    materials.forEach((material) => material.dispose());
+    materials.forEach((material) => {
+      if ('map' in material && material.map instanceof CanvasTexture) material.map.dispose();
+      material.dispose();
+    });
     floodlights?.dispose();
     lampGlows?.dispose();
     details?.dispose();
-    pitCrew?.dispose();
     spray.dispose();
     rain.dispose();
     renderer.dispose();
@@ -191,7 +196,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       rain.resize(canvas.width, canvas.height);
     },
     draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView,
-      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot, solidBoundary = false, guidePoints?: GuidePoint[], ghost?: TrialGhost) {
+      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot, solidBoundary = false, guidePoints?: GuidePoint[], ghost?: TrialGhost, pit?: PitVisual) {
       let subject = car;
       if (barriers) barriers.visible = !solidBoundary;
       if (exerciseBarriers) exerciseBarriers.visible = solidBoundary;
@@ -201,16 +206,16 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
         for (const entry of race.entries) {
           let model = fleet.get(entry.code);
           if (!model) {
-            model = buildCar(entry.color);
+            model = buildCar(entry.color, driverProfile(entry.code));
             floodlights?.apply(model.root);
             fleet.set(entry.code, model);
             scene.add(model.root);
           }
-          present(model, entry.frame);
+          present(model, entry.frame, entry);
           if (entry.code === race.selected) subject = model;
         }
       } else {
-        present(car, snapshot);
+        present(car, snapshot, pit);
       }
       if (stoppedCar) {
         stoppedCar.root.visible = Boolean(obstacle);
@@ -236,7 +241,12 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
           road: snapshot.road && { ...snapshot.road, elevation: ghost.elevation } }, -snapshot.time * ghost.speed / WHEEL_RADIUS_M, datum);
       }
       guide.update(guidePoints);
-      camera.follow(mode, subject.root);
+      const service = pit ?? race?.entries.find((entry) => entry.code === race.selected);
+      const atBox = service?.serviceTime !== undefined;
+      if (atBox) {
+        const garage = pitLaneFor(track).garages.find(({ team }) => team === driverProfile(service.code).team);
+        camera.followPit(subject.root, garage?.side ?? 1);
+      } else camera.follow(mode, subject.root);
       sky.dome.position.copy(camera.camera.position);
       const intensity = weather?.rain ?? 0;
       const localWater = snapshot.tyres?.water ?? 0;
@@ -245,7 +255,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       roadWeather.intensity.value = intensity;
       roadWeather.time.value = clock;
       details?.update(weather);
-      pitCrew?.update(race);
+      pitCrew?.update(race, pit);
       sky.uniforms.storm.value = intensity;
       sky.uniforms.time.value = clock;
       if (lampGlows) lampGlows.uniforms.visibility.value = weather?.visibility ?? 1;
@@ -266,6 +276,10 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       canvas.dataset.tick = String(snapshot.tick);
       canvas.dataset.boundary = solidBoundary ? 'exercise' : 'barriers';
       canvas.dataset.cars = race ? String(race.entries.length) : obstacle ? '2' : '1';
+      canvas.dataset.chassis = subject.root.name;
+      canvas.dataset.pitCamera = String(atBox);
+      canvas.dataset.wheels = String(subject.wheels.filter(({ pivot }) => pivot.visible).length);
+      canvas.dataset.wing = String(subject.frontWing.visible);
       canvas.dataset.ghost = String(Boolean(ghost));
       canvas.dataset.guide = String(guidePoints?.length ?? 0);
       if (snapshot.road) canvas.dataset.elevation = String(snapshot.road.elevation);

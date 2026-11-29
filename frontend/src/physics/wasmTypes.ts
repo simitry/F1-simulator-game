@@ -2,6 +2,8 @@ import type { TyreSnapshot } from './weatherTypes';
 
 export interface PhysicsModule {
   HEAPF64: Float64Array;
+  HEAPU32: Uint32Array;
+  HEAP32: Int32Array;
   _f1_abi_version(): number;
   _f1_snapshot_size(): number;
   _f1_create(x: number, y: number, heading: number): number;
@@ -16,12 +18,16 @@ export interface PhysicsModule {
   _f1_set_barriers(handle: number): number;
   _f1_group_commands(first: number): number;
   _f1_group_step(first: number, second: number, third: number, fourth: number): number;
+  _f1_group_handles(first: number): number;
+  _f1_grid_step(first: number, count: number): number;
   _f1_weather_create(cells: number, mode: number, seed: number, rain: number): number;
   _f1_weather_destroy(weather: number): void;
   _f1_weather_experiment(weather: number, humidity: number, rain: number, delay: number): number;
   _f1_weather_records(weather: number, count: number): number;
   _f1_weather_use_records(weather: number): number;
   _f1_weather_step(weather: number, a: number, b: number, c: number, d: number): void;
+  _f1_weather_cells(weather: number): number;
+  _f1_weather_grid_step(weather: number, count: number): void;
   _f1_weather_apply(weather: number, car: number, zone: number, lane: number): number;
   _f1_setup_vehicle(car: number, wing: number, brakeBias: number): number;
   _f1_power_aids(car: number, drs: number, boost: number, launch: number): void;

@@ -94,7 +94,7 @@ double WeatherAgent::rain_at(int cell) const
     return unit(climate_.rain * (1 + 0.58 * front));
 }
 
-void WeatherAgent::step(const std::array<int, 4>& passages)
+void WeatherAgent::step(const int* passages, std::size_t count)
 {
     ++tick_;
     if (experiment_ && time_s() >= experiment_->delay_s) target_rain_ = experiment_->rain;
@@ -119,8 +119,8 @@ void WeatherAgent::step(const std::array<int, 4>& passages)
         climate_.wind_mps = 2 + 3.3 * climate_.rain;
     }
     for (int cell = 0; cell < cells(); ++cell) {
-        const auto on_line = std::count(passages.begin(), passages.end(), cell + cells());
-        const auto cars = std::count(passages.begin(), passages.end(), cell) + on_line;
+        const auto on_line = std::count(passages, passages + count, cell + cells());
+        const auto cars = std::count(passages, passages + count, cell) + on_line;
         const double drainage = 0.0022 + 0.0024 * (1 - climate_.humidity) + 0.00025 * cars;
         auto& water = water_[cell];
         const double runoff = 0.016 * std::pow(std::max(0.0, water - 0.62), 2);

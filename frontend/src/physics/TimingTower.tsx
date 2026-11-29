@@ -1,6 +1,6 @@
-import { driverNames, type DriverCode } from './neuralRoute';
+import { driverProfile, type RaceCode } from './roster';
 import type { RaceEntry, RaceView } from './raceSession';
-import { raceGrid } from './raceTactics';
+import { fullGrid } from './raceTactics';
 import { compounds } from './weatherTypes';
 
 const tyreCodes = ['S', 'M', 'H', 'I', 'W'];
@@ -23,18 +23,18 @@ function interval(car?: RaceEntry) {
 }
 
 export function TimingTower({ race, selectedLaps, playing, tyre, replay, onFocus }: {
-  race?: RaceView; selectedLaps: number; playing: boolean; tyre: number; replay: boolean; onFocus: (code: DriverCode) => void;
+  race?: RaceView; selectedLaps: number; playing: boolean; tyre: number; replay: boolean; onFocus: (code: RaceCode) => void;
 }) {
   const total = race?.laps ?? selectedLaps;
   const lap = Math.min(total, (race?.entries[0]?.guide.laps ?? 0) + 1);
   const status = replay ? 'Replay' : race?.finished ? 'Arrivée' : race?.yellow ? 'Drapeau jaune'
     : race?.start?.lights ? 'Départ' : race ? playing ? 'En course' : 'En pause' : 'Grille';
-  const rows = race?.entries ?? raceGrid;
+  const rows = race?.entries ?? fullGrid;
   const fastest = Math.min(...(race?.entries.map((row) => row.guide.bestLap ?? Infinity) ?? []));
   return <aside className="timing-tower" aria-label="Classement de course">
     <div className="tower-header"><span>Chronométrage</span><span className={race?.yellow ? 'tower-state yellow' : 'tower-state'}>{status}</span></div>
     <div className="tower-lap"><span>Tour</span><strong>{race ? lap : '—'}</strong><span>/ {total}</span></div>
-    <table className="timing-table">
+    <div className="timing-scroll"><table className="timing-table">
       <thead><tr><th scope="col">Pos</th><th scope="col">Pilote</th><th scope="col">Écart / temps</th><th scope="col">Pneu</th></tr></thead>
       <tbody>{rows.map((row, index) => {
         const car = 'frame' in row ? row : undefined;
@@ -43,7 +43,8 @@ export function TimingTower({ race, selectedLaps, playing, tyre, replay, onFocus
           style={{ '--team-color': row.color } as React.CSSProperties}>
           <td>{car?.rank ?? index + 1}</td>
           <th scope="row"><button type="button" disabled={!race || replay} aria-pressed={race?.selected === row.code}
-            title={driverNames[row.code]} onClick={() => onFocus(row.code)}>{row.code}{race?.player === row.code && <small>Toi</small>}</button>
+            title={driverProfile(row.code).name + ' · ' + driverProfile(row.code).chassis}
+            onClick={() => onFocus(row.code)}>{row.code}{race?.player === row.code && <small>Toi</small>}{car?.controller === 'Règles' && <small title="Pilote à règles">R</small>}</button>
             <span className={car?.guide.lastLap !== undefined && car.guide.lastLap === fastest ? 'tower-fastest' : 'tower-last-lap'}
               title="Dernier tour simulé">{car?.guide.lastLap === undefined ? '' : lapTime(car.guide.lastLap)}</span></th>
           <td title={car?.disqualified ? 'Arrêt obligatoire non effectué' : undefined}>{interval(car)}
@@ -53,7 +54,8 @@ export function TimingTower({ race, selectedLaps, playing, tyre, replay, onFocus
           <td>{compound === undefined ? '—' : <span className={`tower-tyre tyre-${compound}`} title={compounds[compound]}>{tyreCodes[compound]}</span>}</td>
         </tr>;
       })}</tbody>
-    </table>
+    </table></div>
+    {race?.entries.some((entry) => entry.controller === 'Règles') && <p className="tower-rule">R · Pilotage à règles</p>}
     {total >= 3 && <p className="tower-rule">1 arrêt minimum par pilote</p>}
     {!!race?.penalties?.length && <details className="tower-incidents">
       <summary>Pénalités <strong>{race.penalties.length}</strong></summary>
