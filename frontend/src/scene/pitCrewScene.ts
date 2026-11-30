@@ -138,12 +138,21 @@ export function buildPitCrew(track: CircuitTrack, groundHeight?: (x: number, y: 
     const board = label(index === 0 ? String(pitLimitKmh) : 'FIN ' + pitLimitKmh,
       index === 0 ? '#9d262b' : '#51565e', [1.22, 0.58]);
     const across = offset === undefined ? pose.side * 3.9 : 0;
-    board.position.set(0, 1.55, across);
+    board.position.set(groundHeight ? -.06 : 0, 1.55, across);
     board.rotation.y = -Math.PI / 2;
     root.add(board);
+    const entrance = track.id === 'spa' && index === 0;
+    if (entrance) {
+      const direction = pose.side > 0 ? '↗' : '↖';
+      const sign = label(`STANDS ${direction}`, '#183a56', [3.45, 1.06]);
+      sign.position.set(-.06, 2.64, across);
+      sign.rotation.y = board.rotation.y;
+      root.add(sign);
+    }
     if (groundHeight) {
-      const post = new Mesh(new BoxGeometry(.08, 1.55, .08), wall);
-      post.position.set(0, .72, across);
+      const height = entrance ? 2.73 : 1.55;
+      const post = new Mesh(new BoxGeometry(.08, height, .08), wall);
+      post.position.set(0, height / 2 - .055, across);
       root.add(post);
     }
   }

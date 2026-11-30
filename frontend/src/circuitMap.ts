@@ -10,6 +10,7 @@ import type { GuidePoint } from './physics/drivingGuide';
 import type { TrialGhost } from './physics/timeTrial';
 import { lateralPoint, trackSurroundings } from './trackSurroundings';
 import { brakingMarkers } from './trackMarkers';
+import { pitEntryMarking, pitEntryPaint } from './pitEntryMarking';
 import { pitLaneFor, pitLimitKmh } from './physics/pitLane';
 import { driverProfile, type RaceCode } from './physics/roster';
 import { serviceMotion, type PitVisual } from './physics/pitService';
@@ -265,7 +266,8 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   context.beginPath();
   path(geometry.left_boundary, true);
   path(geometry.right_boundary, true);
-  context.fillStyle = track.id === 'jeddah' ? '#475d76' : '#57716b';
+  const trackFill = track.id === 'jeddah' ? '#475d76' : '#57716b';
+  context.fillStyle = trackFill;
   context.fill('evenodd');
   if (view.follow && floodlights.length) {
     context.save();
@@ -355,13 +357,24 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   canvas.dataset.guide = String(view.guidePoints?.length ?? 0);
   if (view.trail && view.trail.length > 1) line(view.trail, '#ff795f', view.follow ? 2 : 2.6);
   const lane = pitLaneFor(track);
+  const pitEntrance = pitEntryMarking(track);
   if (view.showPit || scale >= 1) {
     context.beginPath();
     path(lane.surface.outline, true);
-    context.fillStyle = '#454b53';
+    context.fillStyle = pitEntrance ? trackFill : '#454b53';
     context.fill();
   }
   if (view.showPit) line(lane.surface.points, '#ffbb74', 1.2, [6, 4]);
+  if (pitEntrance && scale >= 1) {
+    context.fillStyle = pitEntryPaint;
+    for (const [a, b, c, d] of pitEntrance.arrows) {
+      context.beginPath();
+      path([a, b, d, c], true);
+      context.fill();
+    }
+    const { edge, from, to } = pitEntrance.divider;
+    for (let i = from; i < to; i += 2) line([edge[i], edge[i + 1]], pitEntryPaint, Math.max(1, scale * .30));
+  }
   if (scale >= 1) {
     const toSide = ({ x, y, heading }: { x: number; y: number; heading: number }, offset: number) =>
       project([x + offset * Math.sin(heading), y - offset * Math.cos(heading)]);
@@ -418,9 +431,12 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
       const [x, y] = toSide(gate, gate.side * 3.9);
       if (x < -22 || x > width + 22 || y < -12 || y > height + 12) continue;
       context.fillStyle = index === 0 ? '#a0252a' : '#434a50';
-      context.fillRect(x - 17, y - 7, 34, 14);
+      const limit = pitEntrance ? `Stands · ${pitLimitKmh}` : String(pitLimitKmh);
+      const label = index === 0 ? limit : 'Fin ' + pitLimitKmh;
+      const labelWidth = Math.max(34, context.measureText(label).width + 10);
+      context.fillRect(x - labelWidth / 2, y - 7, labelWidth, 14);
       context.fillStyle = '#fff';
-      context.fillText(index === 0 ? String(pitLimitKmh) : 'Fin ' + pitLimitKmh, x, y);
+      context.fillText(label, x, y);
     }
     context.restore();
   }

@@ -5,6 +5,7 @@ import type { CircuitTrack, Point } from '../circuitMap';
 import { roadHeight } from '../physics/roadProfile';
 import { pitLaneFor } from '../physics/pitLane';
 import { lateralPoint, trackSurroundings } from '../trackSurroundings';
+import { pitEntryMarking, pitEntryPaint } from '../pitEntryMarking';
 import { SurfaceSampler } from './surfaceSampler';
 
 type SegmentColor = (index: number) => Color | undefined;
@@ -204,15 +205,29 @@ export function buildTrackSurface(track: CircuitTrack, night: boolean) {
     } else strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, elevations, true);
     const deck = spa ? new SurfaceSampler(strip.triangles.slice(from), 1) : undefined;
     pitDeck = deck;
+    const entry = pitEntryMarking(track);
+    const entryPaint = new Color(pitEntryPaint);
     const fitPaint: ElevationFit | undefined = deck && (([x, y], height) => {
       const road = deck.nearest(x, y);
       return road ? road.height + .025 : height;
     });
+    const fitEntry: ElevationFit = ([x, y], height) => {
+      const surfaces = [mainDeck?.nearest(x, y), deck?.nearest(x, y)];
+      const levels = surfaces.flatMap((surface) => surface && surface.distance < .03 ? [surface.height] : []);
+      return Math.max(height, ...levels) + .055;
+    };
     for (const edge of [pitLeft, pitRight]) {
       strip.ribbon(edge, offsetBoundary(points, edge, -0.13), 0.039, (i) => {
+        if (entry?.divider.edge === edge && i >= entry.divider.from && i < entry.divider.to) return;
         if (mainDeck && [edge[i], edge[i + 1]].some(([x, y]) => (mainDeck.nearest(x, y)?.distance ?? Infinity) < .4)) return;
         return paint;
       }, undefined, elevations, false, fitPaint);
+    }
+    if (entry) {
+      const { edge, from, to } = entry.divider;
+      strip.ribbon(edge, offsetBoundary(points, edge, -.30), 0, (i) => i >= from && i < to && (i - from) % 2 === 0
+        ? entryPaint : undefined, undefined, undefined, false, fitEntry);
+      for (const [a, b, c, d] of entry.arrows) strip.quad(a, b, c, d, 0, 0, entryPaint, 0, 0, false, fitEntry);
     }
     for (const { outline, elevation, accent } of lane.garages) {
       const color = new Color(accent).lerp(paint, 0.58);
@@ -237,6 +252,7 @@ export function buildTrackSurface(track: CircuitTrack, night: boolean) {
     const runoffEnd = outside.map((point, index) => detail[index]
       ? lateralPoint(centerline[index], side[index], detail[index].width) : inComplex(index) ? broad[index] : point);
     strip.ribbon(verge, runoffEnd, 0.009, (index) => {
+      if (meetsPit(verge, index) || meetsPit(runoffEnd, index)) return undefined;
       if (detail[index] && detail[index + 1]) return detail[index].material === 'paved' ? pavedRunoff : undefined;
       if (detail[index] || detail[index + 1] || night) return undefined;
       const [x, y] = outside[index];

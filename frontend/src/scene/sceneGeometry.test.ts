@@ -1,4 +1,4 @@
-import { Mesh, Object3D, Vector3 } from 'three';
+import { Color, Mesh, Object3D, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { circuitNames, loadCircuit, type CircuitId } from '../circuits';
 import { CameraManager } from './CameraManager';
@@ -18,6 +18,7 @@ import { buildFloodlightMap } from './floodlightMap';
 import { buildWheelSpray } from './wheelSprayScene';
 import { circuitEnvironment, tunnelPath } from '../circuitEnvironment';
 import type { Point } from '../circuitMap';
+import { pitEntryMarking, pitEntryPaint } from '../pitEntryMarking';
 
 test('construit les surfaces 3D depuis les mêmes bords sur les 24 tracés de 2024', async () => {
   const calendar = Object.keys(circuitNames) as CircuitId[];
@@ -207,6 +208,40 @@ test('retire les boucles des glissières partagées de Spa dans les virages serr
     return false;
   });
   expect(overlaps).toBe(false);
+});
+
+test('pose les flèches et la ligne d’entrée des stands de Spa au-dessus de l’asphalte', async () => {
+  const track = await loadCircuit('spa');
+  const entry = pitEntryMarking(track)!;
+  const lane = pitLaneFor(track);
+  const gate = lane.locate(lane.gates[0]).along;
+  expect(lane.locate({ x: entry.arrows[0][0][0], y: entry.arrows[0][0][1] }).along).toBeLessThan(gate - 20);
+  expect(entry.divider.from).toBeGreaterThan(0);
+  expect(entry.divider.to).toBeGreaterThan(entry.divider.from);
+
+  const surface = buildTrackSurface(track, false);
+  const mainEnd = (track.geometry.centerline.length - 1) * 18;
+  const pitEnd = mainEnd + (lane.surface.points.length - 1) * 18 * 5;
+  const trackDeck = new SurfaceSampler(surface.triangles.slice(0, mainEnd), .1);
+  const pitDeck = new SurfaceSampler(surface.triangles.slice(mainEnd, pitEnd), .1);
+  const geometry = surface.mesh().geometry;
+  const positions = geometry.getAttribute('position');
+  const colours = geometry.getAttribute('color');
+  const paint = new Color(pitEntryPaint);
+  let triangles = 0;
+  for (let i = 0; i < positions.count; i += 3) {
+    if (Math.abs(colours.getZ(i) - paint.b) > 1e-5 || Math.abs(colours.getX(i) - paint.r) > 1e-5) continue;
+    const a = new Vector3().fromBufferAttribute(positions, i);
+    const b = new Vector3().fromBufferAttribute(positions, i + 1);
+    const c = new Vector3().fromBufferAttribute(positions, i + 2);
+    const sample = a.add(b).add(c).multiplyScalar(1 / 3);
+    const decks = [trackDeck.nearest(sample.x, -sample.z), pitDeck.nearest(sample.x, -sample.z)];
+    const ground = Math.max(...decks.flatMap((deck) => deck && deck.distance < .03 ? [deck.height] : []));
+    expect(sample.y - ground).toBeGreaterThan(.006);
+    expect(sample.y - ground).toBeLessThan(.14);
+    triangles++;
+  }
+  expect(triangles).toBeGreaterThanOrEqual(entry.arrows.length * 2 + 6);
 });
 
 test('ajoute les dégagements du complexe de Silverstone sur le maillage partagé', async () => {
