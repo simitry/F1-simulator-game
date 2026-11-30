@@ -243,9 +243,9 @@ function lamps(track: CircuitTrack) {
   return { group, positions };
 }
 
-export function buildScenery(track: CircuitTrack, night: boolean) {
+export function buildScenery(track: CircuitTrack, night: boolean, surface?: readonly number[]) {
   const group = new Group();
-  const terrain = buildTerrain(track);
+  const terrain = buildTerrain(track, surface);
   const height = terrain?.height ?? (() => 0);
   const stands = grandstands(track, night, height);
   const lighting = night ? lamps(track) : undefined;

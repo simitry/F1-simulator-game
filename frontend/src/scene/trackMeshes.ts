@@ -14,6 +14,8 @@ class MeshStrip {
   private colors: number[] = [];
   private pavement: number[] = [];
 
+  get triangles(): readonly number[] { return this.positions; }
+
   quad(a: Point, b: Point, c: Point, d: Point, low: number, high: number, color: Color, start = 0, end = start, paved = false) {
     const corners = [a, b, c, b, d, c];
     const elevations = [start + low, start + high, end + low, start + high, end + high, end + low];
@@ -129,10 +131,7 @@ function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: 
   }
 }
 
-export function buildTrackMeshes(track: CircuitTrack, night: boolean,
-  weather: RoadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } },
-  groundHeight?: (x: number, y: number) => number) {
-  const group = new Group();
+export function buildTrackSurface(track: CircuitTrack, night: boolean) {
   const { centerline, left_boundary: left, right_boundary: right, stations_m, curvature_per_m } = track.geometry;
   const pit = track.pit_lane.centerline;
   const roadElevation = track.elevation?.road_m;
@@ -212,7 +211,17 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
   }
   addGate(strip, track.control_line, true, roadHeight(track, track.control_line.s_m));
   if (track.start_line) addGate(strip, track.start_line, false, roadHeight(track, track.start_line.s_m));
-  group.add(strip.mesh(weather));
+  return strip;
+}
+
+export function buildTrackMeshes(track: CircuitTrack, night: boolean,
+  weather: RoadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } },
+  groundHeight?: (x: number, y: number) => number, surface = buildTrackSurface(track, night)) {
+  const group = new Group();
+  group.add(surface.mesh(weather));
+  const { centerline, left_boundary: left, right_boundary: right, stations_m } = track.geometry;
+  const roadElevation = track.elevation?.road_m;
+  const surroundings = trackSurroundings(track);
 
   const rails = new MeshStrip();
   const concrete = new Color('#8995a3'), joint = new Color('#5c697b');

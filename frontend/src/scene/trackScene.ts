@@ -13,7 +13,7 @@ import { buildSceneDiagnostics } from './sceneDiagnostics';
 import { buildScenery } from './scenery';
 import { buildStartingGantry } from './environmentScene';
 import type { StartSignal } from '../physics/startingLights';
-import { buildTrackMeshes } from './trackMeshes';
+import { buildTrackMeshes, buildTrackSurface } from './trackMeshes';
 import { WHEEL_RADIUS_M } from './vehiclePresentation';
 import { buildWheelSpray } from './wheelSprayScene';
 import { buildRain } from './rainScene';
@@ -165,7 +165,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   try {
     sunlight.position.set(-140, 220, -335);
     scene.add(sky.dome, car.root, debug.lines, spray.points, rain.streaks, guide.mesh, sunlight, ambient);
-    const scenery = buildScenery(track, night);
+    const surface = buildTrackSurface(track, night);
+    const scenery = buildScenery(track, night, surface.triangles);
     gantry = buildStartingGantry(track, scenery.groundHeight ?? (() => 0));
     scene.add(gantry.group);
     tunnel = scenery.tunnel;
@@ -176,7 +177,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       scene.add(lampGlows.points);
       canvas.dataset.visibleFixtures = String(scenery.lampPositions.length);
     }
-    const trackMeshes = buildTrackMeshes(track, night, roadWeather, scenery.groundHeight);
+    const trackMeshes = buildTrackMeshes(track, night, roadWeather, scenery.groundHeight, surface);
     barriers = trackMeshes.getObjectByName('track-barriers');
     exerciseBarriers = trackMeshes.getObjectByName('exercise-barriers');
     scene.add(trackMeshes, scenery.group);

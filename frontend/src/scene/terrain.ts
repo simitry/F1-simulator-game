@@ -1,34 +1,74 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh } from 'three';
-import type { CircuitTrack, Point } from '../circuitMap';
+import type { CircuitElevation, CircuitTrack } from '../circuitMap';
 import { groundMaterial } from './groundMaterial';
+import { buildTrackSurface } from './trackMeshes';
 
-export function buildTerrain(track: CircuitTrack) {
-  if (!track.elevation) return undefined;
-  const { terrain, road_m, pit_m } = track.elevation;
+type SurfaceVertex = { u: number; v: number; y: number };
+const clearance = 0.16;
+
+function clipFace(vertices: SurfaceVertex[], distance: (point: SurfaceVertex) => number) {
+  if (!vertices.length) return vertices;
+  const clipped: SurfaceVertex[] = [];
+  let previous = vertices.at(-1)!;
+  let from = distance(previous);
+  for (const point of vertices) {
+    const to = distance(point);
+    if ((from < 0) !== (to < 0)) {
+      const ratio = from / (from - to);
+      clipped.push({ u: previous.u + ratio * (point.u - previous.u), v: previous.v + ratio * (point.v - previous.v),
+        y: previous.y + ratio * (point.y - previous.y) });
+    }
+    if (to >= 0) clipped.push(point);
+    from = to;
+    previous = point;
+  }
+  return clipped;
+}
+
+function triangleHeight(heights: number[], index: number, cols: number, u: number, v: number, upper: boolean) {
+  return upper ? (u + v - 1) * heights[index + cols + 1] + (1 - v) * heights[index + 1] + (1 - u) * heights[index + cols]
+    : (1 - u - v) * heights[index] + u * heights[index + 1] + v * heights[index + cols];
+}
+
+function clearSurface(terrain: CircuitElevation['terrain'], heights: number[], positions: readonly number[]) {
   const { east_m: east, north_m: north, step_m: step, cols, heights_dm } = terrain;
   const rows = heights_dm.length / cols;
-  const heights = heights_dm.map((height) => height / 10);
-  const corrections = heights.map(() => Infinity);
-  const radius = step * 1.1;
-
-  function clearRoad(points: Point[], elevations: number[]) {
-    for (const [i, [x, y]] of points.entries()) {
-      const col = Math.round((x - east) / step);
-      const row = Math.round((y - north) / step);
-      for (let j = Math.max(0, row - 2); j <= Math.min(rows - 1, row + 2); j++) {
-        for (let k = Math.max(0, col - 2); k <= Math.min(cols - 1, col + 2); k++) {
-          const distance = Math.hypot(east + k * step - x, north + j * step - y);
-          if (distance > radius) continue;
-          const index = j * cols + k;
-          corrections[index] = Math.min(corrections[index], elevations[i] - 0.32 + 0.04 * distance);
+  for (let offset = 0; offset < positions.length; offset += 9) {
+    const face = [offset, offset + 3, offset + 6].map((i) => ({
+      u: (positions[i] - east) / step, v: (-positions[i + 2] - north) / step, y: positions[i + 1],
+    }));
+    const columns = face.map(({ u }) => u);
+    const lines = face.map(({ v }) => v);
+    const colMax = Math.min(cols - 2, Math.floor(Math.max(...columns)));
+    const rowMax = Math.min(rows - 2, Math.floor(Math.max(...lines)));
+    for (let row = Math.max(0, Math.floor(Math.min(...lines))); row <= rowMax; row++) {
+      const band = clipFace(clipFace(face, ({ v }) => v - row), ({ v }) => row + 1 - v);
+      for (let col = Math.max(0, Math.floor(Math.min(...columns))); col <= colMax; col++) {
+        const cell = clipFace(clipFace(band, ({ u }) => u - col), ({ u }) => col + 1 - u);
+        if (!cell.length) continue;
+        const index = row * cols + col;
+        for (const upper of [false, true]) {
+          const overlap = clipFace(cell, ({ u, v }) => (upper ? 1 : -1) * (u + v - col - row - 1));
+          // The height difference is linear over the overlap, so its maximum is at a vertex.
+          const excess = Math.max(0, ...overlap.map(({ u, v, y }) => triangleHeight(heights, index, cols, u - col, v - row, upper) - y + clearance));
+          if (excess > 0) {
+            heights[index + 1] -= excess;
+            heights[index + cols] -= excess;
+            heights[upper ? index + cols + 1 : index] -= excess;
+          }
         }
       }
     }
   }
+}
 
-  clearRoad(track.geometry.centerline, road_m);
-  clearRoad(track.pit_lane.centerline, pit_m);
-  heights.forEach((height, index) => { heights[index] = Math.min(height, corrections[index]); });
+export function buildTerrain(track: CircuitTrack, surface?: readonly number[]) {
+  if (!track.elevation) return undefined;
+  const { terrain } = track.elevation;
+  const { east_m: east, north_m: north, step_m: step, cols, heights_dm } = terrain;
+  const rows = heights_dm.length / cols;
+  const heights = heights_dm.map((height) => height / 10);
+  clearSurface(terrain, heights, surface ?? buildTrackSurface(track, Boolean(track.night)).triangles);
   const points: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
@@ -58,9 +98,7 @@ export function buildTerrain(track: CircuitTrack) {
       const a = u - col;
       const b = v - row;
       const index = row * cols + col;
-      return a + b <= 1
-        ? (1 - a - b) * heights[index] + a * heights[index + 1] + b * heights[index + cols]
-        : (a + b - 1) * heights[index + cols + 1] + (1 - b) * heights[index + 1] + (1 - a) * heights[index + cols];
+      return triangleHeight(heights, index, cols, a, b, a + b > 1);
     },
   };
 }

@@ -139,6 +139,29 @@ test('reprend le profil de Spa sur l’asphalte et utilise l’altitude du moteu
   expect(car.root.localToWorld(new Vector3(1, 0, 0)).y).toBeGreaterThan(car.root.position.y);
 });
 
+test('le terrain de Spa dégage toute la chaussée, les stands et les accotements', async () => {
+  const track = await loadCircuit('spa');
+  const terrain = buildTerrain(track)!;
+  const [road] = buildTrackMeshes(track, false).children as Mesh[];
+  const position = road.geometry.getAttribute('position');
+  let minimum = Infinity;
+  for (let vertex = 0; vertex < position.count; vertex += 3) {
+    const a = new Vector3().fromBufferAttribute(position, vertex);
+    const b = new Vector3().fromBufferAttribute(position, vertex + 1);
+    const c = new Vector3().fromBufferAttribute(position, vertex + 2);
+    const point = new Vector3();
+    for (let u = 0; u <= 4; u++) {
+      for (let v = 0; v <= 4 - u; v++) {
+        point.copy(a).multiplyScalar(u / 4).addScaledVector(b, v / 4).addScaledVector(c, (4 - u - v) / 4);
+        minimum = Math.min(minimum, point.y - terrain.height(point.x, -point.z));
+      }
+    }
+  }
+  expect(minimum).toBeGreaterThan(0.15);
+  const grid = track.elevation!.terrain;
+  expect(terrain.height(grid.east_m, grid.north_m)).toBe(grid.heights_dm[0] / 10);
+});
+
 test('ajoute les dégagements du complexe de Silverstone sur le maillage partagé', async () => {
   const track = await loadCircuit('silverstone');
   const [detailed] = buildTrackMeshes(track, false).children as Mesh[];
