@@ -14,6 +14,7 @@ import type { VehicleSnapshot } from '../physics/wasmTypes';
 import { trackSurroundings } from '../trackSurroundings';
 import { buildFloodlightMap } from './floodlightMap';
 import { buildWheelSpray } from './wheelSprayScene';
+import { circuitEnvironment, tunnelPath } from '../circuitEnvironment';
 
 test('construit les surfaces 3D depuis les mêmes bords sur les 24 tracés de 2024', async () => {
   const calendar = Object.keys(circuitNames) as CircuitId[];
@@ -40,6 +41,27 @@ test('construit les surfaces 3D depuis les mêmes bords sur les 24 tracés de 20
       expect(Math.hypot(a[0] - white[0], a[1] - white[1])).toBeGreaterThan(1.7);
     }
   }
+});
+
+test('distingue les décors de tous les sites et couvre le tunnel à Monaco', async () => {
+  const grounds = new Set<string>();
+  for (const id of Object.keys(circuitNames) as CircuitId[]) {
+    const track = await loadCircuit(id);
+    const environment = circuitEnvironment(track);
+    grounds.add(environment.profile.name);
+    expect(environment.objects.length).toBeGreaterThan(0);
+    if (id !== 'monaco') continue;
+    const scenery = buildScenery(track, false);
+    const range = environment.tunnel!;
+    expect(environment.profile.trees).toBe(0);
+    expect(environment.water).toHaveLength(2);
+    expect(scenery.group.getObjectByName('tunnel-louis-II')).toBeDefined();
+    expect(scenery.group.getObjectByName('végétation')).toBeUndefined();
+    const middle = tunnelPath(track, range)[20];
+    expect(scenery.tunnel?.inside(middle[0], middle[1])).toBe(true);
+    expect(scenery.tunnel?.inside(...pointAt(track, 0))).toBe(false);
+  }
+  expect(grounds.size).toBe(24);
 });
 
 test('convertit le cap du moteur en orientation 3D sans modifier la pose lors du changement de caméra', () => {

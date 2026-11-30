@@ -11,13 +11,14 @@ export const raceGrid = [
 ] as const;
 
 export type GridEntry = { code: RaceCode; color: string; distance: number; side: number; pace: number };
-export function fullGrid(qualifyingTime?: (code: (typeof raceGrid)[number]['code']) => number | undefined): GridEntry[] {
+export function fullGrid(qualifyingTime?: (code: (typeof raceGrid)[number]['code']) => number | undefined,
+  qualified?: readonly RaceCode[]): GridEntry[] {
   const leaders = qualifyingTime ? [...raceGrid].sort((a, b) =>
     (qualifyingTime(a.code) ?? Infinity) - (qualifyingTime(b.code) ?? Infinity)) : raceGrid;
-  const order = [...leaders.map(({ code }) => code), ...roster.slice(raceGrid.length)];
+  const order = qualified ? [...new Set([...qualified, ...roster])] : [...leaders.map(({ code }) => code), ...roster.slice(raceGrid.length)];
   return order.map((code, index) => ({
     code, color: raceGrid.find((entry) => entry.code === code)?.color ?? driverProfile(code).accent,
-    distance: -12 * index, side: index % 2 === 0 ? -1 : 1, pace: 1,
+    distance: index === 0 ? 0 : -12 * index, side: index % 2 === 0 ? -1 : 1, pace: 1,
   }));
 }
 export type RaceAction = 'Libre' | 'Suit' | 'Dépasse' | 'Défend';

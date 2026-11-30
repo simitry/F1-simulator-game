@@ -11,6 +11,8 @@ import type { GraphicsQuality, SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
 import { buildSceneDiagnostics } from './sceneDiagnostics';
 import { buildScenery } from './scenery';
+import { buildStartingGantry } from './environmentScene';
+import type { StartSignal } from '../physics/startingLights';
 import { buildTrackMeshes } from './trackMeshes';
 import { WHEEL_RADIUS_M } from './vehiclePresentation';
 import { buildWheelSpray } from './wheelSprayScene';
@@ -119,6 +121,9 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   const roadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } };
   const daylight = night ? 0.38 : 1.8;
   const sunlight = new DirectionalLight(night ? '#9bbbf5' : '#fff0cb', daylight);
+  const ambient = new HemisphereLight(night ? '#98aacc' : '#e3f4ff', night ? '#6f7791' : '#a19475', night ? 1.10 : 2.0);
+  let tunnel: ReturnType<typeof buildScenery>['tunnel'];
+  let gantry: ReturnType<typeof buildStartingGantry>;
   function present(model: ReturnType<typeof buildCar>, frame: VehicleSnapshot, stop?: PitVisual) {
     const previous = wheels.get(model);
     const elapsed = previous ? (frame.tick - previous.tick) / 60 : 0;
@@ -159,9 +164,13 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   let exerciseBarriers: Object3D | undefined;
   try {
     sunlight.position.set(-140, 220, -335);
-    const ambient = new HemisphereLight(night ? '#98aacc' : '#e3f4ff', night ? '#6f7791' : '#a19475', night ? 1.10 : 2.0);
     scene.add(sky.dome, car.root, debug.lines, spray.points, rain.streaks, guide.mesh, sunlight, ambient);
     const scenery = buildScenery(track, night);
+    gantry = buildStartingGantry(track, scenery.groundHeight ?? (() => 0));
+    scene.add(gantry.group);
+    tunnel = scenery.tunnel;
+    canvas.dataset.environment = scenery.profile.area;
+    canvas.dataset.tunnelAvailable = String(Boolean(tunnel));
     if (scenery.lampPositions.length) {
       lampGlows = buildFloodlightGlows(scenery.lampPositions);
       scene.add(lampGlows.points);
@@ -196,7 +205,8 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
       rain.resize(canvas.width, canvas.height);
     },
     draw(snapshot: VehicleSnapshot, mode: SceneCamera, diagnostics: MapView['diagnostics'], race?: RaceView,
-      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot, solidBoundary = false, guidePoints?: GuidePoint[], ghost?: TrialGhost, pit?: PitVisual) {
+      weather?: WeatherSnapshot, obstacle?: VehicleSnapshot, solidBoundary = false, guidePoints?: GuidePoint[], ghost?: TrialGhost,
+      pit?: PitVisual, manualStart?: StartSignal) {
       let subject = car;
       if (barriers) barriers.visible = !solidBoundary;
       if (exerciseBarriers) exerciseBarriers.visible = solidBoundary;
@@ -241,21 +251,25 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
           road: snapshot.road && { ...snapshot.road, elevation: ghost.elevation } }, -snapshot.time * ghost.speed / WHEEL_RADIUS_M, datum);
       }
       guide.update(guidePoints);
+      gantry.update((race?.start ?? manualStart)?.lights ?? 0);
       const service = pit ?? race?.entries.find((entry) => entry.code === race.selected);
       const atBox = service?.serviceTime !== undefined;
+      const insideTunnel = tunnel?.inside(snapshot.x, snapshot.y) ?? false;
+      if (tunnel) tunnel.roof.visible = mode !== 'aerial' || !insideTunnel;
       const rivalCode = mode === 'tv' && !atBox ? race?.tvShot?.rival : undefined;
       const rival = rivalCode ? fleet.get(rivalCode)?.root : undefined;
       const paired = rival && subject.root.position.distanceToSquared(rival.position) <= 44 ** 2 ? rival : undefined;
       if (atBox) {
         const garage = pitLaneFor(track).garages.find(({ team }) => team === driverProfile(service.code).team);
         camera.followPit(subject.root, garage?.side ?? 1);
-      } else camera.follow(mode, subject.root, snapshot.tick, paired);
+      } else camera.follow(mode === 'tv' && insideTunnel ? 'chase' : mode, subject.root, snapshot.tick, paired);
       sky.dome.position.copy(camera.camera.position);
       const intensity = weather?.rain ?? 0;
+      const visibleRain = insideTunnel ? 0 : intensity;
       const localWater = snapshot.tyres?.water ?? 0;
       const clock = reduceMotion ? 0 : snapshot.time;
       roadWeather.wetness.value = Math.max(localWater, (weather?.water ?? 0) * 0.65);
-      roadWeather.intensity.value = intensity;
+      roadWeather.intensity.value = visibleRain;
       roadWeather.time.value = clock;
       details?.update(weather);
       pitCrew?.update(race, pit);
@@ -266,17 +280,19 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
         const visibility = weather?.visibility ?? 1;
         horizon.copy(clearHorizon).lerp(wetHorizon, Math.max(intensity, 0.35 * localWater));
         scene.fog.color.copy(horizon);
-        sunlight.intensity = daylight * (1 - 0.70 * intensity);
+        sunlight.intensity = daylight * (1 - 0.70 * intensity) * (insideTunnel && mode !== 'aerial' ? 0.14 : 1);
+        ambient.intensity = insideTunnel && mode !== 'aerial' ? 0.92 : night ? 1.10 : 2.0;
         scene.fog.near = fogNear * visibility;
         scene.fog.far = fogFar * visibility;
       }
       debug.draw(snapshot, diagnostics);
       canvas.dataset.rainDrops = String(rain.update(camera.camera, Math.max(subject.root.position.y, camera.camera.position.y - 10),
-        clock, intensity, weather?.wind ?? 0, snapshot.forward, snapshot.heading));
+        clock, visibleRain, weather?.wind ?? 0, snapshot.forward, snapshot.heading));
       canvas.dataset.wetness = roadWeather.wetness.value.toFixed(3);
       canvas.dataset.sprayParticles = String(spray.update(race ? race.entries.map((entry) => entry.frame) : [snapshot]));
       renderer.render(scene, camera.camera);
       canvas.dataset.tick = String(snapshot.tick);
+      canvas.dataset.tunnel = String(insideTunnel);
       canvas.dataset.boundary = solidBoundary ? 'exercise' : 'barriers';
       canvas.dataset.cars = race ? String(race.entries.length) : obstacle ? '2' : '1';
       canvas.dataset.chassis = subject.root.name;

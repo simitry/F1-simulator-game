@@ -24,6 +24,7 @@ export function SimulationControls({
   onExercise,
   onTrial,
   onManual,
+  onKeyboardRace,
   sandbox = false,
 }: {
   simulation: ReturnType<typeof useSimulation>;
@@ -32,10 +33,12 @@ export function SimulationControls({
   onExercise?: (manual?: boolean) => void;
   onTrial?: () => void;
   onManual?: () => void;
+  onKeyboardRace?: () => void;
   sandbox?: boolean;
 }) {
   const { ready, snapshot, reference, mode, playing, error, finished } = simulation;
   const { loadingModel, modelError } = simulation;
+  const qualification = simulation.qualification;
   const [profile, setProfile] = useState<DriverCode>('VER');
   const [corner, setCorner] = useState(0);
   const sections = practiceSections(track);
@@ -58,15 +61,15 @@ export function SimulationControls({
       <p role={error ? 'alert' : 'status'} className="simulation-status">{status}</p>
       {!sandbox && <label className="circuit-choice race-length">
         Durée de course
-        <select value={simulation.raceLaps} disabled={playing || loadingModel}
+        <select value={simulation.raceLaps} disabled={playing || loadingModel || Boolean(qualification)}
           onChange={(event) => simulation.setRaceLaps(Number(event.target.value))}>
           {Array.from({ length: 20 }, (_, index) => index + 1).map((laps) => (
             <option key={laps} value={laps}>{laps} tour{laps > 1 && 's'}</option>
           ))}
         </select>
       </label>}
-      {!sandbox && <label className="circuit-choice race-driver-choice">Pilote et monoplace · 2024
-        <select value={simulation.raceDriver} disabled={Boolean(mode) || loadingModel}
+      {!sandbox && <label className="circuit-choice race-driver-choice">Pilote au clavier · 2024
+        <select value={simulation.raceDriver} disabled={Boolean(mode) || loadingModel || Boolean(qualification)}
           onChange={(event) => simulation.setRaceDriver(event.target.value as RaceCode)}>
           {roster.map((code) => {
             const profile = driverProfile(code);
@@ -75,15 +78,23 @@ export function SimulationControls({
         </select>
       </label>}
       <div className="simulation-actions">
-        {!sandbox && <>
-        <button className="main-action" type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace()}>
+        {qualification && <>
+          <button className="main-action" type="button" disabled={!qualification.complete || loadingModel} onClick={() => {
+            void simulation.startRace(qualification.player, true, qualification.rows.map(({ code }) => code)).then(() => {
+              if (qualification.player) onKeyboardRace?.();
+            });
+          }}>Lancer la course</button>
+          <button type="button" onClick={simulation.cancelQualifying}>Quitter la qualification</button>
+        </>}
+        {!sandbox && !qualification && <>
+        <button className="main-action" type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.prepareQualifying()}>
           Course à 20
         </button>
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => void simulation.startRace(undefined, false)}>
           Course à 4
         </button>
         <button type="button" disabled={!ready || playing || loadingModel}
-          onClick={() => void simulation.startRace(simulation.raceDriver).then(focusViewport)}>Course contre l’IA</button>
+          onClick={() => void simulation.prepareQualifying(simulation.raceDriver)}>Course à 20 au clavier</button>
         <button type="button" disabled={!ready || playing || loadingModel} onClick={() => simulation.start('reference')}>
           Pilote autonome
         </button>
@@ -124,7 +135,7 @@ export function SimulationControls({
           {[0.25, 0.5, 1, 2, 5].map((rate) => <option key={rate} value={rate}>×{timeRate.format(rate)}</option>)}
         </select>
       </label>
-      {!sandbox && <div className="neural-controls">
+      {!sandbox && !qualification && <div className="neural-controls">
         <label className="circuit-choice">
           Profil de télémétrie
           <select value={profile} disabled={playing || loadingModel} onChange={(event) => setProfile(event.target.value as DriverCode)}>
@@ -135,7 +146,7 @@ export function SimulationControls({
           onClick={() => void simulation.startNeural(profile)}>Pilote neuronal</button>
       </div>}
       {modelError && <p role="alert">{modelError}</p>}
-      {!sandbox && <details open={practice ? true : undefined}>
+      {!sandbox && !qualification && <details open={practice ? true : undefined}>
         <summary>Entraînement par virage et réglages</summary>
         {sections.length > 0 && <div className="neural-controls">
           <label className="circuit-choice">Virage

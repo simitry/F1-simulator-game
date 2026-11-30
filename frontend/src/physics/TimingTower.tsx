@@ -2,6 +2,7 @@ import { driverProfile, type RaceCode } from './roster';
 import type { RaceEntry, RaceView } from './raceSession';
 import { fullGrid } from './raceTactics';
 import { compounds } from './weatherTypes';
+import type { Qualification } from './useSimulation';
 
 const tyreCodes = ['S', 'M', 'H', 'I', 'W'];
 const seconds = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -23,9 +24,23 @@ function interval(car?: RaceEntry) {
   return car.gapTime === undefined ? '—' : `+${seconds.format(car.gapTime)}`;
 }
 
-export function TimingTower({ race, selectedLaps, playing, tyre, replay, onFocus }: {
-  race?: RaceView; selectedLaps: number; playing: boolean; tyre: number; replay: boolean; onFocus: (code: RaceCode) => void;
+export function TimingTower({ race, qualification, selectedLaps, playing, tyre, replay, onFocus }: {
+  race?: RaceView; qualification?: Qualification; selectedLaps: number; playing: boolean; tyre: number; replay: boolean; onFocus: (code: RaceCode) => void;
 }) {
+  if (qualification) return <aside className="timing-tower" aria-label="Qualification simulée">
+    <div className="tower-header"><span>Qualification</span><span className="tower-state" role="status">
+      {qualification.complete ? 'Grille prête' : `${qualification.rows.length} / 20`}</span></div>
+    <p className="tower-rule">Un tour lancé simulé par pilote.</p>
+    <div className="timing-scroll"><table className="timing-table">
+      <thead><tr><th scope="col">Pos</th><th scope="col">Pilote</th><th scope="col">Temps</th></tr></thead>
+      <tbody>{qualification.rows.map(({ code, time }, index) => <tr key={code} data-driver={code}
+        className={code === qualification.player ? 'tower-selected' : undefined}
+        style={{ '--team-color': driverProfile(code).accent } as React.CSSProperties}>
+        <td>{index + 1}</td><th scope="row" title={driverProfile(code).name}>{code}{code === qualification.player && ' · Toi'}</th>
+        <td>{time === undefined ? 'Sans chrono' : lapTime(time)}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </aside>;
   const total = race?.laps ?? selectedLaps;
   const lap = Math.min(total, (race?.entries[0]?.guide.laps ?? 0) + 1);
   const status = replay ? 'Replay' : race?.finished ? 'Arrivée' : race?.yellow ? 'Drapeau jaune'

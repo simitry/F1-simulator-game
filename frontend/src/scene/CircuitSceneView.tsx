@@ -10,6 +10,7 @@ import type { createTrackScene } from './trackScene';
 import { estimatedTransmission } from './vehiclePresentation';
 import type { RaceCode } from '../physics/roster';
 import type { PitVisual } from '../physics/pitService';
+import type { StartSignal } from '../physics/startingLights';
 
 const cameraLabels: Record<SceneCamera, string> = {
   cockpit: 'Vue du cockpit',
@@ -37,7 +38,7 @@ function CockpitHud({ vehicle }: { vehicle: VehicleSnapshot }) {
 }
 
 export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, quality, focusOnReady, backToMap,
-  guidePoints, ghost, driver, pit }: {
+  guidePoints, ghost, driver, pit, manualStart }: {
   track: CircuitTrack;
   vehicle: VehicleSnapshot;
   camera: SceneCamera;
@@ -50,6 +51,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
   ghost?: TrialGhost;
   driver: RaceCode;
   pit?: PitVisual;
+  manualStart?: StartSignal;
   quality: GraphicsQuality;
   focusOnReady: boolean;
   backToMap: () => void;
@@ -62,7 +64,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
     const scene = sceneRef.current;
     if (!scene) return;
     scene.canvas.setAttribute('aria-label', `${cameraLabels[camera]}, ${track.name}`);
-    scene.draw(vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost, pit);
+    scene.draw(vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost, pit, manualStart);
   });
   const focus = useEffectEvent(() => {
     if (focusOnReady) sceneRef.current?.canvas.focus({ preventScroll: true });
@@ -108,7 +110,7 @@ export function CircuitSceneView({ track, vehicle, camera, diagnostics, race, we
     };
   }, [track, quality, driver]);
 
-  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost, pit]);
+  useEffect(() => { draw(); }, [vehicle, camera, diagnostics, race, weather, obstacle, solidBoundary, guidePoints, ghost, pit, manualStart]);
   useEffect(() => { focus(); }, [camera, focusOnReady]);
 
   return (

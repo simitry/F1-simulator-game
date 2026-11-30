@@ -59,7 +59,12 @@ const load: Record<CircuitId, () => Promise<{ default: CircuitTrack }>> = {
   shanghai: () => import('../../data/circuits/shanghai/2024/circuit.json'),
   miami: () => import('../../data/circuits/miami/2024/circuit.json'),
   imola: () => import('../../data/circuits/imola/2024/circuit.json'),
-  monaco: () => import('../../data/circuits/monaco/2024/circuit.json'),
+  monaco: async () => {
+    const [{ default: circuit }, { default: environment }] = await Promise.all([
+      import('../../data/circuits/monaco/2024/circuit.json'), import('../../data/circuits/monaco/2024/environment.json'),
+    ]);
+    return { default: { ...circuit, environment } };
+  },
   montreal: () => import('../../data/circuits/montreal/2024/circuit.json'),
   barcelona: () => import('../../data/circuits/barcelona/2024/circuit.json'),
   spielberg: () => import('../../data/circuits/spielberg/2024/circuit.json'),

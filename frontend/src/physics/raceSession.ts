@@ -13,6 +13,7 @@ import type { WeatherSession } from './weatherSession';
 import { experimentVehicle, type SandboxSetup } from './sandboxConfig';
 import { holdAtBox, stopDuration } from './pitService';
 import type { RaceMoment, TvShot } from './raceDirector';
+import { holdForStart, startingTime, startSignal, type StartSignal } from './startingLights';
 
 export type PitStatus = 'Entrée prévue' | 'Voie des stands' | 'Changement de pneus' | 'Sortie des stands';
 
@@ -90,7 +91,7 @@ export interface RaceView {
   player?: RaceCode;
   pendingPit?: boolean;
   yellow?: { station: number; source: RaceCode; local: boolean };
-  start?: { lights: number; green: boolean; reaction?: number };
+  start?: StartSignal;
   penalties?: readonly RacePenalty[];
   pitLimiter?: boolean;
   autoStrategy?: boolean;
@@ -100,7 +101,7 @@ export type RacePenalty = { time: number; code: RaceCode; reason: 'Départ antic
 
 type Player = { code: RaceCode; setup: VehicleSetup };
 const YELLOW_LIMIT = 95 / 3.6;
-const HOLD = { throttle: 0, brake: 1, steering: 0 };
+const HOLD = holdForStart;
 const TIMING_SPACING = 50;
 const SHARED_BOX_WAIT_GAP = 6.8;
 
@@ -158,7 +159,7 @@ export class RaceSession {
     }
     this.frames = cars.map((car) => car.snapshot());
     this.gridPoses = this.frames.map(({ x, y }) => ({ x, y }));
-    this.greenAt = setup ? 0 : Math.round((3.65 + (Math.round(track.length_m) % 13) * 0.035) * 60) / 60;
+    this.greenAt = setup ? 0 : startingTime(track.length_m);
     drivers.forEach((driver) => driver.setTimingStart(this.greenAt));
     this.timing = grid.map(({ distance }) => ({ distance, time: this.greenAt, crossings: [] }));
     this.penaltyTimes = grid.map(() => 0);
@@ -177,14 +178,15 @@ export class RaceSession {
     if (player) this.select(player.code);
   }
 
-  static async create(track: CircuitTrack, laps: number, setup?: SandboxSetup, player?: Player, completeGrid = false, strategySeed = 2024) {
+  static async create(track: CircuitTrack, laps: number, setup?: SandboxSetup, player?: Player, completeGrid = false, strategySeed = 2024,
+    qualified?: readonly RaceCode[]) {
     const { loadNeuralRoute } = await import('./neuralInference');
     const history = completeGrid ? await import('./qualifyingGhost') : undefined;
     const cars: WasmEngine[] = [];
     const drivers: ReferenceDriver[] = [];
     const grid: readonly GridEntry[] = setup?.circuit === 'silverstone' ? [
       { ...raceGrid[0], pace: 0.84 }, { ...raceGrid[3], distance: -13, pace: 0.84 },
-    ] : history ? fullGrid((code) => history.qualifyingLap(track, code)?.lap_s) : raceGrid;
+    ] : history ? fullGrid((code) => history.qualifyingLap(track, code)?.lap_s, qualified) : raceGrid;
     const origin = (track.start_line ?? track.control_line).s_m;
     try {
       for (const driver of grid) {
@@ -661,9 +663,7 @@ export class RaceSession {
       grid: this.grid.map(({ code }) => code), section: this.setup?.circuit === 'silverstone' ? this.track.focusSection?.label : undefined,
       player: this.player?.code, pendingPit: Boolean(this.pending),
       yellow: this.yellow && { station: this.yellow.station, source: this.grid[this.yellow.index].code, local: this.yellowDistance(this.followed) <= 160 },
-      start: this.greenAt > 0 && time < this.greenAt + 1.4
-        ? { lights: time >= this.greenAt ? 0 : Math.min(5, 1 + Math.floor(time / 0.60)), green: time >= this.greenAt, reaction: this.reaction }
-        : this.reaction === undefined ? undefined : { lights: 0, green: false, reaction: this.reaction },
+      start: startSignal(time, this.greenAt, this.reaction),
       penalties: this.penalties, pitLimiter: this.pitLimiter, autoStrategy: this.autoStrategy,
     };
   }

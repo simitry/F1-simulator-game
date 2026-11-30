@@ -8,13 +8,10 @@ import { clearOf } from './trackMeshes';
 import { buildTerrain } from './terrain';
 import { groundMaterial } from './groundMaterial';
 import { trackSurroundings } from '../trackSurroundings';
+import { circuitEnvironment, sceneryNoise as noise } from '../circuitEnvironment';
+import { buildEnvironmentScene } from './environmentScene';
 
-function noise(seed: number) {
-  const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-  return value - Math.floor(value);
-}
-
-function ground(track: CircuitTrack, night: boolean) {
+function ground(track: CircuitTrack) {
   const xs = track.geometry.centerline.map((point) => point[0]);
   const ys = track.geometry.centerline.map((point) => point[1]);
   const minX = Math.min(...xs);
@@ -22,7 +19,7 @@ function ground(track: CircuitTrack, night: boolean) {
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
   const surface = new PlaneGeometry(maxX - minX + 2000, maxY - minY + 2000, 32, 32);
-  const color = new Color(night ? '#746756' : track.id === 'spa' ? '#465744' : '#6a7955');
+  const color = new Color(circuitEnvironment(track).profile.ground);
   const colors = [];
   for (let index = 0; index < surface.getAttribute('position').count; index++) {
     const shade = 0.94 + 0.15 * noise(index);
@@ -166,11 +163,11 @@ function nightPitBuilding(track: CircuitTrack) {
   return group;
 }
 
-function trees(track: CircuitTrack, stands: Group, groundHeight: (x: number, y: number) => number) {
+function trees(track: CircuitTrack, stands: Group, groundHeight: (x: number, y: number) => number, step: number) {
   const group = new Group();
+  group.name = 'végétation';
   const { centerline, left_boundary, right_boundary } = track.geometry;
   const placements: { x: number; y: number; scale: number; index: number }[] = [];
-  const step = track.id === 'silverstone' ? 14 : 8;
   for (let i = 0; i < centerline.length - 1; i += step) {
     const [x, y] = centerline[i];
     for (const [side, border] of [left_boundary, right_boundary].entries()) {
@@ -254,7 +251,11 @@ export function buildScenery(track: CircuitTrack, night: boolean) {
   const lighting = night ? lamps(track) : undefined;
   const landmark = circuitLandmark(track, height);
   if (landmark.children.length) stands.add(landmark);
-  group.add(terrain?.mesh ?? ground(track, night), stands, lighting?.group ?? trees(track, stands, height));
+  const environment = buildEnvironmentScene(track, night, height);
+  const profile = circuitEnvironment(track).profile;
+  group.add(terrain?.mesh ?? ground(track), stands, environment.group);
+  if (lighting) group.add(lighting.group);
+  if (profile.trees) group.add(trees(track, stands, height, profile.trees));
   if (night) group.add(nightPitBuilding(track));
-  return { group, groundHeight: terrain?.height, lampPositions: lighting?.positions ?? [] };
+  return { group, groundHeight: terrain?.height, lampPositions: lighting?.positions ?? [], tunnel: environment.tunnel, profile };
 }

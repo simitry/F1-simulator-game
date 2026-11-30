@@ -66,3 +66,9 @@ Régénération hors ligne depuis la racine du dépôt.
 ```powershell
 .\.venv\Scripts\python.exe -m circuit_tools.build_calendar
 ```
+
+## Décors et repères visuels
+
+Les 24 profils reconstruisent des repères de paysage ou d’architecture, en 2D et en 3D. Les couleurs, volumes, matériaux, hauteurs, montagnes et équipements sont des interprétations procédurales. Plusieurs repères utilisent des positions cartographiques, dont le stade de Miami, la grande roue de Singapour, la Sphere de Las Vegas et la tour de Sakhir. Les vues s’appuient toujours sur le relief déjà disponible du circuit. [Stade de Miami](https://www.formula1.com/en/racing/2024/miami) · [Singapore Flyer](https://www.formula1.com/en/latest/article/singapore-grand-prix-helpful-tips-and-information-when-visiting-the-marina.61d1w4TykVZRomD0ox72Vk) · [Las Vegas en 2024](https://www.formula1.com/en/latest/article/how-to-get-to-and-from-the-2024-las-vegas-grand-prix.cC4fJHHhvB6sFzwGqPtBr) · [Tour d’Austin](https://www.formula1.com/en/latest/article/the-ultimate-fan-guide-to-austin-2025-united-states-grand-prix.1WkoEtpmohLqPEH5QtHwWo)
+
+À Monaco, le littoral et les quais sont projetés à partir des voies OSM utilisées le 30 novembre 2026. Le décor réutilise 250 emprises simplifiées dont une partie des hauteurs est estimée. Le tunnel Louis-II est situé entre 1 521 et 1 887 m sur l’axe du simulateur, d’après deux voies OSM. Les lampes, le profil du plafond, les colonnes, les bateaux et le bassin sont construits pour le rendu. L’absence de gouttes dans le tunnel concerne le rendu. L’adhérence suit le modèle météo existant. [Données du décor de Monaco](monaco/2024/environment.json) · [Tunnel et piscine dans les repères du Grand Prix](https://www.formula1.com/en/latest/article/moments-in-time-the-monaco-grand-prix.51Ff57VHj3CwgP3lwudulT.51Ff57VHj3CwgP3lwudulT) · [Attribution OpenStreetMap et licence ODbL](https://www.openstreetmap.org/copyright)

@@ -13,6 +13,7 @@ import { brakingMarkers } from './trackMarkers';
 import { pitLaneFor, pitLimitKmh } from './physics/pitLane';
 import { driverProfile, type RaceCode } from './physics/roster';
 import { serviceMotion, type PitVisual } from './physics/pitService';
+import { circuitEnvironment, tunnelPath } from './circuitEnvironment';
 
 export type Point = readonly number[];
 
@@ -64,6 +65,16 @@ export interface CircuitSection {
   end_m: number;
 }
 
+export interface MappedEnvironment {
+  source: string;
+  snapshot: string;
+  tunnel_ways: number[];
+  tunnel_m: number[];
+  shoreline_ways: number[];
+  harbour: Point[];
+  buildings: number[][];
+}
+
 export interface CircuitTrack {
   id: string;
   name: string;
@@ -99,6 +110,7 @@ export interface CircuitTrack {
   validation: { segment_count: number };
   elevation?: CircuitElevation;
   focusSection?: CircuitSection;
+  environment?: MappedEnvironment;
 }
 
 export interface MapView {
@@ -160,6 +172,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
   context.fillRect(0, 0, width, height);
 
   const { geometry } = track;
+  const scenery = circuitEnvironment(track);
   const { lowX, highX, lowY, highY } = circuitExtent(track);
   const padding = Math.min(width, height) * 0.1;
   const overview = Math.min(
@@ -191,6 +204,42 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     context.stroke();
     context.setLineDash([]);
   }
+
+  canvas.dataset.environment = scenery.profile.area;
+  canvas.dataset.tunnelAvailable = String(Boolean(scenery.tunnel));
+  context.save();
+  context.globalAlpha = view.follow ? 0.85 : 0.40;
+  context.fillStyle = scenery.profile.ground;
+  context.fillRect(0, 0, width, height);
+  for (const region of scenery.water) {
+    context.beginPath();
+    path(region, true);
+    context.fillStyle = track.night ? '#26476b' : '#367e94';
+    context.fill();
+  }
+  for (const item of scenery.objects) {
+    const [x, y] = project([item.x, item.y]);
+    const radius = Math.max(item.width, item.depth) * scale;
+    if (x < -radius || y < -radius || x > width + radius || y > height + radius) continue;
+    context.save();
+    context.translate(x, y);
+    context.rotate(-item.heading);
+    context.fillStyle = item.colour;
+    if (item.kind === 'hill' || item.kind === 'sphere') {
+      context.beginPath();
+      context.ellipse(0, 0, item.width * scale / 2, item.depth * scale / 2, 0, 0, 2 * Math.PI);
+      context.fill();
+    } else {
+      context.fillRect(-item.width * scale / 2, -item.depth * scale / 2, item.width * scale, item.depth * scale);
+      if (item.width * scale >= 6) {
+        context.strokeStyle = '#262a2d';
+        context.lineWidth = 0.8;
+        context.strokeRect(-item.width * scale / 2, -item.depth * scale / 2, item.width * scale, item.depth * scale);
+      }
+    }
+    context.restore();
+  }
+  context.restore();
 
   const { barriers, runoff, floodlights } = trackSurroundings(track);
   if (view.follow) {
@@ -234,6 +283,17 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     context.restore();
   }
   context.lineJoin = 'round';
+  if (scenery.tunnel) {
+    const covered = tunnelPath(track, scenery.tunnel);
+    line(covered, '#726a5e', Math.max(3, (geometry.width_m + 3) * scale));
+    line(covered, '#dfcb9f', Math.max(1, 0.44 * scale), [5, 4]);
+    if (!view.follow) {
+      const [x, y] = project(covered[Math.floor(covered.length / 2)]);
+      context.font = '700 10px system-ui';
+      context.fillStyle = '#f7e4bb';
+      context.fillText('Tunnel Louis-II', x + 7, y + 13);
+    }
+  }
   const showColliders = view.diagnostics?.layers.boundaries;
   const edgeColor = showColliders && view.solidBoundary ? '#ffd08a' : track.id === 'jeddah' ? '#bdcce9' : '#cbe5de';
   const edgeWidth = view.follow ? 1.4 : 1;

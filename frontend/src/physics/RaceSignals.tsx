@@ -6,9 +6,10 @@ import { pitLimitKmh } from './pitLane';
 import type { VehicleSnapshot } from './wasmTypes';
 import { compounds, type WeatherSnapshot } from './weatherTypes';
 import type { PitVisual } from './pitService';
+import type { StartSignal } from './startingLights';
 
-export function RaceSignals({ frame, race, pit }: { frame?: VehicleSnapshot; race?: RaceView; pit?: PitVisual }) {
-  const start = race?.start;
+export function RaceSignals({ frame, race, pit, manualStart }: { frame?: VehicleSnapshot; race?: RaceView; pit?: PitVisual; manualStart?: StartSignal }) {
+  const start = race?.start ?? manualStart;
   const selected = race?.entries.find((entry) => entry.code === race.selected);
   const speed = pit ? pit.automatic === false ? undefined : Math.hypot(pit.frame.forward, pit.frame.lateral) * 3.6
     : selected?.pitSpeed;

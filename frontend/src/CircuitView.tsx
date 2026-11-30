@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'rea
 import { AudioControls, type RaceAudio } from './audio/AudioControls';
 import { AudioDiagnostics } from './audio/AudioDiagnostics';
 import { drawCircuit, type CircuitTrack } from './circuitMap';
+import { circuitEnvironment } from './circuitEnvironment';
 import { initialLayers } from './physics/diagnosticVectors';
 import { DiagnosticsPanel } from './physics/DiagnosticsPanel';
 import { CornerPassPanel } from './physics/CornerPassPanel';
@@ -205,7 +206,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
         </div>
       </div>
       <div className={sandbox ? 'broadcast-deck sandbox-deck' : 'broadcast-deck'}>
-        {!sandbox && <TimingTower race={race} selectedLaps={simulation.raceLaps} playing={simulation.playing}
+        {!sandbox && <TimingTower race={race} qualification={simulation.qualification} selectedLaps={simulation.raceLaps} playing={simulation.playing}
           tyre={simulation.weatherSetup.compound} replay={Boolean(selectedReplay)} onFocus={(code) => {
             if (tvAvailable) {
               setAutoTv(false);
@@ -244,11 +245,12 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
           ) : snapshot && (
             <CircuitSceneView track={track} vehicle={snapshot} camera={camera} diagnostics={diagnostics} race={race} weather={weather} obstacle={obstacle}
               guidePoints={guidePoints} ghost={ghost || undefined} driver={simulation.raceDriver} pit={pit}
+              manualStart={selectedReplay ? undefined : simulation.manualStart}
               solidBoundary={solidBoundary}
               quality={quality} focusOnReady={focusOnReady} backToMap={() => selectCamera('map')} />
           )}
           <div className="viewport-overlays">
-            <RaceSignals frame={snapshot} race={race} pit={pit} />
+            <RaceSignals frame={snapshot} race={race} pit={pit} manualStart={selectedReplay ? undefined : simulation.manualStart} />
             <div className="viewport-telemetry">
               <div className="viewport-readout">
                 <span>{selectedReplay ? 'Replay' : pitCamera && !mapVisible ? 'Caméra des stands' : cameras.find(([id]) => id === camera)?.[1]}</span>
@@ -301,7 +303,10 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
                 }
               });
             }} />}
-          <SimulationControls simulation={simulation} track={track} sandbox={sandbox} focusViewport={focusViewport} onManual={() => {
+          <SimulationControls simulation={simulation} track={track} sandbox={sandbox} focusViewport={focusViewport} onKeyboardRace={() => {
+            if (camera === 'map') selectCamera('follow');
+            focusViewport();
+          }} onManual={() => {
             if (camera === 'map') selectCamera('follow');
             simulation.start('manual');
             focusViewport();
@@ -338,7 +343,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
           }} />}
           {race && !selectedReplay && <RaceRadio race={race} weather={weather} track={track} playing={simulation.playing} />}
           {!sandbox && <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup} historicalAvailable={hasWeatherHistory(track)}
-            locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />}
+            locked={simulation.playing || simulation.loadingModel || Boolean(simulation.qualification)} weather={weather} tyres={snapshot?.tyres} />}
           <details className="control-drawer"><summary>Son</summary><AudioControls audio={audio} /></details>
           {showDiagnostics && <a className="diagnostic-jump" href="#diagnostics">Voir les mesures et les graphiques</a>}
           <details className="control-drawer"><summary>Circuit et calques</summary>
@@ -349,6 +354,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             <dt>Largeur estimée</dt><dd>{track.geometry.width_m} m</dd>
             <dt>Sens</dt><dd>{track.direction === 'clockwise' ? 'Horaire' : 'Antihoraire'}</dd>
             <dt>Segments</dt><dd>{LENGTH.format(track.validation.segment_count)}</dd>
+            <dt>Décor</dt><dd>{circuitEnvironment(track).profile.name}</dd>
           </dl>
           {mapVisible && <fieldset className="map-layers">
             <legend>Calques</legend>
