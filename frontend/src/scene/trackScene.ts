@@ -92,7 +92,7 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
   canvas.setAttribute('role', 'img');
   const camera = new CameraManager(track);
   const scene = new Scene();
-  const night = track.id === 'jeddah';
+  const night = track.id === 'jeddah' || Boolean(track.night);
   const fixtures = night ? trackSurroundings(track).floodlights : [];
   const floodlights = fixtures.length ? buildFloodlightMap(fixtures) : undefined;
   let lampGlows: ReturnType<typeof buildFloodlightGlows> | undefined;

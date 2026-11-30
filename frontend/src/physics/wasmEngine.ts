@@ -52,7 +52,7 @@ export class WasmEngine {
     }
   }
 
-  loadTrack({ left_boundary, right_boundary }: Pick<CircuitTrack['geometry'], 'left_boundary' | 'right_boundary'>, layout: TrackLayout = 'runoff') {
+  loadTrack({ left_boundary, right_boundary, overpass }: Pick<CircuitTrack['geometry'], 'left_boundary' | 'right_boundary' | 'overpass'>, layout: TrackLayout = 'runoff') {
     const buffer = this.module._f1_track_buffer(this.handle, left_boundary.length, right_boundary.length);
     if (!buffer) throw new Error('Les limites de piste n’ont pas pu être chargées.');
     const heap = this.module.HEAPF64;
@@ -63,7 +63,8 @@ export class WasmEngine {
         heap[index++] = y;
       }
     }
-    if (!this.module._f1_set_track(this.handle, trackLayouts[layout])) throw new Error('Géométrie des limites invalide.');
+    const layoutCode = layout === 'runoff' && overpass ? 3 : trackLayouts[layout];
+    if (!this.module._f1_set_track(this.handle, layoutCode)) throw new Error('Géométrie des limites invalide.');
   }
 
   private loadBarriers(track: CircuitTrack) {

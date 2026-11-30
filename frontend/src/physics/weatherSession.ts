@@ -8,6 +8,8 @@ import type { SandboxSetup } from './sandboxConfig';
 
 const history = archive.circuits as Record<string, { records: number[][] }>;
 
+export const hasWeatherHistory = (track: CircuitTrack) => Boolean(history[track.id]?.records.length);
+
 export class WeatherSession {
   private readonly model: WasmWeather;
   private readonly track: CircuitTrack;

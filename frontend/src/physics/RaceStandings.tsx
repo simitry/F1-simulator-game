@@ -34,7 +34,7 @@ export function RaceStandings({ race, requestService, onLimiter, onAutoStrategy 
       {player && requestService && <div className="neural-controls">
         <TyreSelectionControl label="Stratégie de ma voiture" value={automatic ? 'automatic' : 'manual'}
           disabled={player.finish !== undefined || player.retired} onChange={(value) => onAutoStrategy?.(value === 'automatic')} />
-        {automatic ? <p className="simulation-hint">La simulation choisit les pneus et programme tes arrêts.</p> : <>
+        {automatic ? <p className="simulation-hint">La simulation recommande un arrêt et choisit les pneus quand tu entres.</p> : <>
           <label className="circuit-choice">Pneus au prochain arrêt
             <select value={compound} onChange={(event) => setCompound(Number(event.target.value))}>
               {compounds.map((label, index) => <option key={label} value={index}>{label}</option>)}
@@ -49,8 +49,8 @@ export function RaceStandings({ race, requestService, onLimiter, onAutoStrategy 
         </>}
         <button type="button" aria-pressed={race.pitLimiter ?? true} onClick={() => onLimiter?.(!race.pitLimiter)}>
           Limiteur des stands · {race.pitLimiter ? 'actif' : 'désactivé'}</button>
-        <p className="simulation-hint">{pitLimitKmh} km/h dans la voie des stands · P pour basculer le limiteur.</p>
-        {race.pendingPit && <p className="simulation-hint">Le pilote des stands prend le relais à l’approche de l’entrée.</p>}
+        <p className="simulation-hint">{pitLimitKmh} km/h jusqu’aux derniers garages · P pour basculer le limiteur d’approche.</p>
+        {race.pendingPit && <p className="simulation-hint">Engage la voie des stands au clavier pour effectuer ton arrêt.</p>}
       </div>}
       {ahead && opponent && (
         <p className="simulation-hint">

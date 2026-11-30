@@ -72,7 +72,7 @@ Le produit final doit combiner :
 
 # 3. Périmètre définitif des circuits
 
-Le projet doit se concentrer exclusivement sur quatre circuits réels :
+Les quatre circuits ci-dessous servent de références initiales pour la physique, la télémétrie et les modèles. Le simulateur couvre ensuite les 24 tracés du calendrier F1 2024 avec le même moteur. Les données historiques collectées restent identifiées circuit par circuit.
 
 ## Circuit 1 — Monza
 
@@ -152,7 +152,7 @@ Privilégier des géométries fiables et correctement licenciées.
 
 La priorité est la fidélité du tracé et des dimensions principales, pas la reproduction exacte des bâtiments ou des paysages.
 
-Les quatre circuits doivent utiliser le même moteur physique.
+Tous les circuits doivent utiliser le même moteur physique.
 
 Ne jamais modifier le moteur physique uniquement pour faire fonctionner un circuit particulier.
 

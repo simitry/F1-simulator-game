@@ -1,5 +1,5 @@
 import { clamp } from './referenceDriver';
-import { pitLaneFor, type PitBox, type PitLane } from './pitLane';
+import type { PitBox, PitLane } from './pitLane';
 import { driverProfile, type RaceCode } from './roster';
 import type { DriverInput, VehicleSnapshot } from './wasmTypes';
 import type { WasmEngine } from './wasmEngine';
@@ -7,7 +7,7 @@ import type { WasmEngine } from './wasmEngine';
 export type PitPhase = 'Voie des stands' | 'Changement de pneus' | 'Sortie des stands';
 export type PitVisual = { code: RaceCode; frame: VehicleSnapshot; pit?: PitPhase | 'Entrée prévue';
   serviceTime?: number; serviceProgress?: number; servicingWing?: boolean; distanceToBox?: number; repairing?: boolean;
-  nextCompound?: number };
+  nextCompound?: number; automatic?: boolean };
 
 export const holdAtBox = { throttle: 0, brake: 1, steering: 0 };
 
@@ -35,6 +35,7 @@ export class ManualPit {
   private duration = 168;
   private wing = false;
   private compound = 1;
+  private manualExit = false;
   private readonly box: PitBox;
   private location: ReturnType<PitLane['locate']>;
 
@@ -45,10 +46,7 @@ export class ManualPit {
     if (location.along > this.box.along + 1) this.status = 'Sortie des stands';
   }
 
-  static capture(track: Parameters<typeof pitLaneFor>[0], code: RaceCode, frame: VehicleSnapshot, engine: WasmEngine) {
-    const lane = pitLaneFor(track);
-    const entry = lane.capture(frame);
-    if (!entry) return;
+  static capture(lane: PitLane, entry: ReturnType<PitLane['locate']>, code: RaceCode, engine: WasmEngine) {
     engine.loadTrack(lane, 'pit');
     return new ManualPit(lane, code, entry);
   }
@@ -71,17 +69,19 @@ export class ManualPit {
       if (this.duration > 168) engine.repairDamage();
       this.status = 'Sortie des stands';
     }
-    if (this.status === 'Sortie des stands' && this.lane.released(along)) return;
+    this.manualExit ||= this.status === 'Sortie des stands' && this.lane.pastGarages(along);
+    if (this.manualExit) return;
     const enteringBox = this.status === 'Voie des stands';
-    const route = enteringBox || this.arrival !== undefined ? { box: this.box, leaving: !enteringBox } : undefined;
+    const route = enteringBox || this.arrival !== undefined ? { box: this.box, leaving: !enteringBox, lateStop: enteringBox } : undefined;
     return this.lane.command(frame, this.location, enteringBox ? this.box.along : Infinity, Infinity, true, route).input;
   }
 
   get station() { return this.lane.station(this.location.along); }
+  get complete() { return this.manualExit && this.lane.released(this.location.along); }
 
   view(frame: VehicleSnapshot): PitVisual {
     const serviceTime = this.status === 'Changement de pneus' ? (frame.tick - this.arrival!) / 60 : undefined;
-    return { code: this.code, frame, pit: this.status, nextCompound: this.compound, repairing: serviceTime !== undefined && this.duration > 168,
+    return { code: this.code, frame, pit: this.status, automatic: !this.manualExit, nextCompound: this.compound, repairing: serviceTime !== undefined && this.duration > 168,
       servicingWing: serviceTime !== undefined && this.wing,
       serviceTime, serviceProgress: serviceTime === undefined ? undefined : clamp(serviceTime * 60 / this.duration, 0, 1),
       distanceToBox: this.status === 'Voie des stands' ? this.box.along - this.location.along : undefined };

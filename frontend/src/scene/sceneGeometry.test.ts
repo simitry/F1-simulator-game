@@ -15,8 +15,10 @@ import { trackSurroundings } from '../trackSurroundings';
 import { buildFloodlightMap } from './floodlightMap';
 import { buildWheelSpray } from './wheelSprayScene';
 
-test('construit les surfaces 3D depuis les mêmes bords sur les quatre tracés', async () => {
-  for (const id of Object.keys(circuitNames) as CircuitId[]) {
+test('construit les surfaces 3D depuis les mêmes bords sur les 24 tracés de 2024', async () => {
+  const calendar = Object.keys(circuitNames) as CircuitId[];
+  expect(calendar).toHaveLength(24);
+  for (const id of calendar) {
     const track = await loadCircuit(id);
     const [road, rails] = buildTrackMeshes(track, id === 'jeddah').children;
     if (!(road instanceof Mesh) || !(rails instanceof Mesh)) throw new Error('Surfaces de piste absentes.');

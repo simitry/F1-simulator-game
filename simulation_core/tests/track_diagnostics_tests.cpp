@@ -143,6 +143,15 @@ void remote_barriers()
     require(near(car.snapshot().rays[0].distance_m, 12), "Les barrières sont retrouvées après le couloir.");
 }
 
+void overlapping_track()
+{
+    const std::vector<f1::Vec2> left = {{-9, -7.586}, {11, 12.414}, {11, -12.414}, {-9, 7.586}, {-9, -7.586}};
+    const std::vector<f1::Vec2> right = {{-11, -12.414}, {9, 7.586}, {9, -7.586}, {-11, 12.414}, {-11, -12.414}};
+    const f1::TrackLimits overpass(left, right, true, true);
+    require(overpass.outside_distance({0, 0}) == 0, "Le croisement projeté appartient aux deux plateaux.");
+    require(overpass.outside_distance({0, 4}) > 0.4, "L’espace entre les plateaux reste hors piste.");
+}
+
 } // namespace
 
 int main()
@@ -152,6 +161,7 @@ int main()
         collisions();
         runoff();
         remote_barriers();
+        overlapping_track();
         corner_occlusion();
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';

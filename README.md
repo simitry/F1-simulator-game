@@ -98,7 +98,7 @@ La [définition du circuit](data/circuits/monza/2024/circuit.json) est incluse d
 .\.venv\Scripts\python.exe -m pytest circuit_tools/tests
 ```
 
-`CircuitImporter` lit les lignes GeoJSON WGS84, les CSV en `lon,lat` ou `x_m,y_m` et les JSON `points` avec un `coordinate_system` explicite. La [fiche des circuits 2024](data/circuits/README.md) couvre les quatre reconstructions, leurs sources et leurs approximations.
+`CircuitImporter` lit les lignes GeoJSON WGS84, les CSV en `lon,lat` ou `x_m,y_m` et les JSON `points` avec un `coordinate_system` explicite. La [fiche des circuits 2024](data/circuits/README.md) couvre les 24 tracés, leurs sources et leurs approximations.
 
 ### C++17
 

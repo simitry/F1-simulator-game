@@ -31,3 +31,38 @@ foreach ($circuit in 'monza', 'spa', 'silverstone', 'jeddah') {
 ```
 
 Références des longueurs officielles. [Monza](https://www.formula1.com/en/racing/2024/italy) · [Spa](https://www.formula1.com/en/racing/2024/belgium) · [Silverstone](https://www.formula1.com/en/racing/2024/great-britain) · [Jeddah](https://www.formula1.com/en/racing/2024/saudi-arabia)
+
+## Complément du calendrier 2024
+
+Les vingt géométries ci-dessous reproduisent les configurations de Grand Prix 2024. Quinze axes et les vingt voies des stands proviennent d’extraits OpenStreetMap du 30 novembre 2026. Les cinq autres axes proviennent du GeoJSON de Tomislav Bacinger. Le fichier source contient les coordonnées, les versions de voies et de nœuds, les URL et les références de longueur propres à chaque circuit. [Calendrier officiel F1 2024](https://www.formula1.com/en/racing/2024) · [Données de reconstruction](calendar-2024-source.json) · [Licence MIT](../../frontend/public/licenses/f1-circuits-MIT.txt) · [Attribution OpenStreetMap et licence ODbL-1.0](https://www.openstreetmap.org/copyright)
+
+| Circuit | Origine de l’axe | Longueur reconstruite |
+| --- | --- | ---: |
+| [Bahreïn](bahrain/2024/circuit.json) | OSM | 5 411,876 m |
+| [Albert Park](melbourne/2024/circuit.json) | GeoJSON Bacinger | 5 273,427 m |
+| [Suzuka](suzuka/2024/circuit.json) | OSM | 5 807,746 m |
+| [Shanghai](shanghai/2024/circuit.json) | OSM | 5 456,047 m |
+| [Miami](miami/2024/circuit.json) | OSM | 5 413,617 m |
+| [Imola](imola/2024/circuit.json) | OSM | 4 912,601 m |
+| [Monaco](monaco/2024/circuit.json) | GeoJSON Bacinger | 3 327,131 m |
+| [Montréal](montreal/2024/circuit.json) | OSM | 4 362,691 m |
+| [Barcelone](barcelona/2024/circuit.json) | OSM | 4 663,903 m |
+| [Red Bull Ring](spielberg/2024/circuit.json) | OSM | 4 308,594 m |
+| [Hungaroring](hungaroring/2024/circuit.json) | OSM | 4 372,172 m |
+| [Zandvoort](zandvoort/2024/circuit.json) | OSM | 4 261,890 m |
+| [Bakou](baku/2024/circuit.json) | GeoJSON Bacinger | 5 991,534 m |
+| [Marina Bay](singapore/2024/circuit.json) | GeoJSON Bacinger | 4 931,065 m |
+| [Austin](austin/2024/circuit.json) | OSM | 5 502,509 m |
+| [Mexico](mexico/2024/circuit.json) | OSM | 4 308,392 m |
+| [Interlagos](interlagos/2024/circuit.json) | OSM | 4 300,472 m |
+| [Las Vegas](las-vegas/2024/circuit.json) | GeoJSON Bacinger | 6 218,842 m |
+| [Lusail](lusail/2024/circuit.json) | OSM | 5 419,951 m |
+| [Yas Marina](yas-marina/2024/circuit.json) | OSM | 5 289,525 m |
+
+Les bords, largeurs, raccords manquants et emplacements des dix boxes sont estimés. Les secteurs divisent le tracé en trois longueurs égales. La ligne de chronométrage utilise un repère OSM quand il est disponible et l’origine du tracé de référence dans les autres cas. Le relief est plat sur les ajouts, dont le pont de Suzuka et le tunnel de sortie de Yas Marina. Aucun relevé météo ni tour de qualification n’a été importé pour ces vingt ajouts. Les profils ONNX s’appliquent en extrapolation à la géométrie des nouveaux circuits.
+
+Régénération hors ligne depuis la racine du dépôt.
+
+```powershell
+.\.venv\Scripts\python.exe -m circuit_tools.build_calendar
+```

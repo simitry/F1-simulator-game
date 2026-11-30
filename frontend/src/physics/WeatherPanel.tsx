@@ -22,12 +22,13 @@ export function TyreSelectionControl({ label, value, onChange, disabled }: {
   </label>;
 }
 
-export function WeatherControls({ setup, onChange, locked, weather, tyres }: {
+export function WeatherControls({ setup, onChange, locked, weather, tyres, historicalAvailable }: {
   setup: WeatherSetup;
   onChange: (setup: WeatherSetup) => void;
   locked: boolean;
   weather?: WeatherSnapshot;
   tyres?: TyreSnapshot;
+  historicalAvailable: boolean;
 }) {
   const tyreSelection = setup.tyreSelection ?? 'manual';
   return (
@@ -37,7 +38,9 @@ export function WeatherControls({ setup, onChange, locked, weather, tyres }: {
         <label className="circuit-choice">Scénario météo
           <select disabled={locked} value={setup.mode}
             onChange={(event) => onChange({ ...setup, mode: event.target.value as WeatherSetup['mode'] })}>
-            {Object.entries(weatherModes).map(([key, mode]) => <option key={key} value={key}>{mode.label}</option>)}
+            {Object.entries(weatherModes).map(([key, mode]) => <option key={key} value={key} disabled={key === 'historical' && !historicalAvailable}>
+              {key === 'historical' && !historicalAvailable ? `${mode.label} · relevés indisponibles` : mode.label}
+            </option>)}
           </select>
         </label>
         <TyreSelectionControl label="Gestion des pneus" value={tyreSelection} disabled={locked}

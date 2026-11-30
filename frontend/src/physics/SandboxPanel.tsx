@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CircuitTrack } from '../circuitMap';
 import type { CircuitId } from '../circuits';
-import { bounds, decisionRates, defaultSandbox, parseSandbox, sandboxPresets, type SandboxSetup } from './sandboxConfig';
+import { bounds, decisionRates, defaultSandbox, parseSandbox, sandboxPreset, type SandboxSetup } from './sandboxConfig';
 import type { SandboxResult } from './sandboxSession';
 import { downloadText } from './telemetryRecorder';
 import { compounds } from './weatherTypes';
@@ -41,7 +41,7 @@ export function SandboxPanel({ track, locked, result, start }: {
 
   return (
     <section className="sandbox-panel" aria-labelledby="sandbox-heading">
-      <h3 id="sandbox-heading">{sandboxPresets[circuit].title}</h3>
+      <h3 id="sandbox-heading">{sandboxPreset(circuit).title}</h3>
       <form onSubmit={(event) => { event.preventDefault(); action(() => { setMessage(''); start(parseSandbox(setup, track)); }); }}>
         <fieldset disabled={locked}>
           <legend>Conditions initiales</legend>

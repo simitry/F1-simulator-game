@@ -58,7 +58,8 @@ export function trackSurroundings(track: CircuitTrack): Trackside {
   if (stored) return stored;
   const { centerline, left_boundary, right_boundary, stations_m, curvature_per_m, width_m } = track.geometry;
   const profile = profiles[track.id] ?? profiles.monza;
-  const urban = track.id === 'jeddah';
+  const jeddah = track.id === 'jeddah';
+  const urban = jeddah || ['monaco', 'baku', 'singapore', 'las-vegas', 'miami'].includes(track.id);
   const clearTrack = roadClearance(centerline, width_m / 2 + 1.55);
   const clearPit = roadClearance(track.pit_lane.centerline, (track.pit_lane.width_m ?? 6) / 2 + 2.15);
   const clear = (point: Point) => clearTrack(point) && clearPit(point);
@@ -79,8 +80,8 @@ export function trackSurroundings(track: CircuitTrack): Trackside {
     });
     const edges = boundary.map((point, i) => {
       const station = stations_m[i];
-      const extraApron = urban ? 3.5 * Math.max(0, Math.min(1, (station - 870) / 80, (1120 - station) / 80)) : 0;
-      const setback = Math.max(profile.setback + extraApron, (targets[i]?.width ?? 0) + 2);
+      const extraApron = jeddah ? 3.5 * Math.max(0, Math.min(1, (station - 870) / 80, (1120 - station) / 80)) : 0;
+      const setback = Math.max((urban && !jeddah ? 3.9 : profile.setback) + extraApron, (targets[i]?.width ?? 0) + 2);
       const desired = lateralPoint(centerline[i], point, setback);
       if (clear(desired)) return desired;
       const close = lateralPoint(centerline[i], point, urban ? 2.9 : 4.0);
@@ -100,7 +101,7 @@ export function trackSurroundings(track: CircuitTrack): Trackside {
     });
   });
   const floodlights: Floodlight[] = [];
-  if (urban) {
+  if (jeddah || track.night) {
     let last = -40;
     for (let i = 0; i < centerline.length - 1; i++) {
       if (stations_m[i] - last < 33 || track.length_m - stations_m[i] < 14) continue;

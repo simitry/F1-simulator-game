@@ -252,7 +252,8 @@ export interface DriveOptions {
   trafficLimit?: number;
 }
 
-export function pursuitSteering(state: VehicleSnapshot, target: Point, speed: number, damping = 0) {
+export function pursuitSteering(state: Pick<VehicleSnapshot, 'x' | 'y' | 'heading' | 'frontAxle' | 'rearAxle' | 'yawRate'>,
+  target: Point, speed: number, damping = 0) {
   const cosine = Math.cos(state.heading);
   const sine = Math.sin(state.heading);
   const rx = target[0] - state.x + state.rearAxle * cosine;

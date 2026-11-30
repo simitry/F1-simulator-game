@@ -4,6 +4,7 @@ import type { CircuitSection, CircuitTrack } from '../circuitMap';
 import type { DriverCode, NeuralRoute } from './neuralRoute';
 import type { RaceCode } from './roster';
 import { ManualPit, type PitVisual } from './pitService';
+import { limitPitEntry, pitLaneFor } from './pitLane';
 import { DEFAULT_DECISION_TICKS, indexAt, projectPosition, ReferenceDriver, startingPose, timingOrigin, wrap, type ReferenceTelemetry } from './referenceDriver';
 import type { RaceSession, RaceView } from './raceSession';
 import { RaceDirector } from './raceDirector';
@@ -252,15 +253,18 @@ export function useSimulation(track: CircuitTrack, onStep?: (frame: VehicleSnaps
       input = mode !== 'demo' && singleStep ? current : controls(track, stationHint.current, mode, current, keys.current);
     }
     if (mode === 'manual') {
-      manualPit.current ??= ManualPit.capture(track, raceDriver, current, engine);
+      if (!manualPit.current) {
+        const lane = pitLaneFor(track);
+        const entry = lane.keyboardEntry(current);
+        if (entry?.takeover) manualPit.current = ManualPit.capture(lane, entry.location, raceDriver, engine);
+        else if (entry) input = limitPitEntry(current, input);
+      }
       if (manualPit.current) {
         const automatic = manualPit.current.command(current, engine);
         if (automatic) input = automatic;
-        else {
+        if (manualPit.current.complete) {
           engine.loadTrack(track.geometry);
           manualPit.current = undefined;
-          keys.current.clear();
-          input = { throttle: 0, brake: 0, steering: 0 };
         }
       }
     }

@@ -18,6 +18,7 @@ import { useSimulation, type ReplayFrame } from './physics/useSimulation';
 import { drivingGuide } from './physics/drivingGuide';
 import { driverNames, type DriverCode } from './physics/neuralRoute';
 import { WeatherControls, WeatherDiagnostics } from './physics/WeatherPanel';
+import { hasWeatherHistory } from './physics/weatherSession';
 import type { CircuitCamera } from './scene/cameraViews';
 import { CircuitSceneView } from './scene/CircuitSceneView';
 import type { GraphicsQuality } from './scene/cameraViews';
@@ -159,7 +160,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
   }, [camera, mapVisible, focusOnReady]);
 
   return (
-    <section className="broadcast" aria-labelledby="circuit-map-heading">
+    <section className="broadcast" aria-labelledby="circuit-map-heading" data-circuit={track.id}>
       <div className="qualifying-header circuit-view-header">
         <div><p className="panel-label">{track.season} · {LENGTH.format(track.nominal_length_m / 1000)} km</p>
           <h2 id="circuit-map-heading">{track.name}</h2></div>
@@ -272,7 +273,8 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             {race?.yellow?.local && <span className="guide-key race-yellow" role="status">Drapeau jaune · voiture immobilisée</span>}
             <a href={track.source.attribution_url}>{track.source.attribution}</a>
             {' · '}
-            <a href={track.source.licence_url}>{track.source.licence}</a>
+            <a href={track.source.licence_url}>ODbL-1.0</a>
+            {track.source.licence.includes('MIT') && <> · <a href={`${import.meta.env.BASE_URL}licenses/f1-circuits-MIT.txt`}>MIT</a></>}
             {track.elevation && <> · <a href="https://registry.opendata.aws/copernicus-dem/">Relief Copernicus DEM</a></>}
           </figcaption>
         </figure>
@@ -335,7 +337,7 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
             focusViewport();
           }} />}
           {race && !selectedReplay && <RaceRadio race={race} weather={weather} track={track} playing={simulation.playing} />}
-          {!sandbox && <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup}
+          {!sandbox && <WeatherControls setup={simulation.weatherSetup} onChange={simulation.setWeatherSetup} historicalAvailable={hasWeatherHistory(track)}
             locked={simulation.playing || simulation.loadingModel} weather={weather} tyres={snapshot?.tyres} />}
           <details className="control-drawer"><summary>Son</summary><AudioControls audio={audio} /></details>
           {showDiagnostics && <a className="diagnostic-jump" href="#diagnostics">Voir les mesures et les graphiques</a>}
@@ -370,7 +372,9 @@ export function CircuitView({ track, audio, sandbox = false }: { track: CircuitT
           <p className="dataset-totals">
             Les bords et les repères de chronométrage sont estimés.
             {!mapVisible && (track.elevation ? ' Le terrain utilise un modèle altimétrique à 30 m.'
-              : track.id === 'jeddah' ? ' Les lampes et barrières sont stylisées.' : ' La scène 3D représente un décor stylisé sur un sol plan.')}
+              : track.night || track.id === 'jeddah' ? ' Les lampes et barrières sont stylisées.' : ' La scène 3D représente un décor stylisé sur un sol plan.')}
+            {track.geometry.overpass && ' Le pont est projeté à plat dans cette version.'}
+            {!hasWeatherHistory(track) && ' La météo et les chronos de qualification 2024 ne sont pas archivés pour ce tracé.'}
             {track.elevation && <> <span>{track.elevation.attribution}</span></>}
             {track.source.references?.timing_marker_spread_m && (
               <> Écart maximal entre les quatre tours utilisés pour placer les repères{' '}

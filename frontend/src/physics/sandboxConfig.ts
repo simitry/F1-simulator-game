@@ -2,12 +2,18 @@ import type { CircuitTrack } from '../circuitMap';
 import type { CircuitId } from '../circuits';
 import type { ExperimentVehicle } from './wasmTypes';
 
-export const sandboxPresets = {
+const sandboxPresets = {
   monza: { title: 'Freinage tardif à la première chicane', station: 860, speed: 255, duration: 25, rain: 0, delay: 0, obstacle: 0 },
   spa: { title: 'Averse et changement de gomme', station: 0, speed: 0, duration: 1300, rain: 84, delay: 35, obstacle: 0 },
   silverstone: { title: 'Duel dans Maggotts–Becketts–Chapel', station: 3505, speed: 116, duration: 65, rain: 0, delay: 0, obstacle: 0 },
   jeddah: { title: 'Voiture arrêtée après le virage', station: 386, speed: 0, duration: 45, rain: 0, delay: 0, obstacle: 542 },
 } as const;
+
+const genericPreset = { title: 'Essai libre du circuit', station: 0, speed: 0, duration: 240, rain: 0, delay: 0, obstacle: 0 };
+
+export function sandboxPreset(circuit: CircuitId) {
+  return sandboxPresets[circuit as keyof typeof sandboxPresets] ?? genericPreset;
+}
 
 export const decisionRates = [5, 10, 15, 20, 30, 60];
 
@@ -21,7 +27,7 @@ type Settings = Record<keyof typeof bounds, number>;
 export type SandboxSetup = Settings & { schema: 1; circuit: CircuitId };
 
 export function defaultSandbox(circuit: CircuitId): SandboxSetup {
-  const { title: _, ...preset } = sandboxPresets[circuit];
+  const { title: _, ...preset } = sandboxPreset(circuit);
   return { schema: 1, circuit, ...preset, lane: 0, mass: 798, power: 550, grip: 1, compound: 1,
     temperature: 82, wear: 0, humidity: circuit === 'spa' ? 82 : 46, seed: 2024, sensorRange: 120, decisionHz: 20 };
 }

@@ -34,7 +34,7 @@ public:
     static constexpr int ray_count = 8;
 
     TrackLimits() = default;
-    TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed = true);
+    TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed = true, bool overlapping = false);
     explicit TrackLimits(const std::vector<std::array<Vec2, 2>>& segments);
 
     std::array<TrackRay, ray_count> sense(Vec2 position, double heading_rad, double range = ray_range_m) const;
@@ -52,7 +52,15 @@ private:
         bool overlaps(Vec2 from, Vec2 to, double padding = 0.0) const;
         std::optional<double> intersect(Vec2 origin, Vec2 direction) const;
     };
+    struct Strip {
+        std::array<Vec2, 4> corners;
+        Vec2 low;
+        Vec2 high;
+
+        bool contains(Vec2 position) const;
+    };
     std::vector<Edge> edges_;
+    std::vector<Strip> strips_;
     void add_edge(Vec2 start, Vec2 end);
     void sort_edges();
     double max_width_ = 0;

@@ -72,15 +72,17 @@ export interface CircuitTrack {
   length_m: number;
   nominal_length_m: number;
   direction: string;
+  night?: boolean;
   geometry: {
     width_m: number;
+    overpass?: boolean;
     centerline: Point[];
     stations_m: number[];
     curvature_per_m: number[];
     left_boundary: Point[];
     right_boundary: Point[];
   };
-  pit_lane: { centerline: Point[]; length_m: number; width_m?: number | null };
+  pit_lane: { centerline: Point[]; length_m: number; width_m?: number | null; boxes_m?: number[] };
   control_line: CrossLine;
   start_line: CrossLine | null;
   sector_markers: (CrossLine & { number: number })[];

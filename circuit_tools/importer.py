@@ -94,7 +94,8 @@ class CircuitImporter:
 
     @staticmethod
     def build_geometry(
-        ring: np.ndarray, *, width_m: float, max_segment_m: float = 5.0, clockwise: bool = True
+        ring: np.ndarray, *, width_m: float, max_segment_m: float = 5.0, clockwise: bool = True,
+        overpass: bool = False,
     ) -> dict:
         ring = planar_points(ring)
         if len(ring) < 4 or not np.array_equal(ring[0], ring[-1]):
@@ -104,7 +105,7 @@ class CircuitImporter:
         center = densify(ring, max_segment_m)
         stations = station_distances(center)
         area = cross2(center[:-1], center[1:]).sum() * 0.5
-        if crossing_count(center):
+        if crossing_count(center) != int(overpass):
             raise ValueError("L’axe du circuit se croise.")
         if abs(area) < 1e-6 or (area < 0) != clockwise:
             raise ValueError("Orientation du circuit incohérente.")
@@ -122,7 +123,7 @@ class CircuitImporter:
         original_stations = station_distances(ring)
         left = interpolate_boundary(close(ring[:-1] + offset), original_stations, stations)
         right = interpolate_boundary(close(ring[:-1] - offset), original_stations, stations)
-        if crossing_count(left) or crossing_count(right) or crossing_count(left, right):
+        if not overpass and (crossing_count(left) or crossing_count(right) or crossing_count(left, right)):
             raise ValueError("Les limites calculées se croisent.")
         vectors = np.diff(center, axis=0)
         lengths = np.linalg.norm(vectors, axis=1)

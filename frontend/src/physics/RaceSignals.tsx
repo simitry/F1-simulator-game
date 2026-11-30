@@ -9,8 +9,9 @@ import type { PitVisual } from './pitService';
 
 export function RaceSignals({ frame, race, pit }: { frame?: VehicleSnapshot; race?: RaceView; pit?: PitVisual }) {
   const start = race?.start;
-  const speed = pit ? Math.hypot(pit.frame.forward, pit.frame.lateral) * 3.6
-    : race?.entries.find((entry) => entry.code === race.selected)?.pitSpeed;
+  const selected = race?.entries.find((entry) => entry.code === race.selected);
+  const speed = pit ? pit.automatic === false ? undefined : Math.hypot(pit.frame.forward, pit.frame.lateral) * 3.6
+    : selected?.pitSpeed;
   const handling = frame?.handling;
   const front = Math.abs(handling?.frontSlip ?? 0), rear = Math.abs(handling?.rearSlip ?? 0);
   const fast = (frame?.forward ?? 0) > 10;
@@ -19,7 +20,7 @@ export function RaceSignals({ frame, race, pit }: { frame?: VehicleSnapshot; rac
       ? 'Sous-virage · l’avant élargit' : undefined;
   const air = (handling?.wake ?? 0) > 0.30 ? Math.abs(frame?.yawRate ?? 0) > 0.20 ? 'Air perturbé' : 'Aspiration' : undefined;
   const spin = (handling?.launchSpin ?? 0) > 0.11;
-  if ((!start || (!start.green && !start.lights)) && speed === undefined && !grip && !air && !spin) return null;
+  if ((!start || (!start.green && !start.lights)) && !pit && !selected?.manualPitExit && speed === undefined && !grip && !air && !spin) return null;
   return <div className="race-signal-overlay">
     {start && (start.green || start.lights > 0) && <div className="race-start" data-lights={start.lights} data-green={start.green}
       role="status" aria-label={start.green ? 'Départ donné' : `${start.lights} feux rouges allumés`}>
@@ -28,7 +29,8 @@ export function RaceSignals({ frame, race, pit }: { frame?: VehicleSnapshot; rac
     </div>}
     {speed !== undefined && <strong className={speed > pitLimitKmh + 0.05 ? 'drive-signal over-limit' : 'drive-signal'}
       data-pit-speed={speed}>{Math.round(speed)} / {pitLimitKmh} km/h · Stands</strong>}
-    {pit && <span className="drive-signal" data-pit-phase={pit.pit}>{pit.servicingWing ? 'Pneus et aileron' : pit.pit} · Pilotage automatique</span>}
+    {pit && <span className="drive-signal" data-pit-phase={pit.pit}>{pit.servicingWing ? 'Pneus et aileron' : pit.pit} · {pit.automatic === false ? 'Commandes rendues' : 'Pilotage automatique'}</span>}
+    {selected?.manualPitExit && <span className="drive-signal" data-pit-phase={selected.pit}>Sortie des stands · Commandes rendues</span>}
     {air && <span className="drive-signal">{air}</span>}
     {grip && <span className="drive-signal grip-warning">{grip}</span>}
     {spin && <span className="drive-signal grip-warning">Patinage · module l’accélérateur</span>}

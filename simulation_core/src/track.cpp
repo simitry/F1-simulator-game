@@ -20,7 +20,7 @@ Vec2 advance(Vec2 start, Vec2 direction, double distance)
 
 } // namespace
 
-TrackLimits::TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed)
+TrackLimits::TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>& right, bool closed, bool overlapping)
     : closed_(closed)
 {
     edges_.reserve(left.size() + right.size());
@@ -34,6 +34,15 @@ TrackLimits::TrackLimits(const std::vector<Vec2>& left, const std::vector<Vec2>&
         }
     }
     sort_edges();
+    if (overlapping) {
+        if (!closed || left.size() != right.size()) throw std::invalid_argument("Les bords du croisement doivent être appariés.");
+        strips_.reserve(left.size() - 1);
+        for (std::size_t i = 1; i < left.size(); ++i) {
+            const auto [a, b, c, d] = std::array<Vec2, 4>{left[i - 1], left[i], right[i], right[i - 1]};
+            strips_.push_back({{a, b, c, d}, {std::min({a.x, b.x, c.x, d.x}), std::min({a.y, b.y, c.y, d.y})},
+                {std::max({a.x, b.x, c.x, d.x}), std::max({a.y, b.y, c.y, d.y})}});
+        }
+    }
 }
 
 TrackLimits::TrackLimits(const std::vector<std::array<Vec2, 2>>& segments)
@@ -73,6 +82,21 @@ std::optional<double> TrackLimits::Edge::intersect(Vec2 origin, Vec2 direction) 
     const double across = cross(offset, direction) / denominator;
     if (along < 0.0 || along > 1.0 || across < 0.0 || across > 1.0) return {};
     return along;
+}
+
+bool TrackLimits::Strip::contains(Vec2 p) const
+{
+    if (p.x < low.x || p.x > high.x || p.y < low.y || p.y > high.y) return false;
+    bool inside = false;
+    auto previous = corners.back();
+    for (const auto corner : corners) {
+        if ((corner.y > p.y) != (previous.y > p.y)) {
+            const double x = previous.x + (corner.x - previous.x) * (p.y - previous.y) / (corner.y - previous.y);
+            if (x >= p.x) inside = !inside;
+        }
+        previous = corner;
+    }
+    return inside;
 }
 
 std::array<TrackRay, TrackLimits::ray_count> TrackLimits::sense(Vec2 position, double heading_rad, double range) const
@@ -118,6 +142,10 @@ double TrackLimits::outside_distance(Vec2 position) const
         const auto offset = difference(position, advance(edge.start, edge.delta, along));
         nearest = std::min(nearest, dot(offset, offset));
     }
+    // A projected overpass belongs to the track where either road deck covers the position.
+    if (!inside) inside = std::any_of(strips_.begin(), strips_.end(), [position](const Strip& strip) {
+        return strip.contains(position);
+    });
     return inside ? 0 : std::sqrt(nearest);
 }
 

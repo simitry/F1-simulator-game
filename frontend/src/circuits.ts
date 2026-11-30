@@ -6,6 +6,26 @@ export const circuitNames = {
   spa: 'Spa-Francorchamps',
   silverstone: 'Silverstone',
   jeddah: 'Jeddah',
+  bahrain: 'Bahreïn',
+  melbourne: 'Albert Park',
+  suzuka: 'Suzuka',
+  shanghai: 'Shanghai',
+  miami: 'Miami',
+  imola: 'Imola',
+  monaco: 'Monaco',
+  montreal: 'Montréal',
+  barcelona: 'Barcelone',
+  spielberg: 'Red Bull Ring',
+  hungaroring: 'Hungaroring',
+  zandvoort: 'Zandvoort',
+  baku: 'Bakou',
+  singapore: 'Marina Bay',
+  austin: 'Austin',
+  mexico: 'Mexico',
+  interlagos: 'Interlagos',
+  'las-vegas': 'Las Vegas',
+  lusail: 'Lusail',
+  'yas-marina': 'Yas Marina',
 } as const;
 
 export type CircuitId = keyof typeof circuitNames;
@@ -33,6 +53,26 @@ const load: Record<CircuitId, () => Promise<{ default: CircuitTrack }>> = {
     const { default: circuit } = await import('../../data/circuits/jeddah/2024/circuit.json');
     return { default: { ...circuit, focusSection: { label: 'Virages 1–2', start_m: 425, end_m: 548 } } };
   },
+  bahrain: () => import('../../data/circuits/bahrain/2024/circuit.json'),
+  melbourne: () => import('../../data/circuits/melbourne/2024/circuit.json'),
+  suzuka: () => import('../../data/circuits/suzuka/2024/circuit.json'),
+  shanghai: () => import('../../data/circuits/shanghai/2024/circuit.json'),
+  miami: () => import('../../data/circuits/miami/2024/circuit.json'),
+  imola: () => import('../../data/circuits/imola/2024/circuit.json'),
+  monaco: () => import('../../data/circuits/monaco/2024/circuit.json'),
+  montreal: () => import('../../data/circuits/montreal/2024/circuit.json'),
+  barcelona: () => import('../../data/circuits/barcelona/2024/circuit.json'),
+  spielberg: () => import('../../data/circuits/spielberg/2024/circuit.json'),
+  hungaroring: () => import('../../data/circuits/hungaroring/2024/circuit.json'),
+  zandvoort: () => import('../../data/circuits/zandvoort/2024/circuit.json'),
+  baku: () => import('../../data/circuits/baku/2024/circuit.json'),
+  singapore: () => import('../../data/circuits/singapore/2024/circuit.json'),
+  austin: () => import('../../data/circuits/austin/2024/circuit.json'),
+  mexico: () => import('../../data/circuits/mexico/2024/circuit.json'),
+  interlagos: () => import('../../data/circuits/interlagos/2024/circuit.json'),
+  'las-vegas': () => import('../../data/circuits/las-vegas/2024/circuit.json'),
+  lusail: () => import('../../data/circuits/lusail/2024/circuit.json'),
+  'yas-marina': () => import('../../data/circuits/yas-marina/2024/circuit.json'),
 };
 
 const loaded = new Map<CircuitId, Promise<CircuitTrack>>();

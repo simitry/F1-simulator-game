@@ -16,6 +16,12 @@ const lanes = new WeakMap<CircuitTrack, PitLane>();
 
 export type PitBox = { along: number; offset: number };
 
+export function limitPitEntry(frame: Pick<VehicleSnapshot, 'forward' | 'lateral'>, input: DriverInput): DriverInput {
+  const error = Math.hypot(frame.forward, frame.lateral) - (pitLimitMps - 0.65);
+  return { ...input, throttle: Math.min(input.throttle, clamp(-error * 0.27, 0, 1)),
+    brake: Math.max(input.brake, clamp(error * 0.52, 0, 1)) };
+}
+
 export function pitLaneFor(track: CircuitTrack) {
   let lane = lanes.get(track);
   if (!lane) {
@@ -96,6 +102,7 @@ export class PitLane {
   private readonly exitStation: number;
   private readonly laneStart: number;
   private readonly laneEnd: number;
+  private readonly boxRange?: [number, number];
   readonly garages;
   readonly gates;
   readonly surface: { points: Point[]; left: Point[]; right: Point[]; outline: Point[]; elevations?: number[] };
@@ -126,6 +133,13 @@ export class PitLane {
     this.distances = stations(this.points);
     this.laneStart = project(this.points, this.distances, axis[0]).along;
     this.laneEnd = project(this.points, this.distances, axis[axis.length - 1]).along;
+    const axisDistances = stations(axis);
+    const boxes = track.pit_lane.boxes_m;
+    if (boxes?.length === 2) {
+      const first = project(this.points, this.distances, sample(axis, axisDistances, boxes[0])).along;
+      const last = project(this.points, this.distances, sample(axis, axisDistances, boxes[1])).along;
+      if (last - first > 100) this.boxRange = [first, last];
+    }
     const startLine = (track.start_line ?? track.control_line).s_m;
     this.timingStation = this.entryStation + wrap(startLine - this.entryStation, track.length_m);
     this.timingDistance = project(this.points, this.distances, pointAt(track, startLine)).along;
@@ -148,7 +162,6 @@ export class PitLane {
     const exitSide = facility(Math.max(this.laneStart, this.merge.along - 20)).side;
     const firstBox = this.box(teamOrder.length - 1);
     const lastBox = this.box(0);
-    const axisDistances = stations(axis);
     const elevationAt = (point: Point) => {
       const elevations = track.elevation?.pit_m;
       if (!elevations) return 0;
@@ -232,6 +245,7 @@ export class PitLane {
   }
 
   box(index: number) {
+    if (this.boxRange) return this.boxRange[1] - (this.boxRange[1] - this.boxRange[0]) * index / (teamOrder.length - 1);
     return this.laneStart + 0.60 * (this.laneEnd - this.laneStart) - 15 * index;
   }
 
@@ -255,26 +269,37 @@ export class PitLane {
     return along < this.laneStart + 32 || along > this.merge.along - 26;
   }
 
-  capture(frame: VehicleSnapshot) {
-    if ((frame.terrain?.outside ?? 0) < 0.50) return;
+  keyboardEntry(frame: VehicleSnapshot) {
+    if (frame.forward < -0.3) return;
     const location = this.locate(frame);
-    if (!this.inSpeedZone(location.along) || location.error > 2.10) return;
+    if (location.along < this.laneStart || this.pastGarages(location.along) || location.error > 3.6) return;
     const { heading } = this.pose(location.along);
-    if (frame.forward < -0.3 || Math.cos(frame.heading - heading) < 0.67) return;
-    return location;
+    if (Math.cos(frame.heading - heading) < 0.67) return;
+    const road = projectPosition(this.track, frame.x, frame.y, this.station(location.along));
+    if (length(road.point, [frame.x, frame.y]) < Math.max(this.track.geometry.width_m * 0.32, location.error + 0.9)) return;
+    const speed = Math.hypot(frame.forward, frame.lateral);
+    const closeToBoxes = location.along >= this.box(teamOrder.length - 1) - 42;
+    const takeover = location.error <= 2.10 && (frame.terrain?.outside ?? 0) >= 0.50
+      && (speed <= pitLimitMps + 2.5 || closeToBoxes);
+    return { location, takeover };
   }
+
+  pastGarages(along: number) { return along >= this.box(0) + 20; }
 
   released(along: number) {
     return along >= this.distances[this.distances.length - 1] - 12;
   }
 
-  command(frame: VehicleSnapshot, location: ReturnType<PitLane['locate']>, stop: number, queue: number, limiter = true,
-    route?: { box: PitBox; leaving: boolean }) {
+  command(frame: Pick<VehicleSnapshot, 'x' | 'y' | 'heading' | 'frontAxle' | 'rearAxle' | 'yawRate' | 'forward' | 'lateral' | 'tyres' | 'road'>,
+    location: ReturnType<PitLane['locate']>, stop: number, queue: number, limiter = true,
+    route?: { box: PitBox; leaving: boolean; lateStop?: boolean }) {
     const speed = Math.max(0, frame.forward);
     const ahead = Math.min(this.limits.length - 1, location.segment + 2);
     const limited = limiter && location.along <= this.laneEnd;
-    const targetSpeed = Math.min(Math.sqrt((limited ? this.limits : this.openLimits)[ahead]), queue,
-      Math.sqrt(2.7 * Math.max(0, stop - location.along)));
+    const remaining = Math.max(0, stop - location.along);
+    const grip = clamp(frame.tyres?.grip ?? 1, 0.60, 1);
+    const stopping = route?.lateStop && remaining > 20 ? 54 + 14 * grip * (remaining - 20) : 2.7 * remaining;
+    const targetSpeed = Math.min(Math.sqrt((limited ? this.limits : this.openLimits)[ahead]), queue, Math.sqrt(stopping));
     const lookahead = location.along + clamp(4 + 0.21 * speed, 5, 9);
     const target = route ? offsetPoint(this.pose(lookahead), route.box.offset * (route.leaving
       ? 1 - ease((lookahead - route.box.along - 1) / 17)
