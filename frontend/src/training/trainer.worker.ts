@@ -84,20 +84,20 @@ async function train(track: CircuitTrack, config: TrainingConfig) {
       }
     }
     if (frames.at(-1)?.vehicle !== frame) frames.push(observation());
-    if (performance.now() - lastPublished >= 85 || (candidate.generation === config.generations && candidate.index === config.population)) {
+    if (performance.now() - lastPublished >= 85 || end === 'lap') {
       publish(end);
     }
     fitness = lapTime === undefined ? Math.max(0, Math.min(best, fitness)) : track.length_m * 2 - lapTime * 5;
-    const result: TrainingResult = { distance: Math.min(track.length_m, best), lapTime, fitness, trace, genome };
+    const result: TrainingResult = { distance: lapTime === undefined ? best : track.length_m, lapTime, fitness, trace, genome };
     const replay: TrainingReplay = { ...candidate, frames, end };
     return { result, replay };
   }
 
   try {
-    for (let generation = 1; generation <= config.generations; generation++) {
+    const outcomes: Partial<Record<TrialEnd, number>> = {};
+    let median: number | undefined;
+    for (let generation = 1; ; generation++) {
       const scores: number[] = [];
-      const outcomes: Partial<Record<TrialEnd, number>> = {};
-      let generationBest = 0;
       let newReplay: TrainingReplay | undefined;
       for (const [index, genome] of population.genomes.entries()) {
         const candidate = { generation, index: index + 1 };
@@ -105,12 +105,16 @@ async function train(track: CircuitTrack, config: TrainingConfig) {
         genome.fitness = result.fitness;
         outcomes[replay.end] = (outcomes[replay.end] ?? 0) + 1;
         scores.push(result.distance);
-        generationBest = Math.max(generationBest, result.distance);
+        if (replay.end === 'lap') {
+          emit({ type: 'replay', value: replay });
+          emit({ type: 'report', value: { species: population.speciesCount, median, outcomes, champion: result } });
+          emit({ type: 'done' });
+          return;
+        }
         if (!champion || result.fitness > champion.fitness) {
           champion = result;
           newReplay = replay;
         }
-        emit({ type: 'candidate', ...candidate });
         if (performance.now() - slice > 14) {
           await yieldControl(() => {
             emit({ type: 'live', value: { ...candidate, frame: replay.frames.at(-1)!, end: replay.end } });
@@ -121,13 +125,11 @@ async function train(track: CircuitTrack, config: TrainingConfig) {
       if (!champion) throw new Error('Aucun candidat évalué.');
       scores.sort((a, b) => a - b);
       population.evolve();
-      const median = (scores[Math.floor((scores.length - 1) / 2)] + scores[Math.floor(scores.length / 2)]) / 2;
-      emit({ type: 'generation', value: { index: generation, candidates: config.population, species: population.speciesCount,
-        median, best: generationBest, outcomes, champion } });
+      median = (scores[Math.floor((scores.length - 1) / 2)] + scores[Math.floor(scores.length / 2)]) / 2;
+      emit({ type: 'report', value: { species: population.speciesCount, median, outcomes, champion } });
       if (newReplay) emit({ type: 'replay', value: newReplay });
       await yieldControl();
     }
-    emit({ type: 'done' });
   } finally {
     car.dispose();
   }

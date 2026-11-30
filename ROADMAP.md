@@ -85,4 +85,4 @@ La circulation aux stands sépare la voie de passage des dix emplacements. Les v
 
 Le raccord de sortie élargi permet de rejoindre un créneau avec une adaptation de vitesse. Les essais vérifient la réinsertion en mouvement, le freinage quand le passage se ferme et le maintien du limiteur jusqu’au portique.
 
-L’observation de l’entraînement NEAT inclut le suivi d’un candidat en 2D et en 3D, la télémétrie simulée, les motifs de fin par génération et la relecture du meilleur essai. Les critères couvrent la synchronisation des vues, la pause, le changement de caméra et la conservation des résultats à graine égale.
+L’observation de l’entraînement NEAT inclut le suivi d’un candidat en 2D et en 3D, un diagnostic des forces et des capteurs, le bilan cumulé des essais et la relecture du meilleur essai. Le calcul se poursuit jusqu’au premier tour autonome valide ou jusqu’à l’arrêt manuel. Les critères couvrent le dépassement de l’ancienne limite de générations, l’arrêt sur un tour complet, la synchronisation du diagnostic et des vues, la pause et la relecture. L’obtention d’un tour sur chacun des quatre tracés reste un objectif d’évaluation de l’apprentissage.

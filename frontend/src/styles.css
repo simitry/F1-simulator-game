@@ -1016,8 +1016,8 @@ h2 {
 .training-pedals meter { width: 100%; accent-color: #ff795f; }
 .training-pedals span { text-align: right; font-variant-numeric: tabular-nums; }
 .training-network, .training-outcomes { margin-block: 0.85rem; padding-block: 0.6rem; border-top: 1px solid var(--border); }
-.training-outcomes summary, .training-sensors summary { cursor: pointer; color: #cad4e2; font-size: 0.82rem; }
-.training-outcomes dl, .training-sensors dl { margin-top: 0.5rem; }
+.training-outcomes summary { cursor: pointer; color: #cad4e2; font-size: 0.82rem; }
+.training-outcomes dl { margin-top: 0.5rem; }
 .training-metrics {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--border);
   background: #131922; font-variant-numeric: tabular-nums;
@@ -1029,15 +1029,9 @@ h2 {
 .training-controls { padding: 0.9rem; }
 .training-controls h3 { margin: 0; font-size: 1.05rem; }
 .training-controls p { color: #b5c0d0; font-size: 0.84rem; line-height: 1.45; }
-.training-fields { display: grid; grid-template-columns: 1fr 1fr minmax(4.9rem, 1fr); gap: 0.45rem; margin-block: 1rem; }
+.training-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; margin-block: 1rem; }
 .training-fields label { display: grid; gap: 0.3rem; font-size: 0.76rem; color: #cad4e2; }
 .training-fields select, .training-fields input { min-width: 0; padding: 0.37rem; font: inherit; color: #f6f8fc; background: #222a37; border: 1px solid #485363; border-radius: 0.26rem; }
-.training-progress { display: grid; gap: 0.35rem; font-size: 0.75rem; margin-block: 1rem; color: #d2dceb; }
-.training-progress progress { width: 100%; accent-color: #ff795f; }
-.training-log { max-height: 14rem; overflow-y: auto; }
-.training-log table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.75rem; }
-.training-log caption, .training-log th { text-align: left; color: #ccd7e7; padding-block: 0.42rem; }
-.training-log td { padding-block: 0.36rem; border-top: 1px solid var(--border); }
 
 @media (min-width: 76rem) {
   .broadcast-deck { grid-template-columns: 14.75rem minmax(0, 1fr) 16.8rem; }

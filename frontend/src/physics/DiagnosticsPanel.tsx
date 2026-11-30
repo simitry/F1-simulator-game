@@ -21,7 +21,7 @@ const forceSeries: Series[] = [
 ];
 const elevationSeries: Series[] = [{ label: 'Altitude', color: '#93e8d8', value: (sample) => sample.road?.elevation ?? 0 }];
 
-export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, setScale, reference, perspective }: {
+export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, setScale, reference, perspective, historyNote }: {
   vehicle: VehicleSnapshot;
   history: VehicleSnapshot[];
   layers: DiagnosticLayers;
@@ -30,6 +30,7 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
   setScale: (scale: number) => void;
   reference?: ReferenceTelemetry;
   perspective: boolean;
+  historyNote?: string;
 }) {
   const samples = history[history.length - 1]?.tick === vehicle.tick ? history : [...history, vehicle];
   const topSpeed = Math.max(100, ...samples.map(speedSeries[0].value));
@@ -142,7 +143,7 @@ export function DiagnosticsPanel({ vehicle, history, layers, setLayers, scale, s
         {vehicle.road && <TelemetryChart title="Altitude estimée" unit="m" samples={samples} series={elevationSeries}
           min={Math.floor((Math.min(...altitude) - 1) / 5) * 5} max={Math.ceil((Math.max(...altitude) + 1) / 5) * 5} />}
       </div>
-      <p className="diagnostic-note">L’historique couvre jusqu’à 60 s. Les courbes et la trajectoire sont échantillonnées à 10 Hz, avec le dernier pas affiché.</p>
+      <p className="diagnostic-note">{historyNote ?? 'L’historique couvre jusqu’à 60 s. Les courbes et la trajectoire sont échantillonnées à 10 Hz, avec le dernier pas affiché.'}</p>
     </section>
   );
 }

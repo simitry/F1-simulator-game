@@ -1,7 +1,7 @@
 import type { Genome } from './neat';
 import type { VehicleSnapshot } from '../physics/wasmTypes';
 
-export type TrainingConfig = { population: number; generations: number; seed: number };
+export type TrainingConfig = { population: number; seed: number };
 export type LapSample = [x: number, y: number, speed: number, time: number];
 export type TrialEnd = 'lap' | 'collision' | 'offTrack' | 'stalled' | 'reverse' | 'timeLimit';
 export type TrainingFrame = { vehicle: VehicleSnapshot; distance: number };
@@ -15,19 +15,15 @@ export type TrainingResult = {
   trace: LapSample[];
   genome: Genome;
 };
-export type Generation = {
-  index: number;
-  candidates: number;
+export type TrainingReport = {
   species: number;
-  median: number;
-  best: number;
+  median?: number;
   outcomes: Partial<Record<TrialEnd, number>>;
   champion: TrainingResult;
 };
 export type TrainingCommand = { type: 'start'; config: TrainingConfig; track: import('../circuitMap').CircuitTrack }
   | { type: 'pause' | 'resume' };
-export type TrainingUpdate = { type: 'generation'; value: Generation }
-  | { type: 'candidate'; generation: number; index: number }
+export type TrainingUpdate = { type: 'report'; value: TrainingReport }
   | { type: 'live'; value: LiveTrial }
   | { type: 'replay'; value: TrainingReplay }
   | { type: 'done' | 'paused' }
