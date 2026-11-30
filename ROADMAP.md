@@ -84,3 +84,5 @@ Le réglage des pneus permet de choisir le composé ou de déléguer la stratég
 La circulation aux stands sépare la voie de passage des dix emplacements. Les vérifications couvrent deux équipes devant des boxes voisins, deux équipiers partageant un box, la priorité lors de la réinsertion, le limiteur et le retour en piste sur les quatre circuits.
 
 Le raccord de sortie élargi permet de rejoindre un créneau avec une adaptation de vitesse. Les essais vérifient la réinsertion en mouvement, le freinage quand le passage se ferme et le maintien du limiteur jusqu’au portique.
+
+L’observation de l’entraînement NEAT inclut le suivi d’un candidat en 2D et en 3D, la télémétrie simulée, les motifs de fin par génération et la relecture du meilleur essai. Les critères couvrent la synchronisation des vues, la pause, le changement de caméra et la conservation des résultats à graine égale.

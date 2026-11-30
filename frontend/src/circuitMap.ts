@@ -109,6 +109,7 @@ export interface MapView {
   solidBoundary?: boolean;
   showPit: boolean;
   vehicle?: VehicleSnapshot;
+  trail?: Point[];
   follow?: boolean;
   race?: RaceView;
   driver?: RaceCode;
@@ -290,6 +291,7 @@ export function drawCircuit(canvas: HTMLCanvasElement, track: CircuitTrack, view
     }
   }
   canvas.dataset.guide = String(view.guidePoints?.length ?? 0);
+  if (view.trail && view.trail.length > 1) line(view.trail, '#ff795f', view.follow ? 2 : 2.6);
   const lane = pitLaneFor(track);
   if (view.showPit || scale >= 1) {
     context.beginPath();

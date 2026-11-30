@@ -1,60 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CircuitTrack, Point } from '../circuitMap';
-import type { Generation, TrainingCommand, TrainingConfig, TrainingResult, TrainingUpdate } from './trainingTypes';
+import type { CircuitTrack } from '../circuitMap';
+import { downloadText } from '../physics/telemetryRecorder';
+import type { Generation, LiveTrial, TrainingCommand, TrainingConfig, TrainingReplay, TrainingResult, TrainingUpdate, TrialEnd } from './trainingTypes';
+import { TrainingViewport, trialEndLabels } from './TrainingViewport';
 
 type Status = 'Prêt' | 'En cours' | 'En pause' | 'Terminé' | 'Arrêté' | 'Erreur';
 const initial: TrainingConfig = { population: 32, generations: 45, seed: 2024 };
 const distance = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0, style: 'unit', unit: 'meter' });
 const time = (seconds?: number) => seconds === undefined ? '—' : `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(3).padStart(6, '0')}`;
-
-function TrainingMap({ track, result }: { track: CircuitTrack; result?: TrainingResult }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-    const points = track.geometry.centerline;
-    const minX = Math.min(...points.map(([x]) => x)), minY = Math.min(...points.map(([, y]) => y));
-    const maxX = Math.max(...points.map(([x]) => x)), maxY = Math.max(...points.map(([, y]) => y));
-    const draw = () => {
-      const width = canvas.clientWidth, height = canvas.clientHeight;
-      if (!width || !height) return;
-      const ratio = window.devicePixelRatio || 1;
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const scale = Math.min((width - 60) / (maxX - minX), (height - 64) / (maxY - minY));
-      const project = ([x, y]: Point): [number, number] =>
-        [width / 2 + (x - (minX + maxX) / 2) * scale, height / 2 - (y - (minY + maxY) / 2) * scale];
-      const line = (path: Point[], color: string, weight: number) => {
-        context.beginPath();
-        context.moveTo(...project(path[0]));
-        path.slice(1).forEach((point) => context.lineTo(...project(point)));
-        context.strokeStyle = color;
-        context.lineWidth = weight;
-        context.lineCap = 'round';
-        context.lineJoin = 'round';
-        context.stroke();
-      };
-      const lineStart = track.start_line ?? track.control_line;
-      line(points, '#2e3844', 9);
-      line(points, '#566172', 1.25);
-      line([lineStart.left, lineStart.right], '#f8fafc', 2);
-      if (result?.trace.length) {
-        line(result.trace, '#ed664d', 4);
-        context.beginPath();
-        context.arc(...project(result.trace.at(-1)!), 5, 0, Math.PI * 2);
-        context.fillStyle = '#ffe6b8';
-        context.fill();
-      }
-    };
-    const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
-    draw();
-    return () => observer.disconnect();
-  }, [track, result]);
-  return <canvas ref={ref} className="training-map" role="img" aria-label={`Tracé et meilleur parcours simulé à ${track.name}`} />;
-}
+const score = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 
 export default function TrainingLab({ track }: { track: CircuitTrack }) {
   const [config, setConfig] = useState(initial);
@@ -63,6 +17,9 @@ export default function TrainingLab({ track }: { track: CircuitTrack }) {
   const [progress, setProgress] = useState({ generation: 0, index: 0 });
   const [history, setHistory] = useState<Omit<Generation, 'champion'>[]>([]);
   const [result, setResult] = useState<TrainingResult>();
+  const [live, setLive] = useState<LiveTrial>();
+  const [best, setBest] = useState<TrainingReplay>();
+  const [run, setRun] = useState(0);
   const [error, setError] = useState<string>();
   const [pausePending, setPausePending] = useState(false);
   const worker = useRef<Worker>(null);
@@ -79,10 +36,13 @@ export default function TrainingLab({ track }: { track: CircuitTrack }) {
   }
 
   function start() {
+    setRun((current) => current + 1);
     setProgress({ generation: 1, index: 0 });
     setRunConfig(config);
     setHistory([]);
     setResult(undefined);
+    setLive(undefined);
+    setBest(undefined);
     setError(undefined);
     try {
       const next = new Worker(new URL('./trainer.worker.ts', import.meta.url), { type: 'module' });
@@ -90,6 +50,8 @@ export default function TrainingLab({ track }: { track: CircuitTrack }) {
       next.onmessage = ({ data }: MessageEvent<TrainingUpdate>) => {
         if (worker.current !== next) return;
         if (data.type === 'candidate') setProgress(data);
+        if (data.type === 'live') setLive(data.value);
+        if (data.type === 'replay') setBest(data.value);
         if (data.type === 'generation') {
           const { champion, ...reading } = data.value;
           setResult(champion);
@@ -99,7 +61,11 @@ export default function TrainingLab({ track }: { track: CircuitTrack }) {
         if (data.type === 'done') stop('Terminé');
         if (data.type === 'error') { setError(data.message); stop('Erreur'); }
       };
-      next.onerror = (event) => { setError(event.message || 'Le moteur d’entraînement est indisponible.'); stop('Erreur'); };
+      next.onerror = (event) => {
+        if (worker.current !== next) return;
+        setError(event.message || 'Le moteur d’entraînement est indisponible.');
+        stop('Erreur');
+      };
       setStatus('En cours');
       issue({ type: 'start', config, track });
     } catch (cause) {
@@ -110,13 +76,8 @@ export default function TrainingLab({ track }: { track: CircuitTrack }) {
 
   function exportGenome() {
     if (!result) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ schema: 1, algorithm: 'NEAT', source: 'simulation',
-      circuit: track.id, season: track.season, config: runConfig, result }, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `neat-${track.id}-${runConfig.seed}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadText(`neat-${track.id}-${runConfig.seed}.json`, JSON.stringify({ schema: 1, algorithm: 'NEAT', source: 'simulation',
+      circuit: track.id, season: track.season, config: runConfig, result }, null, 2), 'application/json');
   }
 
   const latest = history.at(-1);
@@ -125,11 +86,10 @@ export default function TrainingLab({ track }: { track: CircuitTrack }) {
       <h2 id="training-heading">Laboratoire NEAT</h2></div><strong className="status-label" role="status">{status}</strong></header>
     <div className="training-grid">
       <div className="training-preview">
-        <div className="panel-strip"><strong>{track.name}</strong><span>Meilleur parcours simulé</span></div>
-        <TrainingMap track={track} result={result} />
+        <TrainingViewport key={run} track={track} live={live} best={best} />
         <dl className="training-metrics">
-          <div><dt>Distance valide</dt><dd>{result ? distance.format(result.distance) : '—'}</dd></div>
-          <div><dt>Tour complet</dt><dd>{time(result?.lapTime)}</dd></div>
+          <div><dt>Parcours du meilleur essai</dt><dd>{result ? distance.format(result.distance) : '—'}</dd></div>
+          <div><dt>Tour du meilleur essai</dt><dd>{time(result?.lapTime)}</dd></div>
           <div><dt>Espèces</dt><dd>{latest?.species ?? '—'}</dd></div>
           <div><dt>Nœuds cachés</dt><dd>{result?.genome.hidden.length ?? '—'}</dd></div>
         </dl>
@@ -168,11 +128,21 @@ export default function TrainingLab({ track }: { track: CircuitTrack }) {
             value={(progress.generation - 1) * runConfig.population + progress.index} />
         </div>}
         {error && <p role="alert">{error}</p>}
+        {result && <dl className="training-network">
+          <div><dt>Score du meilleur génome</dt><dd>{score.format(result.fitness)}</dd></div>
+          <div><dt>Connexions actives</dt><dd>{result.genome.links.filter((link) => link.enabled).length}/{result.genome.links.length}</dd></div>
+        </dl>}
+        {latest && <details className="training-outcomes" open>
+          <summary>Génération {latest.index} · motifs de fin</summary>
+          <dl>{Object.entries(latest.outcomes).map(([end, count]) => (
+            <div key={end}><dt>{trialEndLabels[end as TrialEnd]}</dt><dd>{count}/{latest.candidates}</dd></div>
+          ))}</dl>
+        </details>}
         {!!history.length && <div className="training-log">
           <table><caption>Résultats par génération</caption>
-            <thead><tr><th>Gén.</th><th>Meilleure distance</th><th>Médiane</th></tr></thead>
+            <thead><tr><th>Gén.</th><th>Meilleure distance</th><th>Médiane</th><th>Tours</th></tr></thead>
             <tbody>{history.slice().reverse().map((line) => <tr key={line.index}><td>{line.index}</td>
-              <td>{distance.format(line.best)}</td><td>{distance.format(line.median)}</td></tr>)}</tbody>
+              <td>{distance.format(line.best)}</td><td>{distance.format(line.median)}</td><td>{line.outcomes.lap ?? 0}</td></tr>)}</tbody>
           </table>
         </div>}
       </aside>

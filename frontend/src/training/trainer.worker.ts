@@ -1,16 +1,18 @@
 import { clamp, gridPose, projectPosition, timingOrigin, wrap } from '../physics/referenceDriver';
 import { WasmEngine } from '../physics/wasmEngine';
 import { compileNetwork, inputCount, NeatPopulation, type Genome } from './neat';
-import type { TrainingCommand, TrainingConfig, TrainingResult, TrainingUpdate, LapSample } from './trainingTypes';
+import type { Candidate, LapSample, TrainingCommand, TrainingConfig, TrainingFrame, TrainingReplay, TrainingResult,
+  TrainingUpdate, TrialEnd } from './trainingTypes';
 import type { CircuitTrack } from '../circuitMap';
 
 const emit = (event: TrainingUpdate) => self.postMessage(event);
 let paused = false;
 let wake: (() => void) | undefined;
 
-async function yieldControl() {
+async function yieldControl(onPause?: () => void) {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   if (!paused) return;
+  onPause?.();
   emit({ type: 'paused' });
   await new Promise<void>((resolve) => { wake = resolve; });
 }
@@ -22,8 +24,9 @@ async function train(track: CircuitTrack, config: TrainingConfig) {
   const population = new NeatPopulation(config.population, config.seed);
   let champion: TrainingResult | undefined;
   let slice = performance.now();
+  let lastPublished = -Infinity;
 
-  async function evaluate(genome: Genome): Promise<TrainingResult> {
+  async function evaluate(genome: Genome, candidate: Candidate) {
     car.reset(pose, origin);
     const brains = compileNetwork(genome);
     const inputs = new Float64Array(inputCount);
@@ -32,6 +35,14 @@ async function train(track: CircuitTrack, config: TrainingConfig) {
     let station = origin;
     let progress = 0, best = 0, lastAdvance = 0, lapTime: number | undefined;
     let fitness = 0;
+    let end: TrialEnd = 'timeLimit';
+    const frames: TrainingFrame[] = [{ vehicle: frame, distance: 0 }];
+    const observation = (): TrainingFrame => ({ vehicle: frame, distance: clamp(progress, 0, track.length_m) });
+    const publish = (finished?: TrialEnd) => {
+      emit({ type: 'live', value: { ...candidate, frame: observation(), end: finished } });
+      lastPublished = performance.now();
+    };
+    if (lastPublished === -Infinity) publish();
     const limit = Math.ceil(track.length_m / 19 * 60);
     for (let tick = 0; tick < limit; tick += 3) {
       for (let ray = 0; ray < 8; ray++) inputs[ray] = Math.log1p(frame.rays[ray].distance) / Math.log(121);
@@ -60,29 +71,50 @@ async function train(track: CircuitTrack, config: TrainingConfig) {
       if (tick % 15 === 0 || !valid || lapTime !== undefined) trace.push([next.x, next.y, next.forward, next.time]);
       frame = next;
       station = projected;
-      if (!valid || lapTime !== undefined || frame.time - lastAdvance > 3.5 || progress < -9) break;
+      if (frame.tick % 6 === 0) frames.push(observation());
+      if (!valid || lapTime !== undefined || frame.time - lastAdvance > 3.5 || progress < -9) {
+        end = !valid ? next.collisionCount ? 'collision' : 'offTrack'
+          : lapTime !== undefined ? 'lap' : progress < -9 ? 'reverse' : 'stalled';
+        break;
+      }
+      if (performance.now() - lastPublished >= 85) publish();
       if (performance.now() - slice > 14) {
-        await yieldControl();
+        await yieldControl(() => publish());
         slice = performance.now();
       }
     }
+    if (frames.at(-1)?.vehicle !== frame) frames.push(observation());
+    if (performance.now() - lastPublished >= 85 || (candidate.generation === config.generations && candidate.index === config.population)) {
+      publish(end);
+    }
     fitness = lapTime === undefined ? Math.max(0, Math.min(best, fitness)) : track.length_m * 2 - lapTime * 5;
-    return { distance: Math.min(track.length_m, best), lapTime, fitness, trace, genome };
+    const result: TrainingResult = { distance: Math.min(track.length_m, best), lapTime, fitness, trace, genome };
+    const replay: TrainingReplay = { ...candidate, frames, end };
+    return { result, replay };
   }
 
   try {
     for (let generation = 1; generation <= config.generations; generation++) {
       const scores: number[] = [];
+      const outcomes: Partial<Record<TrialEnd, number>> = {};
       let generationBest = 0;
+      let newReplay: TrainingReplay | undefined;
       for (const [index, genome] of population.genomes.entries()) {
-        const result = await evaluate(genome);
+        const candidate = { generation, index: index + 1 };
+        const { result, replay } = await evaluate(genome, candidate);
         genome.fitness = result.fitness;
+        outcomes[replay.end] = (outcomes[replay.end] ?? 0) + 1;
         scores.push(result.distance);
         generationBest = Math.max(generationBest, result.distance);
-        if (!champion || result.fitness > champion.fitness) champion = result;
-        emit({ type: 'candidate', generation, index: index + 1 });
+        if (!champion || result.fitness > champion.fitness) {
+          champion = result;
+          newReplay = replay;
+        }
+        emit({ type: 'candidate', ...candidate });
         if (performance.now() - slice > 14) {
-          await yieldControl();
+          await yieldControl(() => {
+            emit({ type: 'live', value: { ...candidate, frame: replay.frames.at(-1)!, end: replay.end } });
+          });
           slice = performance.now();
         }
       }
@@ -91,7 +123,8 @@ async function train(track: CircuitTrack, config: TrainingConfig) {
       population.evolve();
       const median = (scores[Math.floor((scores.length - 1) / 2)] + scores[Math.floor(scores.length / 2)]) / 2;
       emit({ type: 'generation', value: { index: generation, candidates: config.population, species: population.speciesCount,
-        median, best: generationBest, champion } });
+        median, best: generationBest, outcomes, champion } });
+      if (newReplay) emit({ type: 'replay', value: newReplay });
       await yieldControl();
     }
     emit({ type: 'done' });

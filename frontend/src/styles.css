@@ -986,10 +986,38 @@ h2 {
 .training-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(18rem, 1fr); gap: 0.85rem; }
 .training-preview, .training-controls { min-width: 0; background: #171c24; border: 1px solid var(--border); border-radius: 0.5rem; overflow: hidden; }
 .panel-strip span { color: #b0bdd0; font-weight: 600; }
-.training-map {
+.training-map, .training-viewport .scene-stage {
   display: block; width: 100%; height: clamp(18rem, 54vh, 38rem);
   background: radial-gradient(at 52% 36%, #1e2834 0, #10151c 67%);
 }
+.training-view-options, .training-replay {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.85rem;
+  padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--border);
+}
+.training-view-options .map-controls { margin: 0; }
+.training-view-options button, .training-replay button { font-size: 0.77rem; }
+.training-replay { border-top: 1px solid var(--border); }
+.training-replay label {
+  flex: 1 1 12rem; display: grid; gap: 0.2rem; color: #c5d1e0; font-size: 0.75rem;
+}
+.training-replay input { width: 100%; min-width: 0; accent-color: #ff795f; }
+.training-telemetry { padding: 0.65rem 0.75rem; border-top: 1px solid var(--border); }
+.training-telemetry dl, .training-network, .training-outcomes dl {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.6rem;
+  margin: 0; font-variant-numeric: tabular-nums;
+}
+.training-telemetry dt, .training-network dt, .training-outcomes dt { color: #aab7c9; font-size: 0.75rem; }
+.training-telemetry dd, .training-network dd, .training-outcomes dd { margin: 0.2rem 0 0; font-weight: 750; }
+.training-pedals {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.45rem 0.8rem;
+  margin-block: 0.75rem; font-size: 0.77rem; color: #c5d1e0;
+}
+.training-pedals label { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 2.5rem; gap: 0.35rem; align-items: center; }
+.training-pedals meter { width: 100%; accent-color: #ff795f; }
+.training-pedals span { text-align: right; font-variant-numeric: tabular-nums; }
+.training-network, .training-outcomes { margin-block: 0.85rem; padding-block: 0.6rem; border-top: 1px solid var(--border); }
+.training-outcomes summary, .training-sensors summary { cursor: pointer; color: #cad4e2; font-size: 0.82rem; }
+.training-outcomes dl, .training-sensors dl { margin-top: 0.5rem; }
 .training-metrics {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--border);
   background: #131922; font-variant-numeric: tabular-nums;
