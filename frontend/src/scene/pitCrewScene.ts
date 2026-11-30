@@ -6,8 +6,9 @@ import type { RaceView } from '../physics/raceSession';
 import { driverProfile } from '../physics/roster';
 import { serviceMotion, type PitVisual } from '../physics/pitService';
 import { clamp } from '../physics/referenceDriver';
+import { clearOf } from './trackMeshes';
 
-export function buildPitCrew(track: CircuitTrack) {
+export function buildPitCrew(track: CircuitTrack, groundHeight?: (x: number, y: number) => number) {
   const group = new Group();
   const pit = pitLaneFor(track);
   const crews: { garage: PitLane['garages'][number]; wheels: ReturnType<typeof wheelMechanic>[];
@@ -124,12 +125,27 @@ export function buildPitCrew(track: CircuitTrack) {
     crews.push({ garage: garagePose, wheels, wing, marshal });
   }
   for (const [index, pose] of pit.gates.entries()) {
-    const root = anchor(pose);
+    const clearance = track.geometry.width_m / 2 + .8;
+    const offset = groundHeight && [clearance, clearance + 2, clearance + 4, clearance + 6, clearance + 8]
+      .flatMap((distance) => [distance * pose.side, -distance * pose.side])
+      .find((distance) => {
+        const x = pose.x + distance * Math.sin(pose.heading), y = pose.y - distance * Math.cos(pose.heading);
+        return clearOf(track.geometry.centerline, x, y, clearance) && clearOf(pit.surface.points, x, y, clearance);
+      });
+    const x = pose.x + (offset ?? 0) * Math.sin(pose.heading);
+    const y = pose.y - (offset ?? 0) * Math.cos(pose.heading);
+    const root = anchor({ ...pose, x, y, elevation: groundHeight?.(x, y) ?? pose.elevation });
     const board = label(index === 0 ? String(pitLimitKmh) : 'FIN ' + pitLimitKmh,
       index === 0 ? '#9d262b' : '#51565e', [1.22, 0.58]);
-    board.position.set(0, 1.55, pose.side * 3.9);
+    const across = offset === undefined ? pose.side * 3.9 : 0;
+    board.position.set(0, 1.55, across);
     board.rotation.y = -Math.PI / 2;
     root.add(board);
+    if (groundHeight) {
+      const post = new Mesh(new BoxGeometry(.08, 1.55, .08), wall);
+      post.position.set(0, .72, across);
+      root.add(post);
+    }
   }
 
   function update(race?: RaceView, manual?: PitVisual) {

@@ -4,7 +4,9 @@ import { circuitNames, loadCircuit, type CircuitId } from '../circuits';
 import { CameraManager } from './CameraManager';
 import type { SceneCamera } from './cameraViews';
 import { buildCar, poseCar } from './carModel';
-import { buildTrackMeshes } from './trackMeshes';
+import { buildTrackMeshes, buildTrackSurface } from './trackMeshes';
+import { SurfaceSampler } from './surfaceSampler';
+import { pitLaneFor } from '../physics/pitLane';
 import { buildTerrain } from './terrain';
 import { buildScenery } from './scenery';
 import { roadHeight } from '../physics/roadProfile';
@@ -15,6 +17,7 @@ import { trackSurroundings } from '../trackSurroundings';
 import { buildFloodlightMap } from './floodlightMap';
 import { buildWheelSpray } from './wheelSprayScene';
 import { circuitEnvironment, tunnelPath } from '../circuitEnvironment';
+import type { Point } from '../circuitMap';
 
 test('construit les surfaces 3D depuis les mêmes bords sur les 24 tracés de 2024', async () => {
   const calendar = Object.keys(circuitNames) as CircuitId[];
@@ -131,7 +134,8 @@ test('reprend le profil de Spa sur l’asphalte et utilise l’altitude du moteu
   const [road] = buildTrackMeshes(track, false).children as Mesh[];
   expect(road.geometry.getAttribute('position').getY(0)).toBeCloseTo(elevation.road_m[0] + 0.022, 3);
   const terrain = buildTerrain(track)!;
-  expect(terrain.mesh.geometry.getAttribute('position').count).toBe(elevation.terrain.heights_dm.length);
+  const { cols, heights_dm } = elevation.terrain;
+  expect(terrain.mesh.geometry.getAttribute('position').count).toBe((cols * 2 - 1) * (heights_dm.length / cols * 2 - 1));
   const car = buildCar();
   poseCar(car, { x: 42, y: 15, heading: 0, steering: 0, frontAxle: 1.75, rearAxle: 1.85,
     road: { elevation: 401, gradeX: 0.14, gradeY: 0, forceX: -1085, forceY: 0 } }, 0, elevation.datum_m);
@@ -141,8 +145,9 @@ test('reprend le profil de Spa sur l’asphalte et utilise l’altitude du moteu
 
 test('le terrain de Spa dégage toute la chaussée, les stands et les accotements', async () => {
   const track = await loadCircuit('spa');
-  const terrain = buildTerrain(track)!;
-  const [road] = buildTrackMeshes(track, false).children as Mesh[];
+  const surface = buildTrackSurface(track, false);
+  const terrain = buildTerrain(track, surface.triangles)!;
+  const [road] = buildTrackMeshes(track, false, undefined, terrain.height, surface).children as Mesh[];
   const position = road.geometry.getAttribute('position');
   let minimum = Infinity;
   for (let vertex = 0; vertex < position.count; vertex += 3) {
@@ -160,6 +165,48 @@ test('le terrain de Spa dégage toute la chaussée, les stands et les accotement
   expect(minimum).toBeGreaterThan(0.15);
   const grid = track.elevation!.terrain;
   expect(terrain.height(grid.east_m, grid.north_m)).toBe(grid.heights_dm[0] / 10);
+});
+
+test('raccorde l’entrée et la sortie des stands de Spa à la chaussée et lisse les jonctions', async () => {
+  const track = await loadCircuit('spa');
+  const surface = buildTrackSurface(track, false);
+  const mainEnd = (track.geometry.centerline.length - 1) * 18;
+  const main = new SurfaceSampler(surface.triangles.slice(0, mainEnd), 1);
+  const lane = pitLaneFor(track).surface;
+  const pitEnd = mainEnd + (lane.points.length - 1) * 18 * 5;
+  const pit = new SurfaceSampler(surface.triangles.slice(mainEnd, pitEnd), 1);
+  for (const [x, y] of [lane.points[0], lane.points.at(-1)!]) {
+    const racing = main.nearest(x, y)!;
+    const access = pit.nearest(x, y)!;
+    expect(racing.distance).toBeCloseTo(0, 5);
+    expect(access.distance).toBeCloseTo(0, 5);
+    expect(access.height - racing.height).toBeCloseTo(.038, 2);
+  }
+  const mesh = surface.mesh(undefined, true);
+  const positions = mesh.geometry.getAttribute('position');
+  const normals = mesh.geometry.getAttribute('normal');
+  for (let index = 0; index < mainEnd / 3 - 6; index += 6) {
+    for (const [a, b] of [[index + 2, index + 6], [index + 4, index + 7]]) {
+      expect(new Vector3().fromBufferAttribute(positions, a)).toEqual(new Vector3().fromBufferAttribute(positions, b));
+      const first = new Vector3().fromBufferAttribute(normals, a);
+      const second = new Vector3().fromBufferAttribute(normals, b);
+      expect(Math.abs(first.dot(second))).toBeCloseTo(1, 5);
+    }
+  }
+});
+
+test('retire les boucles des glissières partagées de Spa dans les virages serrés', async () => {
+  const track = await loadCircuit('spa');
+  const { barriers } = trackSurroundings(track);
+  const cross = ([ax, ay]: Point, [bx, by]: Point, [x, y]: Point) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+  const overlaps = barriers.some(({ a, b }, i) => {
+    for (let j = i + 1; j < barriers.length; j++) {
+      const { a: c, b: d } = barriers[j];
+      if (cross(a, b, c) * cross(a, b, d) < -1e-8 && cross(c, d, a) * cross(c, d, b) < -1e-8) return true;
+    }
+    return false;
+  });
+  expect(overlaps).toBe(false);
 });
 
 test('ajoute les dégagements du complexe de Silverstone sur le maillage partagé', async () => {

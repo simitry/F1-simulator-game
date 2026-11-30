@@ -86,10 +86,10 @@ function circuitLandmark(track: CircuitTrack, height: (x: number, y: number) => 
   const station = spa ? 1210 : 115;
   const pose = gridPose(track, station - timingOrigin(track), 0);
   const dy = Math.sin(pose.heading), dx = Math.cos(pose.heading);
-  const candidates = [-1, 1].map((side) => {
-    const distance = spa ? 36 : 38;
-    return { side, x: pose.x - side * dy * distance, y: pose.y + side * dx * distance };
-  }).filter(({ x, y }) => [-20, 0, 20].every((step) =>
+  const footprint = spa ? [-32, -16, 0, 16, 32] : [-20, 0, 20];
+  const candidates = (spa ? [36, 44, 52] : [38]).flatMap((distance) => [-1, 1].map((side) => ({
+    side, x: pose.x - side * dy * distance, y: pose.y + side * dx * distance,
+  }))).filter(({ x, y }) => footprint.every((step) =>
     clearOf(track.geometry.centerline, x + step * dx, y + step * dy, 18)
     && clearOf(track.pit_lane.centerline, x + step * dx, y + step * dy, 12)));
   if (!spa) {
@@ -98,7 +98,8 @@ function circuitLandmark(track: CircuitTrack, height: (x: number, y: number) => 
   }
   const location = candidates[0];
   if (!location) return result;
-  result.position.set(location.x, height(location.x, location.y), -location.y);
+  const ground = height(location.x, location.y);
+  result.position.set(location.x, ground, -location.y);
   result.rotation.y = pose.heading;
   const concrete = new MeshLambertMaterial({ color: '#aab0af' });
   const steel = new MeshLambertMaterial({ color: spa ? '#434b46' : '#dadddf' });
@@ -110,12 +111,19 @@ function circuitLandmark(track: CircuitTrack, height: (x: number, y: number) => 
     return mesh;
   }
   if (spa) {
-    add([63, 3.5, 12], 0, -0.7, 0, concrete);
-    for (let tier = 0; tier < 9; tier++) {
-      add([60, 0.38, 1.15], 0, 1.2 + tier * 0.44, -location.side * (tier * 1.12 - 4.8), tier % 3 ? glazing : concrete);
+    result.name = 'Tribune du Raidillon';
+    for (const along of [-21, 0, 21]) {
+      const levels = [-10.4, 0, 10.4].flatMap((end) => [-6, 0, 6].map((across) =>
+        height(location.x + (along + end) * dx + across * dy, location.y + (along + end) * dy - across * dx) - ground));
+      const bottom = Math.min(...levels) - .25;
+      const platform = Math.max(...levels) + .35;
+      add([20.8, platform - bottom, 12], along, (platform + bottom) / 2, 0, concrete);
+      for (let tier = 0; tier < 9; tier++) {
+        add([20, .42, 1.15], along, platform + .24 + tier * .44, -location.side * (tier * 1.12 - 4.8), tier % 3 ? glazing : concrete);
+      }
+      add([20.9, .26, 14], along, platform + 6.2, 0, steel).rotation.x = .06 * location.side;
+      for (const support of [-9.4, 9.4]) add([.26, 6.1, .26], along + support, platform + 3.05, -location.side * 5.4, steel);
     }
-    add([65, 0.35, 15], 0, 7, 0, steel).rotation.x = 0.06 * location.side;
-    for (const support of [-29, -10, 10, 29]) add([0.30, 7, 0.30], support, 3.5, -location.side * 6.0, steel);
   } else {
     add([68, 4.2, 12], 0, 2.1, 0, concrete);
     add([62, 2.8, 11], 0, 5.4, 0, glazing);

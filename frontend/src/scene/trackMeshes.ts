@@ -5,9 +5,11 @@ import type { CircuitTrack, Point } from '../circuitMap';
 import { roadHeight } from '../physics/roadProfile';
 import { pitLaneFor } from '../physics/pitLane';
 import { lateralPoint, trackSurroundings } from '../trackSurroundings';
+import { SurfaceSampler } from './surfaceSampler';
 
 type SegmentColor = (index: number) => Color | undefined;
 type RoadWeather = { wetness: { value: number }; intensity: { value: number }; time: { value: number } };
+type ElevationFit = (point: Point, height: number) => number;
 
 class MeshStrip {
   private positions: number[] = [];
@@ -16,29 +18,55 @@ class MeshStrip {
 
   get triangles(): readonly number[] { return this.positions; }
 
-  quad(a: Point, b: Point, c: Point, d: Point, low: number, high: number, color: Color, start = 0, end = start, paved = false) {
+  quad(a: Point, b: Point, c: Point, d: Point, low: number, high: number, color: Color, start = 0, end = start, paved = false,
+    fit?: ElevationFit) {
     const corners = [a, b, c, b, d, c];
     const elevations = [start + low, start + high, end + low, start + high, end + high, end + low];
     for (const [index, point] of corners.entries()) {
-      this.positions.push(point[0], elevations[index], -point[1]);
+      this.positions.push(point[0], fit?.(point, elevations[index]) ?? elevations[index], -point[1]);
       this.colors.push(color.r, color.g, color.b);
       this.pavement.push(Number(paved));
     }
   }
 
-  ribbon(first: Point[], second: Point[], height: number, color: SegmentColor, upperHeight = height, elevations?: number[], paved = false) {
+  ribbon(first: Point[], second: Point[], height: number, color: SegmentColor, upperHeight = height, elevations?: number[], paved = false,
+    fit?: ElevationFit) {
     for (let i = 0; i < first.length - 1; i++) {
       const paint = color(i);
       if (paint) this.quad(first[i], second[i], first[i + 1], second[i + 1], height, upperHeight, paint,
-        elevations?.[i], elevations?.[i + 1], paved);
+        elevations?.[i], elevations?.[i + 1], paved, fit);
     }
   }
 
-  mesh(weather?: RoadWeather) {
+  mesh(weather?: RoadWeather, smooth = false) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
     geometry.computeVertexNormals();
+    if (smooth) {
+      const normals = geometry.getAttribute('normal');
+      const shared = new Map<string, number[]>();
+      const keys: string[] = [];
+      for (let i = 0; i < normals.count; i++) {
+        const offset = i * 3;
+        const key = `${Math.round(this.positions[offset] * 1000)}:${Math.round(this.positions[offset + 1] * 1000)}:${Math.round(this.positions[offset + 2] * 1000)}`;
+        keys.push(key);
+        const direction = normals.getY(i) < 0 ? -1 : 1;
+        const sum = shared.get(key) ?? [0, 0, 0];
+        sum[0] += direction * normals.getX(i);
+        sum[1] += direction * normals.getY(i);
+        sum[2] += direction * normals.getZ(i);
+        shared.set(key, sum);
+      }
+      keys.forEach((key, i) => {
+        const [x, y, z] = shared.get(key)!;
+        const norm = Math.hypot(x, y, z);
+        if (norm > 1e-6) {
+          const scale = (normals.getY(i) < 0 ? -1 : 1) / norm;
+          normals.setXYZ(i, x * scale, y * scale, z * scale);
+        }
+      });
+    }
     if (!weather) return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
     geometry.setAttribute('pavement', new Float32BufferAttribute(this.pavement, 1));
     const material = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.91 });
@@ -113,7 +141,7 @@ export function clearOf(points: Point[], x: number, y: number, distance: number)
   return points.every((point) => (point[0] - x) ** 2 + (point[1] - y) ** 2 >= distance ** 2);
 }
 
-function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: boolean, height: number) {
+function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: boolean, height: number, fit?: ElevationFit) {
   const dx = (gate.right[0] - gate.left[0]) / 14;
   const dy = (gate.right[1] - gate.left[1]) / 14;
   const length = Math.hypot(dx, dy);
@@ -126,7 +154,7 @@ function addGate(strips: MeshStrip, gate: CircuitTrack['control_line'], finish: 
       const x = gate.left[0] + dx * column + rx * row;
       const y = gate.left[1] + dy * column + ry * row;
       strips.quad([x, y], [x + dx, y + dy], [x + rx, y + ry], [x + rx + dx, y + ry + dy],
-        0.049, 0.049, finish && (column + row) % 2 ? dark : white, height);
+        0.049, 0.049, finish && (column + row) % 2 ? dark : white, height, height, false, fit);
     }
   }
 }
@@ -135,6 +163,7 @@ export function buildTrackSurface(track: CircuitTrack, night: boolean) {
   const { centerline, left_boundary: left, right_boundary: right, stations_m, curvature_per_m } = track.geometry;
   const pit = track.pit_lane.centerline;
   const roadElevation = track.elevation?.road_m;
+  const spa = track.id === 'spa' && Boolean(roadElevation);
   const asphalt = new Color(night ? '#3f4b61' : '#383e43');
   const asphaltVariation = new Color(night ? '#404d63' : '#3a4045');
   const paint = new Color('#e6e2d7');
@@ -150,13 +179,40 @@ export function buildTrackSurface(track: CircuitTrack, night: boolean) {
   const inComplex = (index: number) => complex !== undefined
     && stations_m[index] >= complex.start_m && stations_m[index] < complex.end_m;
 
-  strip.ribbon(left, right, 0.022, (index) => index % 9 < 4 ? asphalt : asphaltVariation, undefined, roadElevation, true);
+  strip.ribbon(left, right, 0.022, (index) => spa || index % 9 < 4 ? asphalt : asphaltVariation, undefined, roadElevation, true);
+  const mainDeck = spa ? new SurfaceSampler(strip.triangles, 10) : undefined;
+  let pitDeck: SurfaceSampler | undefined;
   if (pit.length > 1) {
     const lane = pitLaneFor(track);
     const { points, left: pitLeft, right: pitRight, elevations } = lane.surface;
-    strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, elevations, true);
+    const from = strip.triangles.length;
+    if (mainDeck) {
+      const fitPit: ElevationFit = ([x, y], height) => {
+        const road = mainDeck.nearest(x, y);
+        if (!road) return height;
+        const t = road.distance / 10;
+        const blend = t * t * (3 - 2 * t);
+        return height * blend + (road.height + .038) * (1 - blend);
+      };
+      let band = pitLeft;
+      for (let i = 1; i <= 5; i++) {
+        const next = i === 5 ? pitRight : pitLeft.map(([x, y], j) =>
+          [x + (pitRight[j][0] - x) * i / 5, y + (pitRight[j][1] - y) * i / 5]);
+        strip.ribbon(band, next, .018, () => asphalt, undefined, elevations, true, fitPit);
+        band = next;
+      }
+    } else strip.ribbon(pitLeft, pitRight, 0.018, () => asphaltVariation, undefined, elevations, true);
+    const deck = spa ? new SurfaceSampler(strip.triangles.slice(from), 1) : undefined;
+    pitDeck = deck;
+    const fitPaint: ElevationFit | undefined = deck && (([x, y], height) => {
+      const road = deck.nearest(x, y);
+      return road ? road.height + .025 : height;
+    });
     for (const edge of [pitLeft, pitRight]) {
-      strip.ribbon(edge, offsetBoundary(points, edge, -0.13), 0.039, () => paint, undefined, elevations);
+      strip.ribbon(edge, offsetBoundary(points, edge, -0.13), 0.039, (i) => {
+        if (mainDeck && [edge[i], edge[i + 1]].some(([x, y]) => (mainDeck.nearest(x, y)?.distance ?? Infinity) < .4)) return;
+        return paint;
+      }, undefined, elevations, false, fitPaint);
     }
     for (const { outline, elevation, accent } of lane.garages) {
       const color = new Color(accent).lerp(paint, 0.58);
@@ -165,12 +221,14 @@ export function buildTrackSurface(track: CircuitTrack, night: boolean) {
         const dx = next[0] - first[0], dy = next[1] - first[1];
         const width = 0.12 / Math.hypot(dx, dy);
         const inside = (point: Point) => [point[0] - dy * width, point[1] + dx * width];
-        strip.quad(first, inside(first), next, inside(next), 0.076, 0.076, color, elevation);
+        strip.quad(first, inside(first), next, inside(next), 0.076, 0.076, color, elevation, elevation, false, fitPaint);
       }
     }
   }
   for (const [sideIndex, side] of [left, right].entries()) {
     const sign = sideIndex === 0 ? 1 : -1;
+    const meetsPit = (edge: Point[], index: number) => pitDeck && [edge[index], edge[index + 1]]
+      .some(([x, y]) => (pitDeck.nearest(x, y)?.distance ?? Infinity) < .12);
     const verge = offsetBoundary(centerline, side, 1.7);
     strip.ribbon(side, verge, 0.012, (index) => inComplex(index) ? britishVerge : shoulder, undefined, roadElevation, night);
     const outside = offsetBoundary(centerline, side, 5.5);
@@ -187,17 +245,18 @@ export function buildTrackSurface(track: CircuitTrack, night: boolean) {
         ? inComplex(index) ? pavedRunoff : runoff : undefined;
     }, undefined, roadElevation, true);
     strip.ribbon(verge, runoffEnd, 0.012, (index) => detail[index]?.material === 'gravel' && detail[index + 1]?.material === 'gravel'
-      ? gravel[(index * 7 + Math.floor(index / 3)) % gravel.length] : undefined, undefined, roadElevation);
+      ? gravel[spa ? 0 : (index * 7 + Math.floor(index / 3)) % gravel.length] : undefined, undefined, roadElevation);
     if (track.id === 'monza') {
       const [from, to] = sideIndex === 0 ? [967, 1013] : [2152, 2195];
       strip.ribbon(offsetBoundary(centerline, side, 1), offsetBoundary(centerline, side, 3.5), 0.023,
         (index) => stations_m[index] >= from && stations_m[index + 1] <= to ? gravel[index % gravel.length] : undefined);
     }
-    strip.ribbon(side, offsetBoundary(centerline, side, -0.16), 0.046, () => paint, undefined, roadElevation);
+    strip.ribbon(side, offsetBoundary(centerline, side, -0.16), 0.046, (index) => meetsPit(side, index) ? undefined : paint, undefined, roadElevation);
     const kerb = offsetBoundary(centerline, side, 0.9);
     const wideKerb = offsetBoundary(centerline, side, 1.45);
     const kerbEdge = kerb.map((point, index) => inComplex(index) ? wideKerb[index] : point);
-    strip.ribbon(side, kerbEdge, 0.055, (index) => sign * curvature_per_m[index] > (inComplex(index) ? 0.005 : 0.012)
+    strip.ribbon(side, kerbEdge, 0.055, (index) => !meetsPit(side, index) && !meetsPit(kerbEdge, index)
+      && sign * curvature_per_m[index] > (inComplex(index) ? 0.005 : 0.012)
       ? Math.floor(stations_m[index] / 3.6) % 2 ? red : paint
       : undefined, undefined, roadElevation);
   }
@@ -209,8 +268,12 @@ export function buildTrackSurface(track: CircuitTrack, night: boolean) {
       strip.quad(inner, a, next, b, 0.011, 0.011, pavedRunoff, 0, 0, true);
     }
   }
-  addGate(strip, track.control_line, true, roadHeight(track, track.control_line.s_m));
-  if (track.start_line) addGate(strip, track.start_line, false, roadHeight(track, track.start_line.s_m));
+  const fitGate: ElevationFit | undefined = mainDeck && (([x, y], height) => {
+    const road = mainDeck.nearest(x, y);
+    return road ? road.height + .026 : height;
+  });
+  addGate(strip, track.control_line, true, roadHeight(track, track.control_line.s_m), fitGate);
+  if (track.start_line) addGate(strip, track.start_line, false, roadHeight(track, track.start_line.s_m), fitGate);
   return strip;
 }
 
@@ -218,7 +281,8 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
   weather: RoadWeather = { wetness: { value: 0 }, intensity: { value: 0 }, time: { value: 0 } },
   groundHeight?: (x: number, y: number) => number, surface = buildTrackSurface(track, night)) {
   const group = new Group();
-  group.add(surface.mesh(weather));
+  const spa = track.id === 'spa' && Boolean(track.elevation);
+  group.add(surface.mesh(weather, spa));
   const { centerline, left_boundary: left, right_boundary: right, stations_m } = track.geometry;
   const roadElevation = track.elevation?.road_m;
   const surroundings = trackSurroundings(track);
@@ -229,8 +293,10 @@ export function buildTrackMeshes(track: CircuitTrack, night: boolean,
   const cream = new Color('#d3d5d4'), rubber = new Color('#353c44'), redBlock = new Color('#ad3a32');
   for (const { a, b, kind, index } of surroundings.barriers) {
     const roadA = roadElevation?.[index] ?? 0, roadB = roadElevation?.[index + 1] ?? 0;
-    const start = Math.max(roadA - 0.25, groundHeight?.(a[0], a[1]) ?? roadA);
-    const end = Math.max(roadB - 0.25, groundHeight?.(b[0], b[1]) ?? roadB);
+    const terrainA = groundHeight?.(a[0], a[1]) ?? roadA;
+    const terrainB = groundHeight?.(b[0], b[1]) ?? roadB;
+    const start = spa ? terrainA - 0.04 : Math.max(roadA - 0.25, terrainA);
+    const end = spa ? terrainB - 0.04 : Math.max(roadB - 0.25, terrainB);
     const height = kind === 'concrete' ? 1.18 : kind === 'impact' ? 1.04 : 0.84;
     const pattern = Math.floor(stations_m[index] / 10);
     const color = kind === 'concrete' ? index % 5 === 0 ? joint : concrete

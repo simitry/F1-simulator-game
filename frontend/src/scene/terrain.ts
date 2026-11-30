@@ -2,9 +2,42 @@ import { BufferGeometry, Color, Float32BufferAttribute, Mesh } from 'three';
 import type { CircuitElevation, CircuitTrack } from '../circuitMap';
 import { groundMaterial } from './groundMaterial';
 import { buildTrackSurface } from './trackMeshes';
+import { SurfaceSampler } from './surfaceSampler';
 
 type SurfaceVertex = { u: number; v: number; y: number };
 const clearance = 0.16;
+const blendDistance = 36;
+
+function cubic(a: number, b: number, c: number, d: number, t: number) {
+  return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+}
+
+function refine(terrain: CircuitElevation['terrain'], surface: readonly number[]) {
+  const { east_m: east, north_m: north, step_m, cols: columns, heights_dm } = terrain;
+  const sourceRows = heights_dm.length / columns;
+  const step = step_m / 2, cols = columns * 2 - 1, rows = sourceRows * 2 - 1;
+  const road = new SurfaceSampler(surface, blendDistance);
+  const raw = (col: number, row: number) => heights_dm[Math.min(sourceRows - 1, Math.max(0, row)) * columns
+    + Math.min(columns - 1, Math.max(0, col))] / 10;
+  const heights: number[] = [];
+  for (let row = 0; row < rows; row++) {
+    const v = row / 2, j = Math.floor(v);
+    for (let col = 0; col < cols; col++) {
+      const u = col / 2, i = Math.floor(u);
+      const strip = (line: number) => cubic(raw(i - 1, line), raw(i, line), raw(i + 1, line), raw(i + 2, line), u - i);
+      const corners = [raw(i, j), raw(i + 1, j), raw(i, j + 1), raw(i + 1, j + 1)];
+      const estimate = cubic(strip(j - 1), strip(j), strip(j + 1), strip(j + 2), v - j);
+      const natural = Math.max(Math.min(...corners), Math.min(Math.max(...corners), estimate));
+      const shoulder = road.nearest(east + col * step, north + row * step);
+      if (shoulder) {
+        const ratio = shoulder.distance / blendDistance;
+        const blend = ratio * ratio * (3 - 2 * ratio);
+        heights.push(natural * blend + (shoulder.height - clearance - .06) * (1 - blend));
+      } else heights.push(natural);
+    }
+  }
+  return { east, north, step, cols, rows, heights };
+}
 
 function clipFace(vertices: SurfaceVertex[], distance: (point: SurfaceVertex) => number) {
   if (!vertices.length) return vertices;
@@ -30,9 +63,8 @@ function triangleHeight(heights: number[], index: number, cols: number, u: numbe
     : (1 - u - v) * heights[index] + u * heights[index + 1] + v * heights[index + cols];
 }
 
-function clearSurface(terrain: CircuitElevation['terrain'], heights: number[], positions: readonly number[]) {
-  const { east_m: east, north_m: north, step_m: step, cols, heights_dm } = terrain;
-  const rows = heights_dm.length / cols;
+function clearSurface(grid: ReturnType<typeof refine>, positions: readonly number[]) {
+  const { east, north, step, cols, rows, heights } = grid;
   for (let offset = 0; offset < positions.length; offset += 9) {
     const face = [offset, offset + 3, offset + 6].map((i) => ({
       u: (positions[i] - east) / step, v: (-positions[i + 2] - north) / step, y: positions[i + 1],
@@ -64,11 +96,10 @@ function clearSurface(terrain: CircuitElevation['terrain'], heights: number[], p
 
 export function buildTerrain(track: CircuitTrack, surface?: readonly number[]) {
   if (!track.elevation) return undefined;
-  const { terrain } = track.elevation;
-  const { east_m: east, north_m: north, step_m: step, cols, heights_dm } = terrain;
-  const rows = heights_dm.length / cols;
-  const heights = heights_dm.map((height) => height / 10);
-  clearSurface(terrain, heights, surface ?? buildTrackSurface(track, Boolean(track.night)).triangles);
+  const pavement = surface ?? buildTrackSurface(track, Boolean(track.night)).triangles;
+  const grid = refine(track.elevation.terrain, pavement);
+  const { east, north, step, cols, rows, heights } = grid;
+  clearSurface(grid, pavement);
   const points: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];

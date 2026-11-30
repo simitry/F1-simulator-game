@@ -7,7 +7,7 @@ type Feature = readonly [kind: Landmark, fraction: number, side: number, scale?:
 type Profile = { area: Area; ground: string; colour: string; trees: number; name: string; features: readonly Feature[] };
 const profiles: Record<string, Profile> = {
   monza: { area: 'forest', ground: '#526440', colour: '#806752', trees: 6, name: 'Parc et ancien anneau', features: [['stands', .1, 1], ['wall', .58, -1, 1.4]] },
-  spa: { area: 'forest', ground: '#485842', colour: '#735e52', trees: 4, name: 'Ardennes et tribunes du Raidillon', features: [['stands', .19, -1, 1.5]] },
+  spa: { area: 'forest', ground: '#485842', colour: '#735e52', trees: 4, name: 'Ardennes et tribunes du Raidillon', features: [['stands', .35, -1, .75]] },
   silverstone: { area: 'field', ground: '#66704f', colour: '#abb5b9', trees: 0, name: 'Ancien aérodrome et Silverstone Wing', features: [['hangar', .25, -1, 1.6], ['hangar', .63, 1]] },
   jeddah: { area: 'harbour', ground: '#5d6269', colour: '#b5ac9c', trees: 0, name: 'Corniche et front de mer', features: [['hotel', .18, -1, 1.5], ['lake', .46, 1, 1.8], ['tower', .68, -1]] },
   bahrain: { area: 'desert', ground: '#a18761', colour: '#d3b78e', trees: 0, name: 'Désert de Sakhir et tour', features: [['tower', .06, -1, .95], ['pavilion', .89, 1, 1.2]] },

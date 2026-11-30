@@ -1,15 +1,18 @@
-import { BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial } from 'three';
+import { BoxGeometry, BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry,
+  ShaderMaterial } from 'three';
 import type { CircuitTrack } from '../circuitMap';
 import { brakingMarkers } from '../trackMarkers';
 import { racingLine } from '../physics/referenceDriver';
 import { roadHeight } from '../physics/roadProfile';
 import type { WeatherSnapshot } from '../physics/weatherTypes';
 
-export function buildTrackDetails(track: CircuitTrack) {
+export function buildTrackDetails(track: CircuitTrack, groundHeight?: (x: number, y: number) => number) {
   const group = new Group();
   const maps = new Map<number, CanvasTexture>();
   const materials = new Map<number, MeshBasicMaterial>();
   const board = new PlaneGeometry(1.05, 0.60);
+  const support = groundHeight && new BoxGeometry(.07, 1.0, .07);
+  const metal = support && new MeshBasicMaterial({ color: '#738078' });
   for (const { station, point: [x, y], heading, distance } of brakingMarkers(track)) {
     let material = materials.get(distance);
     if (!material) {
@@ -34,11 +37,21 @@ export function buildTrackDetails(track: CircuitTrack) {
       materials.set(distance, material);
     }
     const sign = new Mesh(board, material);
-    sign.position.set(x, roadHeight(track, station) + 1.0, -y);
+    const ground = groundHeight?.(x, y) ?? roadHeight(track, station);
+    sign.position.set(x, ground + 1.0, -y);
     sign.rotation.y = heading - Math.PI / 2;
     group.add(sign);
+    if (support && metal) {
+      const post = new Mesh(support, metal);
+      post.position.set(x, ground + .45, -y);
+      group.add(post);
+    }
   }
-  if (!group.children.length) board.dispose();
+  if (!group.children.length) {
+    board.dispose();
+    support?.dispose();
+    metal?.dispose();
+  }
 
   const line = racingLine(track);
   const stations = track.geometry.stations_m;

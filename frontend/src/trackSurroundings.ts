@@ -26,6 +26,31 @@ export function lateralPoint(center: Point, boundary: Point, distance: number): 
   return [boundary[0] + dx * scale, boundary[1] + dy * scale];
 }
 
+function trimOffsetLoops(edges: (Point | undefined)[]) {
+  for (let i = 0; i < edges.length - 3; i++) {
+    const a = edges[i], end = edges[i + 1];
+    if (!a || !end) continue;
+    let b: Point = end;
+    for (let j = i + 2; j < Math.min(i + 24, edges.length - 1); j++) {
+      const c = edges[j], d = edges[j + 1];
+      if (!c || !d) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const ex = d[0] - c[0], ey = d[1] - c[1];
+      const determinant = dx * ey - dy * ex;
+      if (Math.abs(determinant) < 1e-6) continue;
+      const x = c[0] - a[0], y = c[1] - a[1];
+      const t = (x * ey - y * ex) / determinant;
+      const u = (x * dy - y * dx) / determinant;
+      if (t <= 1e-6 || t >= 1 - 1e-6 || u <= 1e-6 || u >= 1 - 1e-6) continue;
+      const junction: Point = [a[0] + t * dx, a[1] + t * dy];
+      edges.fill(undefined, i + 2, j);
+      edges[i + 1] = junction;
+      edges[j] = junction;
+      b = junction;
+    }
+  }
+}
+
 // Index the segments of both drivable routes, including the gaps into the pits.
 function roadClearance(points: Point[], radius: number) {
   const cellSize = 16;
@@ -87,6 +112,7 @@ export function trackSurroundings(track: CircuitTrack): Trackside {
       const close = lateralPoint(centerline[i], point, urban ? 2.9 : 4.0);
       return clear(close) ? close : undefined;
     });
+    if (track.id === 'spa') trimOffsetLoops(edges);
     for (let i = 0; i < edges.length - 1; i++) {
       const a = edges[i], b = edges[i + 1];
       if (!a || !b || Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.08) continue;

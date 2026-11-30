@@ -134,8 +134,17 @@ export function buildEnvironmentScene(track: CircuitTrack, night: boolean, heigh
   const blocks: Piece[] = [], panes: Piece[] = [], round: Piece[] = [], columns: Piece[] = [];
   for (const water of data.water) group.add(waterMesh(water, night));
   for (const [i, item] of data.objects.entries()) {
-    const ground = heightAt(item.x, item.y);
     const { width: w, depth: d, height: h, kind } = item;
+    let ground = heightAt(item.x, item.y);
+    if (track.id === 'spa' && kind === 'stands') {
+      const corners = [-w / 2, 0, w / 2].flatMap((along) => [-d / 2, 0, d / 2].map((across) => {
+        const [x, , z] = align(item, 0, [0, 0, 0], [along, 0, across], item.colour).position;
+        return heightAt(x, -z);
+      }));
+      const bottom = Math.min(...corners) - .25;
+      ground = Math.max(...corners) + .2;
+      blocks.push(align(item, bottom, [w, ground - bottom, d], [0, (ground - bottom) / 2, 0], '#aab0af'));
+    }
     const put = (size: Piece['size'], position: Piece['position'], colour = item.colour, collection = blocks) =>
       collection.push(align(item, ground, size, position, colour));
     const glass = night ? '#727fa1' : '#536772';

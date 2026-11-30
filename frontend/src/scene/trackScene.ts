@@ -181,9 +181,10 @@ export function createTrackScene(track: CircuitTrack, onContextLost: () => void,
     barriers = trackMeshes.getObjectByName('track-barriers');
     exerciseBarriers = trackMeshes.getObjectByName('exercise-barriers');
     scene.add(trackMeshes, scenery.group);
-    details = buildTrackDetails(track);
+    const spaGround = track.id === 'spa' ? scenery.groundHeight : undefined;
+    details = buildTrackDetails(track, spaGround);
     scene.add(details.group);
-    pitCrew = buildPitCrew(track);
+    pitCrew = buildPitCrew(track, spaGround);
     scene.add(pitCrew.group);
     canvas.dataset.pitCrew = String(pitCrew.count);
     if (stoppedCar) scene.add(stoppedCar.root);
