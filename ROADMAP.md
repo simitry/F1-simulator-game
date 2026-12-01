@@ -104,3 +104,5 @@ La présentation complète ouvre par une animation du logo F1. Elle montre la co
 La variante commentée de la présentation adapte le timbre de la narration à l’extrait de référence. Elle garde les images et les chapitres et synchronise les sous-titres français avec le nouveau texte. Le fichier identifie la voix de synthèse.
 
 La révision de la narration part d’un extrait d’entretien isolé. Le contrôle porte sur l’intelligibilité des phrases, leur durée dans le montage, les niveaux du mix et la lecture de l’export complet.
+
+Le montage orchestral reprend la narration française de la première présentation. Les critères couvrent une musique de fond ajustée à la durée du film, un mix en retrait pendant les passages parlés et une animation fermante où le logo F1 rétrécit avant un fondu synchronisé avec la fin de la musique.
