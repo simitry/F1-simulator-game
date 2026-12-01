@@ -100,3 +100,5 @@ La reconstruction du maillage 3D de Spa prolonge la phase 13. Les critères vér
 La bande-annonce de la phase 17 présente la course, les circuits, la pluie, les stands et le laboratoire NEAT à partir de captures du simulateur. La livraison comprend un MP4 avec titres en français et une piste audio vérifiée jusqu’à la fin.
 
 La présentation complète ouvre par une animation du logo F1. Elle montre la course, la météo, les stands et le laboratoire sans portraits. Son chapitre de diagnostic doit rendre lisibles les forces pendant un freinage et un virage, les huit rayons, les mesures et les courbes. L’export comprend une voix off française, des sous-titres sélectionnables et des chapitres.
+
+La variante commentée de la présentation adapte le timbre de la narration à l’extrait de référence. Elle garde les images et les chapitres et synchronise les sous-titres français avec le nouveau texte. Le fichier identifie la voix de synthèse.
