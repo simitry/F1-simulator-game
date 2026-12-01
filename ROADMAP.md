@@ -96,3 +96,5 @@ Le raccord du terrain de Spa doit dégager l’asphalte, les accotements et la v
 La reconstruction du maillage 3D de Spa prolonge la phase 13. Les critères vérifient la continuité des normales de l’asphalte, le raccord d’altitude aux deux extrémités des stands, l’absence de croisement des glissières et l’assise des décors sur la pente. Le contrôle visuel couvre les secteurs principaux et les accès aux stands en cockpit, en poursuite et en vue aérienne.
 
 À Spa, l’entrée des stands doit être identifiable avant la bifurcation par un panneau et un marquage au sol visibles sur le sec et sous la pluie. Le marquage suit le couloir partagé dans les vues rapprochées. Un arrêt complet au clavier vérifie l’approche et la restitution des commandes.
+
+La bande-annonce de la phase 17 présente la course, les circuits, la pluie, les stands et le laboratoire NEAT à partir de captures du simulateur. La livraison comprend un MP4 avec titres en français et une piste audio vérifiée jusqu’à la fin.
