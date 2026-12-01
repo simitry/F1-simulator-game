@@ -558,4 +558,9 @@ Deux variantes d’entraînement ont surpondéré la vitesse et testé une archi
 
 - La branche `main` est destinée au dépôt `simitry/F1-simulator-game`. `git ls-remote` a confirmé qu’il était accessible et qu’il ne contenait aucune branche avant le premier envoi. Les exports vidéo et les rapports locaux restent dans les répertoires ignorés. [Dépôt du simulateur](https://github.com/simitry/F1-simulator-game)
 - `npm.cmd --prefix frontend test` valide 42 tests. `npm.cmd --prefix frontend run build` produit 56 fichiers pour environ 17 Mo, dont le moteur WebAssembly et les modèles ONNX. Vite signale encore des blocs de plus de 500 ko après minification.
-- GitHub Pages peut servir le build statique sans serveur applicatif. Le workflow **Version Web** compile la branche à chaque push et publie le site sur déclenchement manuel depuis `main` après sélection de **GitHub Actions** dans les paramètres Pages. La publication du site reste à déclencher. [Instructions de publication](README.md#livraison-web)
+- GitHub Pages sert le build statique sans serveur applicatif. Le workflow **Version Web** compile la branche à chaque push et publie le site sur déclenchement manuel depuis `main` après sélection de **GitHub Actions** dans les paramètres Pages. [Instructions de publication](README.md#livraison-web)
+
+## Publication GitHub Pages
+
+- L’API GitHub a confirmé que Pages utilisait **GitHub Actions**. Le déclenchement de **Version Web** sur `main` a réussi pour le commit `d431379`. [Déploiement GitHub Actions](https://github.com/simitry/F1-simulator-game/actions/runs/46684046914)
+- La page et le moteur répondent en HTTP 200. Le fichier WebAssembly est servi avec le type `application/wasm`. `node .tool-tmp/pages_release_ui.mjs` a chargé Spa dans Chrome et vérifié le pilotage autonome en cockpit sur le sec, puis en poursuite sous la pluie. [Version publique](https://simitry.github.io/F1-simulator-game/)

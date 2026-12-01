@@ -1,6 +1,6 @@
 # F1 Neural Racing Simulator
 
-Projet de simulateur de course autonome pour navigateur. Le moteur C++17 tourne à pas fixe dans le navigateur via WebAssembly. Le frontend local affiche quatre cartes 2024 et les trajectoires historiques des qualifications.
+Simulateur de course pour navigateur avec les 24 circuits de la saison 2024. Le moteur C++17 tourne à pas fixe via WebAssembly. [Jouer sur GitHub Pages](https://simitry.github.io/F1-simulator-game/)
 
 ## Prérequis
 

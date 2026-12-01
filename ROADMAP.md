@@ -1,6 +1,6 @@
 # Feuille de route
 
-Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. La phase 17 clôt la feuille de route. La mise en ligne publique dépend de la destination d’hébergement.
+Le [cahier des charges](PROJECT_SPEC.md) fixe le périmètre et les critères détaillés. Le [journal de progression](PROGRESS.md) contient les résultats et blocages observés. La phase 17 clôt la feuille de route. [Simulateur publié sur GitHub Pages](https://simitry.github.io/F1-simulator-game/)
 
 La phase 0 est vérifiée sur Windows. Le test FastF1 confirme les participants et documente l’accès F1 TV requis pour la télémétrie. La page locale affiche le graphique OpenF1 et les chronos des quatre pilotes.
 
@@ -41,7 +41,7 @@ La phase 9 ajoute les profils sonores V8 et V10, les changements de rapport, les
 | **14 · Silverstone** | Tracé OSM 2024, maillage de Maggotts–Becketts–Chapel et diagnostic latéral | Reconstruction identique, tour sans contact, accélérations des deux côtés et quatre inversions significatives dans le scénario de référence. |
 | **15 · Jeddah** | Tracé OSM 2024, murs au bord de piste, éclairage et exercice avec voiture arrêtée | Reconstruction identique, masquage par les murs, évitement sans contact et choc volontaire contre une barrière vérifiés. |
 | **16 · Amélioration IA** | Quatre profils réentraînés, comparatif à voiture égale et inspecteur avec connexions filtrables | Mesures sur les qualifications réservées de Jeddah et huit tours simulés sans contact à Monza et Jeddah. |
-| **17 · Finalisation** | Quatre scénarios, télémétrie et exports, comparaison OpenF1, optimisation et version Web statique | Scénarios et mesures vérifiés. Version statique livrée. Dépôt GitHub identifié. Publication du site à déclencher depuis le workflow Version Web si GitHub Pages est retenu. |
+| **17 · Finalisation** | Quatre scénarios, télémétrie et exports, comparaison OpenF1, optimisation et version Web statique | Scénarios et mesures vérifiés. Version statique publiée sur GitHub Pages. Chargement du moteur et pilotage en 3D validés sur le site public. |
 
 Le réglage après la phase 17 couvre le clavier, la reprise après choc, la pluie et la trajectoire de course. Critères suivis dans `PROGRESS.md` : passage du premier virage de Jeddah à environ 60 km/h sur le sec, brume de roue en 2D et en 3D, pointes au-delà de 200 km/h à Spa et Jeddah et tours sans contact. L’écart entre le tour lancé simulé et la pole de Jeddah reste le repère du prochain réglage de performance.
 
